@@ -1004,6 +1004,9 @@
   <data name="MapImageExport.Status.TileCount" xml:space="preserve">
     <value>Tiles to fetch: about {0}</value>
   </data>
+  <data name="MapImageExport.Status.SizeEnlarged" xml:space="preserve">
+    <value>The current view is too small for the attribution, so the image was enlarged to {0} × {1} px.</value>
+  </data>
   <data name="MapImageExport.Status.PreviewFailed" xml:space="preserve">
     <value>The preview could not be created. Check your connection and choose Retry. See the log for details.</value>
   </data>

@@ -1004,6 +1004,9 @@
   <data name="MapImageExport.Status.TileCount" xml:space="preserve">
     <value>取得タイル 約 {0} 枚</value>
   </data>
+  <data name="MapImageExport.Status.SizeEnlarged" xml:space="preserve">
+    <value>現在の表示範囲では出典が入らないため、{0} × {1} px に広げました。</value>
+  </data>
   <data name="MapImageExport.Status.PreviewFailed" xml:space="preserve">
     <value>プレビューを作成できませんでした。通信状況を確認して「再試行」を押してください。詳細はログを確認してください。</value>
   </data>
