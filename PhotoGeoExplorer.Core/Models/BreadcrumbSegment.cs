@@ -15,4 +15,7 @@ internal sealed class BreadcrumbSegment
     public string FullPath { get; }
     public IReadOnlyList<BreadcrumbChild> Children { get; }
     public bool HasChildren => Children.Count > 0;
+
+    // BreadcrumbBar の項目は ToString() を画面読み上げの名前にするため、型名にならないよう階層名を返す（#424）
+    public override string ToString() => Title;
 }

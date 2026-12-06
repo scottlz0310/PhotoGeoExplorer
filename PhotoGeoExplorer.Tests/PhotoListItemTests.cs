@@ -9,6 +9,18 @@ namespace PhotoGeoExplorer.Tests;
 
 public sealed class PhotoListItemTests
 {
+    // 画面読み上げは項目の ToString() を名前にする。型名にならないことを守る（#424）
+    [Theory]
+    [InlineData("C:\\test\\file.jpg", false, "file.jpg")]
+    [InlineData("C:\\test\\日本語 写真.JPG", false, "日本語 写真.JPG")]
+    [InlineData("C:\\test\\sub folder", true, "sub folder")]
+    public void ToStringIsTheNameShownToScreenReaders(string path, bool isFolder, string expected)
+    {
+        var listItem = new PhotoListItem(new PhotoItem(path, 0, DateTimeOffset.UtcNow, isFolder), thumbnail: null);
+
+        Assert.Equal(expected, listItem.ToString());
+    }
+
     [Fact]
     public void ConstructorInitializesProperties()
     {
