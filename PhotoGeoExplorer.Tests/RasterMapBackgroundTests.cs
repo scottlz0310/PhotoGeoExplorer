@@ -432,11 +432,14 @@ public sealed class RasterMapBackgroundTests
         var fetchStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var releaseFetch = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var errors = new List<Exception>();
+        var startedFetches = 0;
+        var notifiedFetches = 0;
 #pragma warning disable CA2000 // 所有権は background に移り、破棄しない（TileLayer.Dispose は取得と競合する）。
         var layer = new TileLayer(
             KnownTileSources.Create(KnownTileSource.OpenStreetMap),
             fetchTileAsFeature: async tile =>
             {
+                _ = Interlocked.Increment(ref startedFetches);
                 fetchStarted.TrySetResult();
                 await releaseFetch.Task.ConfigureAwait(false);
                 return CreateValidRasterFeature(tile);
@@ -451,6 +454,8 @@ public sealed class RasterMapBackgroundTests
                     errors.Add(args.Error);
                 }
             }
+
+            _ = Interlocked.Increment(ref notifiedFetches);
         };
         using var background = new RasterMapBackground(layer, MapTileSourceType.OpenStreetMap);
         using var map = CreateMapWithLayer(layer, 512, 512);
@@ -461,9 +466,12 @@ public sealed class RasterMapBackgroundTests
         var exception = Record.Exception(background.Dispose);
         releaseFetch.SetResult();
 
-        // Mapsui は取得の失敗を、Busy を false にした後で DataChanged へ通知する。Busy だけを待つとその失敗を見逃すため、
-        // 表示範囲のタイルがすべてキャッシュへ入るまで待つ（取得が失敗すれば満たされず、待ち時間を超えて失敗する）
-        await WaitUntilAsync(() => !layer.Busy && HasAllViewportFeatures(layer, map.Navigator.Viewport)).ConfigureAwait(true);
+        // Mapsui は取得 1 回につき DataChanged をちょうど 1 回（失敗は例外つき）、Busy を false にした後で通知する。
+        // Busy だけを待つと最後の失敗の通知を見逃し、表示範囲のタイル数は親タイルでも満たされるため、
+        // 取得の開始数と通知数が一致するまで待つ
+        await WaitUntilAsync(() => !layer.Busy
+            && Volatile.Read(ref startedFetches) > 0
+            && Volatile.Read(ref notifiedFetches) == Volatile.Read(ref startedFetches)).ConfigureAwait(true);
 
         Assert.Null(exception);
         lock (errors)
