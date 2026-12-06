@@ -21,10 +21,11 @@ internal sealed class AppLogTail
         _anchorPrefixHash = anchorPrefixHash;
     }
 
+    // 起動するアプリは環境変数を継承し、同じ規則で出力先を決める。参照先がずれないよう決定規則を共有する
     public static string DefaultLogPath { get; } = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "PhotoGeoExplorer",
-        "Logs",
+        AppLogLocation.ResolveDirectory(
+            Environment.GetEnvironmentVariable(AppLogLocation.DirectoryEnvironmentVariable),
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)),
         "app.log");
 
     public static AppLogTail CaptureDefault() => Capture(DefaultLogPath);
