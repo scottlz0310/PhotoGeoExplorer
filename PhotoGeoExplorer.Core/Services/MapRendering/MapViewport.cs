@@ -1,0 +1,199 @@
+using PhotoGeoExplorer.Services.PanZoom;
+
+namespace PhotoGeoExplorer.Services.MapRendering;
+
+/// <summary>
+/// 自前の表示面の視点（中心・解像度・大きさ）と、その動かし方（#389 順序 3）。画面にも地図ライブラリにも依存しない。
+/// ズームの上下限と世界の範囲を守って、ジェスチャー・ホイール・範囲への合わせ・段階への移動を視点へ反映する。
+/// </summary>
+/// <remarks>
+/// 大きさが確定する前に指定された「範囲への合わせ」は覚えておき、大きさが決まった時点で適用する（画面の大きさは描画の後に分かるため）。
+/// ホイールは、補間を持たない即時の段階ズーム。補間は、表示面側の補間（順序 6）が目標の解像度を受けて行う。
+/// 任意のスレッドから使わない（表示面と同じ UI スレッドから呼ぶ）。
+/// </remarks>
+internal sealed class MapViewport
+{
+    private readonly double[] _levels;
+    private readonly double _minResolution;
+    private readonly double _maxResolution;
+    private readonly WheelZoomPlanner _wheel = new(TimeProvider.System, TimeSpan.Zero);
+    private MapViewState _view;
+    private (double MinX, double MinY, double MaxX, double MaxY)? _pendingFit;
+
+    /// <param name="maxLevel">取得できる最大の階層。階層 0 から <paramref name="maxLevel"/> までの解像度が、段階ズームの段階になる</param>
+    /// <param name="initialCenterX">最初の中心の X（Web メルカトル、メートル）</param>
+    /// <param name="initialCenterY">最初の中心の Y</param>
+    /// <param name="initialResolution">最初の解像度（メートル／論理ピクセル）。ズームの範囲へ丸める</param>
+    internal MapViewport(int maxLevel, double initialCenterX = 0, double initialCenterY = 0, double? initialResolution = null)
+    {
+        _levels = WebMercator.ZoomLevelResolutions(maxLevel);
+        _maxResolution = _levels[0];
+        // 最も拡大した階層より 1 段階だけ先（そのタイルを拡大して描く）まで許す
+        _minResolution = _levels[^1] / 2;
+        _view = new MapViewState(false, 0, 0, _maxResolution, 0, 0);
+        SetView(initialCenterX, initialCenterY, initialResolution ?? _maxResolution);
+    }
+
+    /// <summary>視点が変わったとき。</summary>
+    internal event EventHandler? Changed;
+
+    internal MapViewState View => _view;
+
+    /// <summary>段階ズームの段階の解像度。大きい順（階層 0 が先頭）。</summary>
+    internal IReadOnlyList<double> Levels => _levels;
+
+    /// <summary>
+    /// 表示面の大きさを決める。中心と解像度は変えない。大きさの確定前に指定された範囲への合わせがあれば、ここで適用する。
+    /// </summary>
+    internal void SetSize(double widthDip, double heightDip)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(widthDip);
+        ArgumentOutOfRangeException.ThrowIfNegative(heightDip);
+        if (!double.IsFinite(widthDip) || !double.IsFinite(heightDip))
+        {
+            throw new ArgumentOutOfRangeException(nameof(widthDip), "The size must be finite.");
+        }
+
+        var hasSize = widthDip > 0 && heightDip > 0;
+        var next = _view with { HasSize = hasSize, WidthDip = widthDip, HeightDip = heightDip };
+        if (hasSize && _pendingFit is { } fit)
+        {
+            // 大きさと保留中の範囲を合わせて確定し、最終の視点を 1 回だけ通知する（購読側の描画要求を重ねない）
+            _pendingFit = null;
+            next = FitTo(next, fit.MinX, fit.MinY, fit.MaxX, fit.MaxY);
+        }
+
+        Update(next);
+    }
+
+    /// <summary>中心と解像度を即座に置き換える。解像度はズームの範囲へ、中心は世界の範囲へ丸める。</summary>
+    internal void SetView(double centerX, double centerY, double resolution)
+    {
+        RequireFinite(centerX, nameof(centerX));
+        RequireFinite(centerY, nameof(centerY));
+        RequireFinite(resolution, nameof(resolution));
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(resolution);
+
+        // 位置を指定された以上、大きさ確定前の範囲への合わせは古くなる
+        _pendingFit = null;
+        Update(ClampCenter(_view with { CenterX = centerX, CenterY = centerY, Resolution = Math.Clamp(resolution, _minResolution, _maxResolution) }));
+    }
+
+    /// <summary>
+    /// ドラッグ・ピンチ 1 回分を適用する。<paramref name="pivot"/> の下にある地点が、拡大のあと <c>pivot + 移動量</c> へ移る。
+    /// ズームの上下限で丸められたときは、実際に反映された倍率で基準を保つ。大きさが未確定なら何もしない。
+    /// </summary>
+    internal void Apply(PanZoomPoint pivot, double scaleFactor, double translationX, double translationY)
+    {
+        if (!_view.HasSize)
+        {
+            return;
+        }
+
+        var next = MapViewGesture.Apply(_view, pivot, scaleFactor, translationX, translationY);
+        var clamped = Math.Clamp(next.Resolution, _minResolution, _maxResolution);
+        if (clamped != next.Resolution)
+        {
+            next = MapViewGesture.Apply(_view, pivot, _view.Resolution / clamped, translationX, translationY);
+            next = next with { Resolution = clamped };
+        }
+
+        Update(ClampCenter(next));
+    }
+
+    /// <summary>
+    /// ホイールの 1 ノッチ分を、即座に段階ズームとして反映する。<paramref name="anchor"/> の下の地点は動かない。
+    /// </summary>
+    /// <returns>視点が変わったとき true</returns>
+    internal bool ZoomByWheel(int wheelDelta, PanZoomPoint anchor)
+    {
+        if (!_view.HasSize || wheelDelta == 0)
+        {
+            return false;
+        }
+
+        var target = _wheel.NextResolution(wheelDelta, _view.Resolution, _levels, _minResolution, _maxResolution);
+        if (target == _view.Resolution)
+        {
+            return false;
+        }
+
+        Apply(anchor, _view.Resolution / target, 0, 0);
+        return true;
+    }
+
+    /// <summary>
+    /// 中心を保って、指定の段階（階層 0 起点）の解像度へ移す。範囲外の段階は、最小・最大の段階へ丸める。
+    /// </summary>
+    internal void ZoomToLevel(int level)
+        => SetView(_view.CenterX, _view.CenterY, _levels[Math.Clamp(level, 0, _levels.Length - 1)]);
+
+    /// <summary>
+    /// 指定の範囲（Web メルカトル、メートル）がすべて収まる視点へ移す。大きさの確定前なら、確定まで覚えておく。
+    /// </summary>
+    /// <remarks>
+    /// ズームの上下限を優先する。範囲が階層 0 の解像度でも表示面に収まらない（狭い表示面に世界規模の範囲を指定した）ときは、
+    /// 階層 0 で止めて中心だけを範囲の中心へ合わせるので、範囲の端は画面の外に残る（現行の Mapsui の <c>ZoomToBox</c> と同じ）。
+    /// </remarks>
+    internal void FitBounds(double minX, double minY, double maxX, double maxY)
+    {
+        RequireFinite(minX, nameof(minX));
+        RequireFinite(minY, nameof(minY));
+        RequireFinite(maxX, nameof(maxX));
+        RequireFinite(maxY, nameof(maxY));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(minX, maxX);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(minY, maxY);
+
+        if (!_view.HasSize)
+        {
+            _pendingFit = (minX, minY, maxX, maxY);
+            return;
+        }
+
+        Update(FitTo(_view, minX, minY, maxX, maxY));
+    }
+
+    /// <summary>
+    /// 表示面上の位置（左上が原点、論理ピクセル）の、Web メルカトルの座標。
+    /// </summary>
+    internal (double X, double Y) ScreenToWorld(double screenX, double screenY)
+        => (
+            _view.CenterX + ((screenX - (_view.WidthDip / 2)) * _view.Resolution),
+            _view.CenterY - ((screenY - (_view.HeightDip / 2)) * _view.Resolution));
+
+    private MapViewState FitTo(MapViewState view, double minX, double minY, double maxX, double maxY)
+    {
+        var resolution = Math.Max((maxX - minX) / view.WidthDip, (maxY - minY) / view.HeightDip);
+        // 範囲が 1 点のときは、現在の解像度のまま中心だけ移す
+        var next = resolution > 0
+            ? view with { Resolution = Math.Clamp(resolution, _minResolution, _maxResolution) }
+            : view;
+        return ClampCenter(next with { CenterX = (minX + maxX) / 2, CenterY = (minY + maxY) / 2 });
+    }
+
+    private static MapViewState ClampCenter(MapViewState view)
+        => view with
+        {
+            CenterX = Math.Clamp(view.CenterX, -WebMercator.HalfWorldExtent, WebMercator.HalfWorldExtent),
+            CenterY = Math.Clamp(view.CenterY, -WebMercator.HalfWorldExtent, WebMercator.HalfWorldExtent)
+        };
+
+    private void Update(MapViewState next)
+    {
+        if (next == _view)
+        {
+            return;
+        }
+
+        _view = next;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    private static void RequireFinite(double value, string paramName)
+    {
+        if (!double.IsFinite(value))
+        {
+            throw new ArgumentOutOfRangeException(paramName, "The value must be finite.");
+        }
+    }
+}
