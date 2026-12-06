@@ -174,6 +174,9 @@ internal sealed class PhotoListItem : BindableBase
         return true;
     }
 
+    // ListView・GridView の項目は ToString() を画面読み上げの名前にするため、型名にならないようファイル名・フォルダー名を返す（#424）
+    public override string ToString() => FileName;
+
     private void UpdateGeneratedToolTipText()
     {
         var lines = new System.Collections.Generic.List<string>
