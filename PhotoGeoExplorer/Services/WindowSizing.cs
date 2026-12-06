@@ -37,7 +37,27 @@ internal static class WindowSizing
     }
 
     /// <summary>
-    /// 窓を、窓のあるモニターの倍率で換算した論理サイズにする
+    /// 窓が作業領域からはみ出さないよう、大きさは変えずに位置だけを寄せる。窓は作業領域より大きくないこと
+    /// </summary>
+    /// <remarks>
+    /// 窓の初期位置は OS が決める。倍率で物理サイズが大きくなると、その位置のままでは右端・下端がはみ出す。
+    /// </remarks>
+    internal static RectInt32 FitInside(RectInt32 bounds, RectInt32 workArea)
+    {
+        if (bounds.Width > workArea.Width || bounds.Height > workArea.Height)
+        {
+            throw new ArgumentException("The window must not be larger than the work area.", nameof(bounds));
+        }
+
+        return new RectInt32(
+            Math.Clamp(bounds.X, workArea.X, workArea.X + workArea.Width - bounds.Width),
+            Math.Clamp(bounds.Y, workArea.Y, workArea.Y + workArea.Height - bounds.Height),
+            bounds.Width,
+            bounds.Height);
+    }
+
+    /// <summary>
+    /// 窓を、窓のあるモニターの倍率で換算した論理サイズにし、作業領域に収める
     /// </summary>
     /// <remarks>
     /// 倍率は <c>GetDpiForWindow</c> で読む。<c>XamlRoot</c> は、最初の Activated の時点ではまだ使えない（#427）。
@@ -55,7 +75,9 @@ internal static class WindowSizing
         }
 
         var workArea = DisplayArea.GetFromWindowId(appWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
-        appWindow.Resize(ToPhysicalSize(logicalWidth, logicalHeight, dpi / StandardDpi, workArea));
+        var size = ToPhysicalSize(logicalWidth, logicalHeight, dpi / StandardDpi, workArea);
+        var position = appWindow.Position;
+        appWindow.MoveAndResize(FitInside(new RectInt32(position.X, position.Y, size.Width, size.Height), workArea));
     }
 
     private const double StandardDpi = 96.0;

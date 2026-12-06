@@ -49,4 +49,31 @@ public sealed class WindowSizingTests
         int logicalWidth, int logicalHeight, double scale, int workWidth, int workHeight)
         => Assert.Throws<ArgumentOutOfRangeException>(
             () => WindowSizing.ToPhysicalSize(logicalWidth, logicalHeight, scale, new RectInt32(0, 0, workWidth, workHeight)));
+
+    [Theory]
+    // 収まっている窓は動かさない
+    [InlineData(100, 100, 1200, 800, 100, 100)]
+    // 右端・下端がはみ出す窓は、作業領域の端まで寄せる（実機: 150% で (228,228) の 1800×1008）
+    [InlineData(228, 228, 1800, 1008, 120, 32)]
+    [InlineData(88, 88, 1920, 996, 0, 44)]
+    // 作業領域と同じ大きさなら、原点に置く
+    [InlineData(500, 500, 1920, 1040, 0, 0)]
+    // 作業領域の外にある窓も、内側へ戻す
+    [InlineData(-300, -50, 1200, 800, 0, 0)]
+    public void AWindowOutsideTheWorkAreaIsMovedInsideWithoutResizing(int x, int y, int width, int height, int expectedX, int expectedY)
+        => Assert.Equal(
+            new RectInt32(expectedX, expectedY, width, height),
+            WindowSizing.FitInside(new RectInt32(x, y, width, height), FullHdWorkArea));
+
+    [Fact]
+    public void TheWorkAreaOffsetIsKept()
+        => Assert.Equal(
+            new RectInt32(-1920, 40 + 40, 1500, 1000),
+            WindowSizing.FitInside(new RectInt32(-2000, 500, 1500, 1000), new RectInt32(-1920, 40, 1920, 1040)));
+
+    [Theory]
+    [InlineData(1921, 800)]
+    [InlineData(1200, 1041)]
+    public void AWindowLargerThanTheWorkAreaIsRejected(int width, int height)
+        => Assert.Throws<ArgumentException>(() => WindowSizing.FitInside(new RectInt32(0, 0, width, height), FullHdWorkArea));
 }
