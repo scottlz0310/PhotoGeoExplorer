@@ -50,7 +50,9 @@ internal sealed class MapsuiMapSurface : IMapSurface
     private MemoryLayer? _selectionLayer;
     private IReadOnlyList<MapMarker> _markers = [];
     private bool _panSuspended;
-    private readonly FlingTracker _fling = new();
+    private readonly FlingVelocityTracker _fling = new(TimeProvider.System);
+    private readonly WheelZoomPlanner _wheelZoom;
+    private readonly long _wheelAnimationMilliseconds;
     private bool _flingBlocked;
     private readonly MapAttributionPresenter _attribution = new();
     private IMapsuiBackground? _background;
@@ -58,15 +60,20 @@ internal sealed class MapsuiMapSurface : IMapSurface
     private double _pixelDensity = 1.0;
     private readonly bool _ownsMap;
 
-    internal MapsuiMapSurface(Mapsui.Map map)
-        : this(map, ownsMap: false)
+    /// <param name="map">表示する地図</param>
+    /// <param name="wheelAnimation">ホイールのズームの補間の長さ。<see langword="null"/> なら既定（<see cref="WheelZoomPlanner.DefaultAnimationMilliseconds"/>）</param>
+    internal MapsuiMapSurface(Mapsui.Map map, TimeSpan? wheelAnimation = null)
+        : this(map, ownsMap: false, wheelAnimation)
     {
     }
 
-    private MapsuiMapSurface(Mapsui.Map map, bool ownsMap)
+    private MapsuiMapSurface(Mapsui.Map map, bool ownsMap, TimeSpan? wheelAnimation = null)
     {
         ArgumentNullException.ThrowIfNull(map);
 
+        var animation = wheelAnimation ?? TimeSpan.FromMilliseconds(WheelZoomPlanner.DefaultAnimationMilliseconds);
+        _wheelZoom = new WheelZoomPlanner(TimeProvider.System, animation);
+        _wheelAnimationMilliseconds = (long)animation.TotalMilliseconds;
         _map = map;
         _ownsMap = ownsMap;
         _markerLayer = CreateMarkerLayer([]);
@@ -227,14 +234,14 @@ internal sealed class MapsuiMapSurface : IMapSurface
             return;
         }
 
-        // 慣性の速さは、従来の地図と同じく Mapsui の追跡で求める。パンを止めている間の動きは数えない
+        // 慣性の速さは、ポインターの位置の履歴から求める。パンを止めている間の動きは数えない
         if (_panSuspended)
         {
             _flingBlocked = true;
         }
         else
         {
-            _fling.AddEvent(new ScreenPosition(pivot.X + translationX, pivot.Y + translationY), DateTime.Now.Ticks);
+            _fling.AddEvent(pivot.X + translationX, pivot.Y + translationY);
         }
 
         var center = new PanZoomPoint(view.WidthDip / 2, view.HeightDip / 2);
@@ -274,9 +281,9 @@ internal sealed class MapsuiMapSurface : IMapSurface
         // 矩形選択は、ボタンを離すとパンの停止を解いてからここへ来るため、操作の途中で止めたことを覚えておく
         if (!_flingBlocked && !_panSuspended)
         {
-            var navigator = _map.Navigator;
-            _fling.FlingIfNeeded((velocityX, velocityY) =>
+            if (_fling.TryGetVelocity(out var velocityX, out var velocityY))
             {
+                var navigator = _map.Navigator;
                 navigator.PanLock = false;
                 try
                 {
@@ -286,7 +293,7 @@ internal sealed class MapsuiMapSurface : IMapSurface
                 {
                     navigator.PanLock = true;
                 }
-            });
+            }
         }
 
         _fling.Restart();
@@ -295,13 +302,30 @@ internal sealed class MapsuiMapSurface : IMapSurface
 
     public void ZoomByWheel(int wheelDelta, PanZoomPoint anchor)
     {
-        // 段階ズームと補間は従来どおり Mapsui に任せる。PanLock が掛かっていると、Mapsui は中心を基準にする
+        // 段階の目標は Core の計画で決め、補間だけを Mapsui に任せる。パンを止めている間は、中心を基準にして動かさない。
+        // 量 0 は補間中に届いても目標を変えず、基準の位置で補間を再開させない。解像度が未確定（初期化前）の表示面は計画の対象外
         var navigator = _map.Navigator;
+        var view = View;
+        if (wheelDelta == 0 || !(view.Resolution > 0))
+        {
+            return;
+        }
+
+        var bounds = navigator.ZoomBounds;
+        var resolution = _wheelZoom.NextResolution(wheelDelta, view.Resolution, navigator.Resolutions, bounds?.Min, bounds?.Max);
+        if (resolution == view.Resolution)
+        {
+            return;
+        }
+
+        var center = _panSuspended
+            ? new ScreenPosition(view.WidthDip / 2, view.HeightDip / 2)
+            : new ScreenPosition(anchor.X, anchor.Y);
         navigator.ZoomLock = false;
-        navigator.PanLock = _panSuspended;
+        navigator.PanLock = false;
         try
         {
-            navigator.MouseWheelZoom(wheelDelta, new ScreenPosition(anchor.X, anchor.Y));
+            navigator.ZoomTo(resolution, center, _wheelAnimationMilliseconds, Mapsui.Animations.Easing.QuarticOut);
         }
         finally
         {
