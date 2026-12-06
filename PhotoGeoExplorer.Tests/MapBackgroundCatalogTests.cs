@@ -130,17 +130,18 @@ public sealed class MapBackgroundCatalogTests
     }
 
     [Fact]
-    public void DefaultIsOpenStreetMapAndNeedsNoToken()
+    public void DefaultIsTheRoadNamePriorityVectorAndNeedsNoToken()
     {
-        Assert.Equal(MapTileSourceType.OpenStreetMap, MapBackgroundCatalog.Default.Type);
+        Assert.Equal(AppSettings.DefaultMapTileSource, MapBackgroundCatalog.Default.Type);
+        Assert.Equal(MapTileSourceType.OpenFreeMapRoadNames, MapBackgroundCatalog.Default.Type);
         Assert.False(MapBackgroundCatalog.Default.RequiresMapboxAccessToken);
     }
 
     [Theory]
-    [InlineData(MapTileSourceType.GsiStandard, false, MapTileSourceType.OpenStreetMap)]
-    [InlineData(MapTileSourceType.GsiPale, false, MapTileSourceType.OpenStreetMap)]
-    [InlineData(MapTileSourceType.GsiPhoto, false, MapTileSourceType.OpenStreetMap)]
-    [InlineData(MapTileSourceType.GsiVector, false, MapTileSourceType.OpenStreetMap)]
+    [InlineData(MapTileSourceType.GsiStandard, false, MapTileSourceType.OpenFreeMapRoadNames)]
+    [InlineData(MapTileSourceType.GsiPale, false, MapTileSourceType.OpenFreeMapRoadNames)]
+    [InlineData(MapTileSourceType.GsiPhoto, false, MapTileSourceType.OpenFreeMapRoadNames)]
+    [InlineData(MapTileSourceType.GsiVector, false, MapTileSourceType.OpenFreeMapRoadNames)]
     [InlineData(MapTileSourceType.GsiVector, true, MapTileSourceType.GsiVector)]
     [InlineData(MapTileSourceType.OpenFreeMapVector, false, MapTileSourceType.OpenFreeMapVector)]
     [InlineData(MapTileSourceType.OpenFreeMapRoadNames, false, MapTileSourceType.OpenFreeMapRoadNames)]

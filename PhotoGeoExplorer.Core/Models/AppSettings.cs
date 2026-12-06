@@ -35,6 +35,8 @@ internal enum PaneViewType
 internal sealed class AppSettings
 {
     internal const string DefaultExternalContentBaseUrl = "https://photogeoexplorer.pages.dev";
+    /// <summary>新規インストール・未設定・設定のリセットでの背景地図（単一情報源）。保存済みの設定は変えない</summary>
+    internal const MapTileSourceType DefaultMapTileSource = MapTileSourceType.OpenFreeMapRoadNames;
     internal const PaneLayoutPreset DefaultPaneLayoutPreset = PaneLayoutPreset.LeftAndRightSplit;
     internal const PaneViewType DefaultPaneRegion1View = PaneViewType.File;
     internal const PaneViewType DefaultPaneRegion2View = PaneViewType.Preview;
@@ -52,7 +54,7 @@ internal sealed class AppSettings
     public ThemePreference Theme { get; set; } = ThemePreference.System;
     public bool AutoCheckUpdates { get; set; } = true;
     public int MapDefaultZoomLevel { get; set; } = 14;
-    public MapTileSourceType MapTileSource { get; set; } = MapTileSourceType.OpenStreetMap;
+    public MapTileSourceType MapTileSource { get; set; } = DefaultMapTileSource;
     public bool? JapanMapSourcesEnabled { get; set; }
     public bool ShowMapHeaderAddress { get; set; } = true;
     public bool ShowMapHeaderRoadName { get; set; } = true;

@@ -271,10 +271,10 @@ public sealed partial class MainWindow : Window, IDisposable
 
         try
         {
-            // MapPaneViewModel を初期化
-            await _mapPaneViewModel.InitializeAsync().ConfigureAwait(true);
-
+            // 保存済みの背景を最初の描画に使うため、設定は地図の初期化より先に読む。
+            // 逆順だと、既定の背景（OpenFreeMap）のタイルを先に取得し始めてしまう。
             await _settingsCoordinator.LoadAsync().ConfigureAwait(true);
+            await _mapPaneViewModel.InitializeAsync().ConfigureAwait(true);
             await _startupCoordinator.ApplyStartupAsync().ConfigureAwait(true);
             await _fileBrowserPaneViewModel.InitializeAsync().ConfigureAwait(true);
             await InitializeE2EMapVerificationAsync().ConfigureAwait(true);

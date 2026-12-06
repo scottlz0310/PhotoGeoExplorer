@@ -19,7 +19,7 @@ internal sealed class MainViewModel : BindableBase
     private string? _currentLanguage;
     private ThemePreference _currentTheme = ThemePreference.System;
     private int _currentMapZoomLevel = 14;
-    private MapTileSourceType _currentMapTileSource = MapTileSourceType.OpenStreetMap;
+    private MapTileSourceType _currentMapTileSource = AppSettings.DefaultMapTileSource;
     private IHelpService? _helpService;
     private ISettingsCoordinator? _settingsCoordinator;
     private bool _isCrashReportBannerOpen;

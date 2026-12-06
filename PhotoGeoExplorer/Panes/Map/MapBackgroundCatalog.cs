@@ -170,9 +170,9 @@ internal static class MapBackgroundCatalog
     internal static IReadOnlyList<MapBackgroundDescriptor> All => Descriptors;
 
     /// <summary>
-    /// 既定の背景。トークンがない Mapbox の代わりにも使う。
+    /// 既定の背景（<see cref="AppSettings.DefaultMapTileSource"/>）。トークンがない Mapbox や、無効にした国内向けの背景の代わりにも使う。
     /// </summary>
-    internal static MapBackgroundDescriptor Default => Descriptors[0];
+    internal static MapBackgroundDescriptor Default => Get(AppSettings.DefaultMapTileSource);
 
     internal static bool ResolveJapanMapSourcesEnabled(bool? enabled, string? language)
         => enabled ?? (language is null

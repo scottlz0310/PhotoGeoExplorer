@@ -110,6 +110,21 @@ public sealed class SettingsCoordinatorTests : IDisposable
     }
 
     [Theory]
+    [InlineData(MapTileSourceType.OpenStreetMap)]
+    [InlineData(MapTileSourceType.EsriWorldImagery)]
+    [InlineData(MapTileSourceType.OpenFreeMapVector)]
+    internal async Task SavedMapTileSourceIsHandedToTheMapBeforeItIsInitialized(MapTileSourceType saved)
+    {
+        using var context = CreateContext();
+        await context.SettingsService.SaveAsync(new AppSettings { MapTileSource = saved }).ConfigureAwait(true);
+
+        await context.Coordinator.LoadAsync().ConfigureAwait(true);
+
+        // 地図の初期化より先に設定を読む起動順序（MainWindow）で、最初の描画が保存済みの背景になる
+        Assert.Equal(saved, context.MapPaneViewModel.CurrentTileSource);
+    }
+
+    [Theory]
     [InlineData("ja", null, true)]
     [InlineData("en", null, false)]
     [InlineData("ja", false, false)]
@@ -133,7 +148,7 @@ public sealed class SettingsCoordinatorTests : IDisposable
         // 地図画像の保存で選べる背景は、設定と同じ値を見る
         Assert.Equal(expected, context.MapPaneViewModel.IsJapanMapSourcesEnabled());
         Assert.Equal(
-            expected ? MapTileSourceType.GsiStandard : MapTileSourceType.OpenStreetMap,
+            expected ? MapTileSourceType.GsiStandard : AppSettings.DefaultMapTileSource,
             context.MainViewModel.CurrentMapTileSource);
 
         await context.Coordinator.SaveAsync().ConfigureAwait(true);
@@ -145,7 +160,7 @@ public sealed class SettingsCoordinatorTests : IDisposable
         var saved = await context.SettingsService.LoadAsync().ConfigureAwait(true);
 
         Assert.False(saved.JapanMapSourcesEnabled);
-        Assert.Equal(MapTileSourceType.OpenStreetMap, saved.MapTileSource);
+        Assert.Equal(AppSettings.DefaultMapTileSource, saved.MapTileSource);
 
         context.Coordinator.ResetJapanMapSources();
         await context.Coordinator.SaveAsync().ConfigureAwait(true);
