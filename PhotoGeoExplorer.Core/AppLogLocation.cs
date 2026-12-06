@@ -14,8 +14,33 @@ internal static class AppLogLocation
     /// </summary>
     internal const string DirectoryEnvironmentVariable = "PHOTO_GEO_EXPLORER_LOG_DIRECTORY";
 
+    /// <remarks>
+    /// <see cref="AppLog"/> の静的初期化から呼ばれる。ログ機構自身は失敗させない方針のため、
+    /// 上書きがパスとして使えないとき（不正な文字・長すぎるなど）は、起動を止めずに既定の出力先へ戻す。
+    /// </remarks>
     internal static string ResolveDirectory(string? overrideDirectory, string localAppData)
-        => string.IsNullOrWhiteSpace(overrideDirectory)
-            ? Path.Combine(localAppData, "PhotoGeoExplorer", "Logs")
-            : Path.GetFullPath(overrideDirectory);
+    {
+        var defaultDirectory = Path.Combine(localAppData, "PhotoGeoExplorer", "Logs");
+        if (string.IsNullOrWhiteSpace(overrideDirectory))
+        {
+            return defaultDirectory;
+        }
+
+        try
+        {
+            return Path.GetFullPath(overrideDirectory);
+        }
+        catch (ArgumentException)
+        {
+            return defaultDirectory;
+        }
+        catch (NotSupportedException)
+        {
+            return defaultDirectory;
+        }
+        catch (PathTooLongException)
+        {
+            return defaultDirectory;
+        }
+    }
 }

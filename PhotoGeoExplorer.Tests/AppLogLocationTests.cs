@@ -14,6 +14,23 @@ public sealed class AppLogLocationTests
         Assert.Equal(@"C:\Users\someone\AppData\Local\PhotoGeoExplorer\Logs", directory);
     }
 
+    // 不正な上書きで静的初期化が例外になると、アプリの起動が止まる。ログ機構は失敗させず既定へ戻す
+    [Fact]
+    public void AnOverrideWithAnInvalidCharacterFallsBackToTheDefaultDirectory()
+    {
+        var directory = AppLogLocation.ResolveDirectory("C:\\logs\0dir", @"C:\Users\someone\AppData\Local");
+
+        Assert.Equal(@"C:\Users\someone\AppData\Local\PhotoGeoExplorer\Logs", directory);
+    }
+
+    [Fact]
+    public void AnOverrideThatIsTooLongFallsBackToTheDefaultDirectory()
+    {
+        var directory = AppLogLocation.ResolveDirectory("C:\\" + new string('a', 40000), @"C:\Users\someone\AppData\Local");
+
+        Assert.Equal(@"C:\Users\someone\AppData\Local\PhotoGeoExplorer\Logs", directory);
+    }
+
     [Fact]
     public void AnOverrideReplacesTheDirectoryWithItsFullPath()
     {
