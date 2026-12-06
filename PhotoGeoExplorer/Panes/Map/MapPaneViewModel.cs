@@ -749,7 +749,7 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
         // Surface プロパティ経由で更新し、PropertyChanged を発火させる（View が地図を接続する）
         Surface = surface;
         HideStatus();
-        AppLog.Info("Map initialized in MapPaneViewModel.");
+        AppLog.Info($"Map initialized in MapPaneViewModel (displaying {background.SourceType})");
     }
 
     // 引数は、実際に表示する背景（トークンがない Mapbox の代わりの背景を含む）

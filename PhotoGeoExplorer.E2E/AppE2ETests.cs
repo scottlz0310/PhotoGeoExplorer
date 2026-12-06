@@ -142,8 +142,9 @@ public sealed class AppE2ETests : IClassFixture<AppE2ETests.WarmupFixture>
             }
         }
 
+        // 設定は地図の初期化より先に読むため、保存した背景は切り替えではなく最初の描画で使われる
         Assert.Contains(
-            "Switched map tile source to OpenFreeMapVector (displaying OpenFreeMapVector)",
+            "Map initialized in MapPaneViewModel (displaying OpenFreeMapVector)",
             logTail.ReadAppended(),
             StringComparison.Ordinal);
     }
