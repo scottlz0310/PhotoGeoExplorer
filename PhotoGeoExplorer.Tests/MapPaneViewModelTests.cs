@@ -678,13 +678,30 @@ public class MapPaneViewModelTests
             Assert.Equal(MapTileSourceType.MapboxSatellite, viewModel.CurrentTileSource);
             Assert.DoesNotContain(MapAttribution.MapboxText, viewModel.AttributionText, StringComparison.Ordinal);
             Assert.Contains(MapBackgroundCatalog.Default.AttributionLinks[0].Text, viewModel.AttributionText, StringComparison.Ordinal);
-            Assert.Equal(LocalizationService.GetString("MapStatus.MapboxTokenMissing"), viewModel.BackgroundNotice);
+            Assert.Equal(
+                LocalizationService.Format("MapStatus.MapboxTokenMissing", MapBackgroundCatalog.Default.DisplayName),
+                viewModel.BackgroundNotice);
             Assert.Equal(Microsoft.UI.Xaml.Visibility.Visible, viewModel.BackgroundNoticeVisibility);
         }
         finally
         {
             viewModel.Cleanup();
         }
+    }
+
+    [Theory]
+    [InlineData("ja-JP")]
+    [InlineData("en-US")]
+    public void MapboxTokenMissingNoticeNamesTheBackgroundThatIsActuallyShown(string locale)
+    {
+        var path = Path.Combine(RepositoryPaths.FindRoot(), "PhotoGeoExplorer", "Strings", locale, "Resources.resw");
+        var text = System.Xml.Linq.XDocument.Load(path).Root!
+            .Elements("data")
+            .Single(element => (string?)element.Attribute("name") == "MapStatus.MapboxTokenMissing")
+            .Element("value")!.Value;
+
+        Assert.Contains("{0}", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("OpenStreetMap", text, StringComparison.Ordinal);
     }
 
     [Fact]

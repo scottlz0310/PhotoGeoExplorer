@@ -641,6 +641,9 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
     {
         if (_surface is null || !IsMapInitialized)
         {
+            // 地図の初期化前は、最初の描画に使う背景として記録するだけにする。
+            // 既定の背景で先に通信を始めないよう、設定は地図の初期化より先に読む（MainWindow）。
+            CurrentTileSource = newSource;
             return;
         }
 
@@ -757,7 +760,7 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
         return new Thickness(margin, margin, margin, bottom);
     }
 
-    // 設定は Mapbox でもトークンがなければ OSM で表示する。保存済みの設定値（CurrentTileSource）は書き換えない。
+    // 設定は Mapbox でもトークンがなければ既定の背景で表示する。保存済みの設定値（CurrentTileSource）は書き換えない。
     private MapBackgroundRequest CreateBackgroundRequest(MapTileSourceType requested, out string notice)
     {
         var generation = ++_backgroundGeneration;
@@ -770,7 +773,7 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
         var token = ReadMapboxAccessToken();
         if (token is null)
         {
-            notice = LocalizationService.GetString("MapStatus.MapboxTokenMissing");
+            notice = LocalizationService.Format("MapStatus.MapboxTokenMissing", MapBackgroundCatalog.Default.DisplayName);
             return new MapBackgroundRequest(MapBackgroundCatalog.Default.Type, UserAgentProvider.UserAgent, TryPostToUi: TryPostToUi);
         }
 

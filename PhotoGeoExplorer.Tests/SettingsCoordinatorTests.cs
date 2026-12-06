@@ -110,6 +110,21 @@ public sealed class SettingsCoordinatorTests : IDisposable
     }
 
     [Theory]
+    [InlineData(MapTileSourceType.OpenStreetMap)]
+    [InlineData(MapTileSourceType.EsriWorldImagery)]
+    [InlineData(MapTileSourceType.OpenFreeMapVector)]
+    internal async Task SavedMapTileSourceIsHandedToTheMapBeforeItIsInitialized(MapTileSourceType saved)
+    {
+        using var context = CreateContext();
+        await context.SettingsService.SaveAsync(new AppSettings { MapTileSource = saved }).ConfigureAwait(true);
+
+        await context.Coordinator.LoadAsync().ConfigureAwait(true);
+
+        // 地図の初期化より先に設定を読む起動順序（MainWindow）で、最初の描画が保存済みの背景になる
+        Assert.Equal(saved, context.MapPaneViewModel.CurrentTileSource);
+    }
+
+    [Theory]
     [InlineData("ja", null, true)]
     [InlineData("en", null, false)]
     [InlineData("ja", false, false)]

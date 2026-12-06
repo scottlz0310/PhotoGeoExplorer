@@ -1083,7 +1083,7 @@
     <value>Mapbox に接続できませんでした。ネットワークを確認してください。</value>
   </data>
   <data name="MapStatus.MapboxTokenMissing" xml:space="preserve">
-    <value>Mapbox のトークンが未設定のため OpenStreetMap を表示しています</value>
+    <value>Mapbox のトークンが未設定のため「{0}」を表示しています</value>
   </data>
   <data name="MapStatus.MapboxAuthFailed" xml:space="preserve">
     <value>Mapbox のトークンが無効、または権限がありません</value>

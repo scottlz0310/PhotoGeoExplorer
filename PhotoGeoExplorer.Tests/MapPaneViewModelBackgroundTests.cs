@@ -74,6 +74,48 @@ public sealed class MapPaneViewModelBackgroundTests
         }
     }
 
+    [Theory]
+    [InlineData(MapTileSourceType.OpenStreetMap)]
+    [InlineData(MapTileSourceType.EsriWorldImagery)]
+    internal void BackgroundChosenBeforeInitializationIsTheOnlyOneRequestedOnFirstRender(MapTileSourceType saved)
+    {
+        var service = new FakeBackgroundMapPaneService();
+        var viewModel = new MapPaneViewModel(service, new WorkspaceState(), new RecordingImageService(), static () => null, new InMemorySecretStore());
+
+        try
+        {
+            viewModel.SwitchTileSource(saved);
+            typeof(MapPaneViewModel).GetMethod("InitializeMapCore", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(viewModel, null);
+
+            // 既定の背景（OpenFreeMap）の取得は始まらない
+            var request = Assert.Single(service.Requests);
+            Assert.Equal(saved, request.SourceType);
+            Assert.Equal(saved, viewModel.CurrentTileSource);
+        }
+        finally
+        {
+            viewModel.Cleanup();
+        }
+    }
+
+    [Fact]
+    public void FirstRenderUsesTheDefaultBackgroundWhenNothingWasChosen()
+    {
+        var service = new FakeBackgroundMapPaneService();
+        var viewModel = new MapPaneViewModel(service, new WorkspaceState(), new RecordingImageService(), static () => null, new InMemorySecretStore());
+
+        try
+        {
+            typeof(MapPaneViewModel).GetMethod("InitializeMapCore", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(viewModel, null);
+
+            Assert.Equal(AppSettings.DefaultMapTileSource, Assert.Single(service.Requests).SourceType);
+        }
+        finally
+        {
+            viewModel.Cleanup();
+        }
+    }
+
     [Fact]
     public void SwitchTileSourceRequestsTheSelectedSourceAndProvidesAWayToReachTheUiThread()
     {
