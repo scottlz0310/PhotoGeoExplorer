@@ -41,6 +41,9 @@ internal static class WindowSizing
     /// </summary>
     /// <remarks>
     /// 窓の初期位置は OS が決める。倍率で物理サイズが大きくなると、その位置のままでは右端・下端がはみ出す。
+    /// <see cref="DisplayArea.WorkArea"/> は、ドキュメントでは「DisplayArea の bounds 内のオフセット」と読めるが、
+    /// 実機では <see cref="AppWindow.Position"/> と同じ画面座標だった（2 台構成の副モニターで、
+    /// <c>OuterBounds</c> が (1920,3,1920,1080)、<c>WorkArea</c> が (1920,3,1920,1032)）。そのため換算なしで比べる（#427）。
     /// </remarks>
     internal static RectInt32 FitInside(RectInt32 bounds, RectInt32 workArea)
     {

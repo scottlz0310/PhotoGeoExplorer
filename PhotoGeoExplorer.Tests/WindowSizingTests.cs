@@ -76,4 +76,14 @@ public sealed class WindowSizingTests
     [InlineData(1200, 1041)]
     public void AWindowLargerThanTheWorkAreaIsRejected(int width, int height)
         => Assert.Throws<ArgumentException>(() => WindowSizing.FitInside(new RectInt32(0, 0, width, height), FullHdWorkArea));
+
+    // 実機（2 台構成）の副モニター。WorkArea は画面座標で、窓の Position と同じ座標系
+    [Theory]
+    [InlineData(2000, 100, 1500, 1000, 2000, 35)]
+    [InlineData(3000, 100, 1500, 1000, 2340, 35)]
+    [InlineData(1900, 0, 1500, 1000, 1920, 3)]
+    public void AWindowOnASecondaryMonitorStaysOnThatMonitor(int x, int y, int width, int height, int expectedX, int expectedY)
+        => Assert.Equal(
+            new RectInt32(expectedX, expectedY, width, height),
+            WindowSizing.FitInside(new RectInt32(x, y, width, height), new RectInt32(1920, 3, 1920, 1032)));
 }
