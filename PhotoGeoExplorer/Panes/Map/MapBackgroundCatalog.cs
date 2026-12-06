@@ -33,6 +33,7 @@ internal enum MapBackgroundKind
 /// <param name="RequiresMapboxAccessToken">Mapbox のアクセストークンがないと表示できない</param>
 /// <param name="ShowsMapboxLogo">帰属表示に Mapbox のロゴが必須</param>
 /// <param name="ImagerySource">合成の背景で、下に敷く航空写真（ラスタ）の背景</param>
+/// <param name="RoadNamePriority">OpenFreeMap の描き方を、施設名より道路名を優先するものにする（タイルは OpenFreeMap と共有する）</param>
 internal sealed record MapBackgroundDescriptor(
     MapTileSourceType Type,
     MapBackgroundKind Kind,
@@ -41,7 +42,8 @@ internal sealed record MapBackgroundDescriptor(
     bool RequiresMapboxAccessToken = false,
     bool ShowsMapboxLogo = false,
     bool RequiresJapanMapSources = false,
-    MapTileSourceType? ImagerySource = null)
+    MapTileSourceType? ImagerySource = null,
+    bool RoadNamePriority = false)
 {
     internal string DisplayName => LocalizationService.GetString(DisplayNameKey);
 
@@ -153,7 +155,13 @@ internal static class MapBackgroundCatalog
             [.. MapboxAttribution, .. OpenFreeMapAttribution],
             RequiresMapboxAccessToken: true,
             ShowsMapboxLogo: true,
-            ImagerySource: MapTileSourceType.MapboxSatellite)
+            ImagerySource: MapTileSourceType.MapboxSatellite),
+        new(
+            MapTileSourceType.OpenFreeMapRoadNames,
+            MapBackgroundKind.Vector,
+            "MapBackground.OpenFreeMapRoadNames",
+            OpenFreeMapAttribution,
+            RoadNamePriority: true)
     ];
 
     /// <summary>

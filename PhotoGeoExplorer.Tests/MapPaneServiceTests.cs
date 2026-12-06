@@ -193,7 +193,8 @@ public class MapPaneServiceTests
     [InlineData(MapTileSourceType.GsiVector, MapTileSourceType.GsiVector)]
     [InlineData(MapTileSourceType.EsriWorldImageryRoads, MapTileSourceType.OpenFreeMapVector)]
     [InlineData(MapTileSourceType.MapboxSatelliteRoads, MapTileSourceType.OpenFreeMapVector)]
-    internal void VectorTilesOfACompositeBackgroundComeFromOpenFreeMap(MapTileSourceType type, MapTileSourceType expected)
+    [InlineData(MapTileSourceType.OpenFreeMapRoadNames, MapTileSourceType.OpenFreeMapVector)]
+    internal void VectorTilesOfACompositeOrRoadNamePriorityBackgroundComeFromOpenFreeMap(MapTileSourceType type, MapTileSourceType expected)
         => Assert.Equal(expected, MapsuiMapFactory.GetVectorTileSource(type));
 
     [Theory]

@@ -236,15 +236,15 @@ public class MapPaneViewModelTests
 
     [Theory]
     [InlineData(false, null, MapTileSourceType.OpenStreetMap,
-        new[] { 0, 1, 3, 8 })]
+        new[] { 0, 1, 3, 8, 10 })]
     [InlineData(true, null, MapTileSourceType.GsiPale,
-        new[] { 0, 1, 3, 4, 5, 6, 7, 8 })]
+        new[] { 0, 1, 3, 4, 5, 6, 7, 8, 10 })]
     [InlineData(false, "test-token", MapTileSourceType.EsriWorldImagery,
-        new[] { 0, 1, 2, 3, 8, 9 })]
+        new[] { 0, 1, 2, 3, 8, 9, 10 })]
     [InlineData(true, "test-token", MapTileSourceType.MapboxSatellite,
-        new[] { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 })]
+        new[] { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 })]
     [InlineData(false, "test-token", MapTileSourceType.MapboxSatelliteRoads,
-        new[] { 0, 1, 2, 3, 8, 9 })]
+        new[] { 0, 1, 2, 3, 8, 9, 10 })]
     internal async Task SaveMapImageAsyncOffersTheBackgroundsThatCanBeShown(
         bool japanMapSources, string? token, MapTileSourceType displayed, int[] expected)
     {

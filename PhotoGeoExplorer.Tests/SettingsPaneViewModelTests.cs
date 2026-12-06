@@ -148,7 +148,7 @@ public sealed class SettingsPaneViewModelTests : IDisposable
 
         // 画面が位置で選んでも、その位置の背景になる
         viewModel.MapTileSourceIndex = viewModel.MapTileChoices.Count - 1;
-        Assert.Equal(MapTileSourceType.MapboxSatelliteRoads, viewModel.MapTileSource);
+        Assert.Equal(MapTileSourceType.OpenFreeMapRoadNames, viewModel.MapTileSource);
     }
 
     [Fact]

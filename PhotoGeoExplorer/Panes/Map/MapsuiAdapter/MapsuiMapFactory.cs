@@ -63,16 +63,21 @@ internal static class MapsuiMapFactory
     }
 
     /// <summary>
-    /// ベクターで描く部分のタイルの配信元。タイルのキャッシュの置き場も、この名前にする
+    /// ベクターで描く部分のタイルの配信元。タイルのキャッシュの置き場も、この名前にする。
+    /// 合成の背景と道路名優先の背景は、描き方だけが違うので、OpenFreeMap のタイルとキャッシュを共有する
     /// </summary>
     internal static MapTileSourceType GetVectorTileSource(MapTileSourceType type)
-        => MapBackgroundCatalog.Get(type).Kind == MapBackgroundKind.Composite ? MapTileSourceType.OpenFreeMapVector : type;
+    {
+        var descriptor = MapBackgroundCatalog.Get(type);
+        return descriptor.Kind == MapBackgroundKind.Composite || descriptor.RoadNamePriority ? MapTileSourceType.OpenFreeMapVector : type;
+    }
 
     private static VectorMapBackground CreateVectorBackground(MapBackgroundRequest background, string tileCacheRootDirectory)
     {
         var tryPostToUi = background.TryPostToUi
             ?? throw new ArgumentException("TryPostToUi is required for the vector background.", nameof(background));
-        var roadOverlay = MapBackgroundCatalog.Get(background.SourceType).Kind == MapBackgroundKind.Composite;
+        var descriptor = MapBackgroundCatalog.Get(background.SourceType);
+        var roadOverlay = descriptor.Kind == MapBackgroundKind.Composite;
         var tileSource = GetVectorTileSource(background.SourceType);
 
         // ラスタと同じく、タイルのキャッシュのルートの下に背景ごとのディレクトリを置く（形式はラスタと別なので混ざらない）
@@ -80,7 +85,8 @@ internal static class MapsuiMapFactory
             Path.Combine(tileCacheRootDirectory, tileSource.ToString()),
             background.UserAgent,
             sourceType: tileSource,
-            roadOverlay: roadOverlay);
+            roadOverlay: roadOverlay,
+            roadNamePriority: descriptor.RoadNamePriority);
         return new VectorMapBackground(renderer, tryPostToUi, renderer, sourceType: background.SourceType);
     }
 
