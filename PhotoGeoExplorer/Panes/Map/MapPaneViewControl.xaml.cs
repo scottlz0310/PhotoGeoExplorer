@@ -28,14 +28,17 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
     private bool _mapRectangleSelecting;
     private GeoPoint? _mapRectangleStart;
     private readonly MapPaneViewLifecycle _lifecycle = new(AppLog.Info);
+    private readonly IMapView _mapView = MapEngines.Current.CreateView();
 
     public MapPaneViewControl()
     {
         InitializeComponent();
+        _mapView.Element.SizeChanged += OnMapControlSizeChanged;
+        MapHost.Children.Add(_mapView.Element);
         ConfigureMapHeaderCollapse();
         ConnectMapView();
         _exifLocationPicker = new MapExifLocationPicker(
-            canPick: () => MapView.Surface is not null,
+            canPick: () => _mapView.Surface is not null,
             hideMapStatus: HideMapStatusForExifPick,
             restoreMapStatus: UpdateMapStatusFromViewModel);
     }
@@ -121,7 +124,7 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
     }
 
     private string DescribeState()
-        => $"hasViewModel={_viewModel is not null}, hasSurface={MapView.Surface is not null}";
+        => $"hasViewModel={_viewModel is not null}, hasSurface={_mapView.Surface is not null}";
 
     private void OnDataContextChanged(FrameworkElement sender, DataContextChangedEventArgs args)
     {
@@ -141,7 +144,7 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
         _viewModel?.UpdateMapImageSaveState(hasValidViewport: false, isTileLoading: false);
         AbortRectangleSelection();
         DetachViewModel();
-        MapView.Surface = null;
+        _mapView.Surface = null;
     }
 
     private void AttachViewModel(MapPaneViewModel? viewModel)
@@ -268,25 +271,25 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
     private void ApplyMapFromViewModel()
     {
         var surface = _viewModel?.Surface;
-        if (ReferenceEquals(MapView.Surface, surface))
+        if (ReferenceEquals(_mapView.Surface, surface))
         {
             return;
         }
 
-        MapView.Surface?.ClearSelectionRectangle();
-        MapView.Surface = surface;
+        _mapView.Surface?.ClearSelectionRectangle();
+        _mapView.Surface = surface;
         UpdateMapImageSaveState();
     }
 
     // MapView のイベントを購読する。ポインタ入力は、地図の要素そのもので受ける（矩形選択・EXIF 位置ピック）
     private void ConnectMapView()
     {
-        MapView.MarkerClicked += OnMarkerClicked;
-        MapView.MapStateChanged += OnMapStateChanged;
-        MapView.InputElement.PointerCaptureLost += OnMapPointerCaptureLost;
-        MapView.InputElement.PointerMoved += OnMapPointerMoved;
-        MapView.InputElement.PointerPressed += OnMapPointerPressed;
-        MapView.InputElement.PointerReleased += OnMapPointerReleased;
+        _mapView.MarkerClicked += OnMarkerClicked;
+        _mapView.MapStateChanged += OnMapStateChanged;
+        _mapView.InputElement.PointerCaptureLost += OnMapPointerCaptureLost;
+        _mapView.InputElement.PointerMoved += OnMapPointerMoved;
+        _mapView.InputElement.PointerPressed += OnMapPointerPressed;
+        _mapView.InputElement.PointerReleased += OnMapPointerReleased;
     }
 
     // データ・視点・レイヤー構成のどれが変わっても保存可否を再評価する。
@@ -315,7 +318,7 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
     private void UpdateMapImageSaveState()
     {
 
-        var hasValidViewport = MapView.Surface?.View.HasSize == true;
+        var hasValidViewport = _mapView.Surface?.View.HasSize == true;
         var isTileLoading = _viewModel?.IsBackgroundBusy == true;
         _viewModel?.UpdateMapImageSaveState(hasValidViewport, isTileLoading);
     }
@@ -550,7 +553,7 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
         }
 
         FlyoutGoogleMapsLink.Content = LocalizationService.GetString("Flyout.GoogleMapsButton.Content");
-        MarkerFlyout.ShowAt(MapView.InputElement);
+        MarkerFlyout.ShowAt(_mapView.InputElement);
     }
 
     private async void OnGoogleMapsLinkClicked(object sender, RoutedEventArgs e)
@@ -593,7 +596,7 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
             return;
         }
 
-        var point = e.GetCurrentPoint(MapView.InputElement);
+        var point = e.GetCurrentPoint(_mapView.InputElement);
         if (_exifLocationPicker.IsPicking)
         {
             if (_exifLocationPicker.HandlePointerPressed(
@@ -627,7 +630,7 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
         _viewModel?.Surface?.LockPan();
         _mapRectangleSelecting = true;
         _mapRectangleStart = geoStart;
-        MapView.InputElement.CapturePointer(e.Pointer);
+        _mapView.InputElement.CapturePointer(e.Pointer);
         e.Handled = true;
     }
 
@@ -659,7 +662,7 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
         if (_exifLocationPicker.IsPicking)
         {
             if (_exifLocationPicker.HandlePointerReleased(
-                e.GetCurrentPoint(MapView.InputElement).Position,
+                e.GetCurrentPoint(_mapView.InputElement).Position,
                 () => GetGeoPosition(e)))
             {
                 e.Handled = true;
@@ -670,7 +673,7 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
         var rectangleStart = _mapRectangleStart;
         _mapRectangleSelecting = false;
         _mapRectangleStart = null;
-        MapView.InputElement.ReleasePointerCapture(e.Pointer);
+        _mapView.InputElement.ReleasePointerCapture(e.Pointer);
         var surface = _viewModel?.Surface;
         surface?.RestorePan();
 
@@ -715,7 +718,7 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
             return null;
         }
 
-        var screenPosition = e.GetCurrentPoint(MapView.InputElement).Position;
+        var screenPosition = e.GetCurrentPoint(_mapView.InputElement).Position;
         return surface.TryGetGeoPosition(screenPosition.X, screenPosition.Y, out var position) ? position : null;
     }
 
@@ -723,7 +726,7 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
     {
         AbortRectangleSelection();
         DetachViewModel();
-        MapView.Surface = null;
+        _mapView.Surface = null;
         GC.SuppressFinalize(this);
     }
 

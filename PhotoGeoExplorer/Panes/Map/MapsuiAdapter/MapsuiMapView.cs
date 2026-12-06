@@ -27,7 +27,7 @@ namespace PhotoGeoExplorer.Panes.Map.MapsuiAdapter;
     "Design",
     "CA1001:Types that own disposable fields should be disposable",
     Justification = "MapControl は XAML の要素として、このコントロールの寿命と同じ。従来も View が破棄していなかった（地図は表示面が破棄する）。")]
-internal sealed class MapsuiMapView : UserControl
+internal sealed class MapsuiMapView : UserControl, IMapView
 {
     private readonly Mapsui.UI.WinUI.MapControl _mapControl = new();
     private MapsuiMapSurface? _surface;
@@ -50,22 +50,25 @@ internal sealed class MapsuiMapView : UserControl
     /// <summary>
     /// 写真マーカーがクリックされたとき（UI スレッド）。
     /// </summary>
-    internal event EventHandler<MapMarker>? MarkerClicked;
+    public event EventHandler<MapMarker>? MarkerClicked;
 
     /// <summary>
     /// 地図の表示状態（データ・視点・レイヤー）が変わったとき。アニメーション中などは UI 以外のスレッドから呼ばれる。
     /// </summary>
-    internal event EventHandler? MapStateChanged;
+    public event EventHandler? MapStateChanged;
 
     /// <summary>
     /// ポインタ入力を受ける要素。ポインタのイベントの購読・キャプチャ・フライアウトの基準位置に使う。
     /// </summary>
-    internal FrameworkElement InputElement => _mapControl;
+    public FrameworkElement InputElement => _mapControl;
+
+    /// <inheritdoc/>
+    public FrameworkElement Element => this;
 
     /// <summary>
     /// 表示する表示面。<see cref="MapsuiMapSurface"/> だけを受け付ける。<see langword="null"/> にすると表示面との接続を外す。
     /// </summary>
-    internal IMapSurface? Surface
+    public IMapSurface? Surface
     {
         get => _surface;
         set
