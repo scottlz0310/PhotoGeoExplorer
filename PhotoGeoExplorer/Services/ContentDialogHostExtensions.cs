@@ -1,9 +1,11 @@
 using System;
+using System.Diagnostics.CodeAnalysis;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
 namespace PhotoGeoExplorer.Services;
 
+[ExcludeFromCodeCoverage(Justification = "ContentDialog の表示先とテーマの設定には実ウィンドウが必要なため。")]
 internal static class ContentDialogHostExtensions
 {
     /// <summary>
