@@ -156,7 +156,6 @@ internal sealed class TileImageStore<TImage> : IDisposable
     {
         ArgumentNullException.ThrowIfNull(wanted);
 
-        List<(TileKey Key, CancellationTokenSource Cancellation)> starts;
         List<CancellationTokenSource> cancellations;
         lock (_gate)
         {
@@ -168,16 +167,17 @@ internal sealed class TileImageStore<TImage> : IDisposable
             _wanted = [.. wanted.Where(key => NeedsFetch(key))];
             var wantedSet = _wanted.ToHashSet();
             cancellations = [.. _inFlight.Where(pair => !wantedSet.Contains(pair.Key)).Select(pair => pair.Value)];
-            starts = TakeStarts();
+            ReserveStarts();
         }
 
-        // 取り消しは、登録されたコールバックを同期的に走らせる。取得の完了が gate を取り直すため、gate の外で行う
+        // 取り消しは、登録されたコールバックを同期的に走らせる。取得の完了が gate を取り直すため、gate の外で行う。
+        // 取り消しの完了の中で新たに始める取得は、ここで予約した取得の後ろに積まれる
         foreach (var cancellation in cancellations)
         {
             cancellation.Cancel();
         }
 
-        Start(starts);
+        StartReserved();
     }
 
     /// <summary>
@@ -219,6 +219,7 @@ internal sealed class TileImageStore<TImage> : IDisposable
 
             _disposed = true;
             _wanted = [];
+            _startQueue.Clear();
             cancellations = [.. _inFlight.Values];
             foreach (var entry in _loaded.Values)
             {
@@ -245,12 +246,13 @@ internal sealed class TileImageStore<TImage> : IDisposable
         return !_failedAt.TryGetValue(key, out var failedAt) || _timeProvider.GetElapsedTime(failedAt) >= _retryDelay;
     }
 
-    // gate の中で呼ぶ。もう要らなくなったものを一覧から外し、空きの分だけ先頭から取得を始める準備をする。
+    // gate の中で呼ぶ。もう要らなくなったものを一覧から外し、空きの分だけ先頭から取得を予約して、開始の待ち行列へ積む。
+    // 予約と待ち行列への追加を同じ臨界区間で行うので、複数のスレッドや入れ子の完了からでも、予約した順に始まる。
     // 取得中のタイルは一覧に残す（取り消し中に再び要るようになったとき、取り消しの終わりで取得し直すため）
-    private List<(TileKey Key, CancellationTokenSource Cancellation)> TakeStarts()
+    private void ReserveStarts()
     {
-        _wanted.RemoveAll(key => !NeedsFetch(key));
-        var starts = new List<(TileKey, CancellationTokenSource)>();
+        _wanted.RemoveAll(NotNeeded);
+        var reserved = new HashSet<TileKey>();
         foreach (var key in _wanted)
         {
             if (_inFlight.Count >= _maxConcurrent)
@@ -266,24 +268,21 @@ internal sealed class TileImageStore<TImage> : IDisposable
             // 破棄しない。リンクもタイマーも持たないので解放するものがなく、取り消し（gate の外）との競合で破棄済みを取り消さないため
             var cancellation = new CancellationTokenSource();
             _inFlight[key] = cancellation;
-            starts.Add((key, cancellation));
+            _startQueue.Enqueue((key, cancellation));
+            reserved.Add(key);
         }
 
-        _wanted.RemoveAll(key => starts.Exists(start => start.Item1 == key));
-        return starts;
+        _wanted.RemoveAll(reserved.Contains);
     }
 
-    // 取得の開始は、TakeStarts が決めた順序のとおりに行う。取得が同期的に完了すると、完了の中で次の取得が始まる（入れ子）。
-    // 入れ子の開始が、すでに登録済みの先の取得より前に走らないよう、待ち行列に積んで、外側の 1 本の繰り返しで順に始める
-    private void Start(List<(TileKey Key, CancellationTokenSource Cancellation)> starts)
+    private bool NotNeeded(TileKey key) => !NeedsFetch(key);
+
+    // 予約した取得を、待ち行列の順に始める。取得が同期的に完了すると、完了の中で次の取得が予約されて、この関数が入れ子で呼ばれる。
+    // 入れ子の呼び出しは何もせず戻り、外側の 1 本の繰り返しが、積まれた順に始める
+    private void StartReserved()
     {
         lock (_gate)
         {
-            foreach (var start in starts)
-            {
-                _startQueue.Enqueue(start);
-            }
-
             if (_starting)
             {
                 return;
@@ -365,7 +364,6 @@ internal sealed class TileImageStore<TImage> : IDisposable
     // 取得の結果を反映して、空いた枠で次の取得を始める。TileLoaded を知らせるべきなら true
     private bool Complete(TileKey key, TImage? image, bool absent, Exception? failure)
     {
-        List<(TileKey Key, CancellationTokenSource Cancellation)> starts;
         var changed = false;
         lock (_gate)
         {
@@ -393,10 +391,13 @@ internal sealed class TileImageStore<TImage> : IDisposable
                 _failedAt[key] = _timeProvider.GetTimestamp();
             }
 
-            starts = _disposed ? [] : TakeStarts();
+            if (!_disposed)
+            {
+                ReserveStarts();
+            }
         }
 
-        Start(starts);
+        StartReserved();
         return changed;
     }
 }

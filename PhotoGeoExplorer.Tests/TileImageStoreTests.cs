@@ -138,6 +138,19 @@ public sealed class TileImageStoreTests
         Assert.False(store.IsBusy);
     }
 
+    // 取り消しの完了が同期的に走って次の取得が始まっても、要求の優先順（予約した順）のとおりに始める
+    [Fact]
+    public void StartsFetchesInPriorityOrderEvenWhenCancellationCompletesSynchronously()
+    {
+        using var harness = new Harness(maxConcurrent: 3);
+        harness.Request([A, B]);
+
+        // A は外れて取り消され、C・D が新たに要る。同時取得の枠は A の取り消しで 1 つ空く
+        harness.Request([B, C, D]);
+
+        Assert.Equal([A, B, C, D], harness.Fetched);
+    }
+
     [Fact]
     public void ServesTheDecodedImageAndRaisesTileLoaded()
     {
