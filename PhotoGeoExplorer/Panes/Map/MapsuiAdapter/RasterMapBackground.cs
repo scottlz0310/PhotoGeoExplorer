@@ -120,7 +120,12 @@ internal sealed class RasterMapBackground : IMapsuiBackground
 
         _layer.DataChanged -= OnLayerDataChanged;
         _layer.PropertyChanged -= OnLayerPropertyChanged;
-        _layer.Dispose();
+
+        // TileLayer.Dispose は BruTile の MemoryCache.Dispose を呼ぶ。これは排他なしでキャッシュを列挙するうえ、
+        // Mapsui は破棄後も取得ジョブを止められない。取得中のスレッドの Add と競合すると InvalidOperationException
+        // （Collection was modified）になる（#434）。そのため TileLayer.Dispose は呼ばない。
+        // 排他つきの ClearCache でキャッシュを空にし、レイヤー本体（取得中のジョブが参照）は取得の完了後に GC が回収する。
+        _layer.ClearCache();
     }
 
     private void OnLayerPropertyChanged(object? sender, PropertyChangedEventArgs e)

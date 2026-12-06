@@ -66,7 +66,7 @@ public sealed class RasterMapBackgroundTests
     }
 
     [Fact]
-    public void StopsForwardingAndDisposesLayerWhenDisposed()
+    public void StopsForwardingAndDoesNotDisposeTheLayerWhenDisposed()
     {
 #pragma warning disable CA2000 // 所有権は background に移り、下の Dispose で破棄する。
         var layer = new BusyTileLayer();
@@ -81,7 +81,8 @@ public sealed class RasterMapBackgroundTests
 
         using var renderService = new RenderService();
         Assert.Equal(0, raised);
-        Assert.Equal(1, layer.DisposeCount);
+        // TileLayer.Dispose は取得中の更新と競合するため呼ばない（#434）
+        Assert.Equal(0, layer.DisposeCount);
         Assert.Null(background.BeginMapRender(new Viewport(0, 0, 1, 0, 512, 512), [layer], renderService));
     }
 
@@ -383,9 +384,13 @@ public sealed class RasterMapBackgroundTests
     {
         var tileSource = KnownTileSources.Create(KnownTileSource.OpenStreetMap);
         var dataChangedReceived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var layer = new TileLayer(
+        // 描画の途中で別の視点へ動かすため、テストの終了時にもタイルの取得が進行中になる。
+        // TileLayer.Dispose はその取得と競合する（#434）ので、レイヤーは background が所有し、破棄しない
+#pragma warning disable CA2000
+        var layer = new TileLayer(
             tileSource,
             fetchTileAsFeature: tile => Task.FromResult<IFeature?>(CreateValidRasterFeature(tile)));
+#pragma warning restore CA2000
         layer.DataChanged += (_, args) =>
         {
             if (args.Error is null)
@@ -416,6 +421,63 @@ public sealed class RasterMapBackgroundTests
         _ = RenderToSkiaCenterPixel(renderer, map);
 
         Assert.Equal(0, controller.CurrentStatus.RenderedSeq);
+    }
+
+    // タイルの取得が保留のまま破棄し、破棄の後に取得が完了しても、エラーにならず取得も終わる（#434）。
+    // 以前は TileLayer.Dispose が排他なしの MemoryCache.Dispose を呼び、取得側の Add と競合して例外になることがあった。
+    // 競合そのものは非決定的で、繰り返すと取得スレッドが BruTile 内で回り続けてテストが終わらないため、順序を固定して検証する
+    [Fact]
+    public async Task TileFetchCompletingAfterDisposeIsHarmlessAsync()
+    {
+        var fetchStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseFetch = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var errors = new List<Exception>();
+        var startedFetches = 0;
+        var notifiedFetches = 0;
+#pragma warning disable CA2000 // 所有権は background に移り、破棄しない（TileLayer.Dispose は取得と競合する）。
+        var layer = new TileLayer(
+            KnownTileSources.Create(KnownTileSource.OpenStreetMap),
+            fetchTileAsFeature: async tile =>
+            {
+                _ = Interlocked.Increment(ref startedFetches);
+                fetchStarted.TrySetResult();
+                await releaseFetch.Task.ConfigureAwait(false);
+                return CreateValidRasterFeature(tile);
+            });
+#pragma warning restore CA2000
+        layer.DataChanged += (_, args) =>
+        {
+            if (args.Error is not null)
+            {
+                lock (errors)
+                {
+                    errors.Add(args.Error);
+                }
+            }
+
+            _ = Interlocked.Increment(ref notifiedFetches);
+        };
+        using var background = new RasterMapBackground(layer, MapTileSourceType.OpenStreetMap);
+        using var map = CreateMapWithLayer(layer, 512, 512);
+        map.Navigator.CenterOnAndZoomTo(new MPoint(15800000, 5400000), WebMercator.ResolutionFromLogicalZoom(15.0), duration: 0);
+        _ = map.RefreshDataAsync();
+        await fetchStarted.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+
+        var exception = Record.Exception(background.Dispose);
+        releaseFetch.SetResult();
+
+        // Mapsui は取得 1 回につき DataChanged をちょうど 1 回（失敗は例外つき）、Busy を false にした後で通知する。
+        // Busy だけを待つと最後の失敗の通知を見逃し、表示範囲のタイル数は親タイルでも満たされるため、
+        // 取得の開始数と通知数が一致するまで待つ
+        await WaitUntilAsync(() => !layer.Busy
+            && Volatile.Read(ref startedFetches) > 0
+            && Volatile.Read(ref notifiedFetches) == Volatile.Read(ref startedFetches)).ConfigureAwait(true);
+
+        Assert.Null(exception);
+        lock (errors)
+        {
+            Assert.Empty(errors);
+        }
     }
 
     private static Mapsui.Map CreateMapWithLayer(TileLayer layer, double width, double height)
