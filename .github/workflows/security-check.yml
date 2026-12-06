@@ -24,12 +24,25 @@ jobs:
           fetch-depth: 0
 
       - name: Install Gitleaks
+        env:
+          # renovate: datasource=github-releases depName=gitleaks/gitleaks
+          GITLEAKS_VERSION: "8.25.1"
         run: |
-          GITLEAKS_VERSION="8.25.1"
-          curl -sSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
-            | tar -xz
-          chmod +x gitleaks
-          sudo mv gitleaks /usr/local/bin/gitleaks
+          set -euo pipefail
+          base_url="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+          archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          checksums="gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+          cd "$RUNNER_TEMP"
+          # HTTP エラーを失敗として扱い、一時的な失敗は再試行する（エラー応答を tar に渡さない）
+          for file in "$archive" "$checksums"; do
+            curl --fail --silent --show-error --location \
+              --retry 5 --retry-all-errors --retry-delay 3 \
+              --output "$file" "${base_url}/${file}"
+          done
+          # 対象の行が無い場合は grep の失敗で止める（検証なしで通さない）
+          grep -F "  ${archive}" "$checksums" | sha256sum --check --strict -
+          tar -xzf "$archive" gitleaks
+          sudo install -m 0755 gitleaks /usr/local/bin/gitleaks
 
       - name: Run Gitleaks secret scanner
         run: gitleaks git . --redact --verbose --no-banner
