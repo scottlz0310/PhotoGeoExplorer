@@ -98,6 +98,66 @@ public sealed class MapImageExportViewModelTests
         }
     }
 
+    [Fact]
+    public async Task ACurrentViewTooSmallForTheAttributionIsEnlargedToTheMinimumAndCanBeSaved()
+    {
+        var exporter = new FakeMapImageExporter { OverridePlan = RequireWidth(Minimums(osm: 900, gsiVector: 500)) };
+        var viewModel = new MapImageExportViewModel(exporter, Source(1.0), NoDelay);
+        await using (viewModel.ConfigureAwait(true))
+        {
+            viewModel.Start();
+            await viewModel.PreviewTask.ConfigureAwait(true);
+
+            // 中心とズームは変えず、幅だけを最小まで広げる
+            var request = Assert.Single(exporter.Rendered);
+            Assert.Equal((900, 418), (request.PixelWidth, request.PixelHeight));
+            Assert.Equal((900d, 418d), (viewModel.Width, viewModel.Height));
+            Assert.Contains("MapImageExport.Status.SizeEnlarged", viewModel.StatusText, StringComparison.Ordinal);
+            viewModel.NotifyPreviewShown(viewModel.PreviewPng!);
+            Assert.True(viewModel.CanSave);
+        }
+    }
+
+    [Fact]
+    public async Task TheEnlargedCurrentViewFollowsTheMinimumOfTheChosenBackground()
+    {
+        var exporter = new FakeMapImageExporter { OverridePlan = RequireWidth(Minimums(osm: 900, gsiVector: 500)) };
+        var viewModel = new MapImageExportViewModel(exporter, Source(1.0), NoDelay);
+        await using (viewModel.ConfigureAwait(true))
+        {
+            Assert.Equal(900d, viewModel.Width);
+
+            viewModel.BackgroundIndex = 1;
+            await viewModel.PreviewTask.ConfigureAwait(true);
+
+            // 表示範囲が収まる背景では、広げず、案内も出さない
+            Assert.Equal(800d, viewModel.Width);
+            Assert.DoesNotContain("MapImageExport.Status.SizeEnlarged", viewModel.StatusText, StringComparison.Ordinal);
+            Assert.Equal(800, exporter.Rendered[^1].PixelWidth);
+
+            viewModel.BackgroundIndex = 0;
+            Assert.Equal(900d, viewModel.Width);
+        }
+    }
+
+    [Fact]
+    public async Task ACustomSizeIsNeverEnlargedSoTheProblemIsShown()
+    {
+        var exporter = new FakeMapImageExporter { OverridePlan = RequireWidth(Minimums(osm: 900, gsiVector: 500)) };
+        var viewModel = new MapImageExportViewModel(exporter, Source(1.0), NoDelay);
+        await using (viewModel.ConfigureAwait(true))
+        {
+            viewModel.SizeIndex = Custom;
+            viewModel.Width = 300;
+            await viewModel.PreviewTask.ConfigureAwait(true);
+
+            Assert.Equal(300d, viewModel.Width);
+            Assert.False(viewModel.CanSave);
+            Assert.Contains("MapImageExport.Problem.Attribution", viewModel.StatusText, StringComparison.Ordinal);
+            Assert.DoesNotContain("MapImageExport.Status.SizeEnlarged", viewModel.StatusText, StringComparison.Ordinal);
+        }
+    }
+
     [Theory]
     [InlineData(-1)]
     [InlineData(2)]
@@ -453,6 +513,15 @@ public sealed class MapImageExportViewModelTests
         cancellationToken.ThrowIfCancellationRequested();
         return Task.CompletedTask;
     }
+
+    private static Dictionary<MapTileSourceType, int> Minimums(int osm, int gsiVector)
+        => new() { [MapTileSourceType.OpenStreetMap] = osm, [MapTileSourceType.GsiVector] = gsiVector };
+
+    // 本物の判定のうち、背景ごとの最小の幅だけを写す
+    private static Func<MapImageExportRequest, MapImageExportPlan?> RequireWidth(Dictionary<MapTileSourceType, int> minimums)
+        => request => request.PixelWidth < minimums[request.Background.SourceType]
+            ? new MapImageExportPlan(MapImageExportProblem.AttributionDoesNotFit, 0, minimums[request.Background.SourceType], 64)
+            : null;
 
     private static MapImageExportSource Source(double density, MapTileSourceType displayed = MapTileSourceType.OpenStreetMap)
         => new(

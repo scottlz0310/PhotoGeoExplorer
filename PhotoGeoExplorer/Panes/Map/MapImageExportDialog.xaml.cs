@@ -19,6 +19,18 @@ internal sealed partial class MapImageExportDialog : ContentDialog
     // 表示は縮小するため、この幅に抑えて復号する
     private const int PreviewDecodeWidth = 960;
 
+    // 内容の幅。窓が狭いときは、設定の列（260）を保てる最小まで縮める
+    private const double PreferredContentWidth = 760;
+    private const double MinimumContentWidth = 480;
+
+    // ダイアログの余白と、窓の縁からの間隔
+    private const double DialogHorizontalMargin = 96;
+
+    // プレビューの高さ。窓の高さから、タイトル・ボタン・状態の文の分を除いた残りに合わせる
+    private const double PreferredPreviewHeight = 360;
+    private const double MinimumPreviewHeight = 140;
+    private const double DialogVerticalReserve = 260;
+
     private readonly MapImageExportViewModel _viewModel;
 
     internal MapImageExportDialog(MapImageExportViewModel viewModel)
@@ -62,11 +74,25 @@ internal sealed partial class MapImageExportDialog : ContentDialog
     private void OnOpened(ContentDialog sender, ContentDialogOpenedEventArgs args)
     {
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+        XamlRoot.Changed += OnXamlRootChanged;
+        FitContentSize();
         ShowPreview();
     }
 
     private void OnClosed(ContentDialog sender, ContentDialogClosedEventArgs args)
-        => _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+    {
+        _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        XamlRoot.Changed -= OnXamlRootChanged;
+    }
+
+    private void OnXamlRootChanged(XamlRoot sender, XamlRootChangedEventArgs args) => FitContentSize();
+
+    // 固定の大きさだと、窓が小さいときに右の設定の列が切れ、状態の文がスクロールの先へ隠れる
+    private void FitContentSize()
+    {
+        ContentRoot.Width = Math.Clamp(XamlRoot.Size.Width - DialogHorizontalMargin, MinimumContentWidth, PreferredContentWidth);
+        PreviewFrame.Height = Math.Clamp(XamlRoot.Size.Height - DialogVerticalReserve, MinimumPreviewHeight, PreferredPreviewHeight);
+    }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {

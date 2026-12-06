@@ -19,32 +19,52 @@
         <x:Double x:Key="ContentDialogMaxWidth">840</x:Double>
     </ContentDialog.Resources>
 
+    <!--  幅は窓に収まるよう、コードビハインドで決める。縦に収まらないときは、この ScrollViewer がスクロールする。
+          ダイアログ本来のスクロールは内容を窓の高さへ押し込むだけで、スクロールの対象にならない  -->
     <ScrollViewer
-        HorizontalScrollBarVisibility="Auto"
-        HorizontalScrollMode="Auto"
+        HorizontalScrollBarVisibility="Disabled"
         VerticalScrollBarVisibility="Auto">
-        <Grid Width="760" ColumnSpacing="16">
+        <Grid
+            x:Name="ContentRoot"
+            Width="760"
+            VerticalAlignment="Top"
+            ColumnSpacing="16">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="260" />
             </Grid.ColumnDefinitions>
 
-            <Border
-                Height="360"
-                Background="{ThemeResource SubtleFillColorSecondaryBrush}"
-                CornerRadius="4">
-                <Grid>
-                    <Image
-                        x:Name="PreviewImage"
-                        x:Uid="MapImageExportPreview"
-                        AutomationProperties.AutomationId="MapImageExportPreview"
-                        Stretch="Uniform" />
-                    <ProgressRing
-                        HorizontalAlignment="Center"
-                        VerticalAlignment="Center"
-                        IsActive="{Binding IsRendering, Mode=OneWay}" />
-                </Grid>
-            </Border>
+            <!--  状態や失敗の理由は、小さな窓でも見えるよう、設定の列ではなくプレビューの直下に置く  -->
+            <StackPanel Spacing="8">
+                <Border
+                    x:Name="PreviewFrame"
+                    Height="360"
+                    Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                    CornerRadius="4">
+                    <Grid>
+                        <Image
+                            x:Name="PreviewImage"
+                            x:Uid="MapImageExportPreview"
+                            AutomationProperties.AutomationId="MapImageExportPreview"
+                            Stretch="Uniform" />
+                        <ProgressRing
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            IsActive="{Binding IsRendering, Mode=OneWay}" />
+                    </Grid>
+                </Border>
+                <TextBlock
+                    AutomationProperties.AutomationId="MapImageExportStatus"
+                    AutomationProperties.LiveSetting="Polite"
+                    Text="{Binding StatusText, Mode=OneWay}"
+                    TextWrapping="Wrap" />
+                <Button
+                    x:Uid="MapImageExportRetry"
+                    AutomationProperties.AutomationId="MapImageExportRetry"
+                    Click="OnRetryClicked"
+                    Content="Retry"
+                    Visibility="{Binding RetryVisibility, Mode=OneWay}" />
+            </StackPanel>
 
             <StackPanel Grid.Column="1" Spacing="12">
                 <ComboBox
@@ -105,17 +125,6 @@
                     Header="Text size"
                     ItemsSource="{Binding TextScaleChoices}"
                     SelectedIndex="{Binding TextScaleIndex, Mode=TwoWay}" />
-                <TextBlock
-                    AutomationProperties.AutomationId="MapImageExportStatus"
-                    AutomationProperties.LiveSetting="Polite"
-                    Text="{Binding StatusText, Mode=OneWay}"
-                    TextWrapping="Wrap" />
-                <Button
-                    x:Uid="MapImageExportRetry"
-                    AutomationProperties.AutomationId="MapImageExportRetry"
-                    Click="OnRetryClicked"
-                    Content="Retry"
-                    Visibility="{Binding RetryVisibility, Mode=OneWay}" />
             </StackPanel>
         </Grid>
     </ScrollViewer>

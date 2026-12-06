@@ -74,6 +74,8 @@ internal sealed class MapImageExportViewModel : BindableBase, IAsyncDisposable
     private int _backgroundIndex;
     private int _sizeIndex = CurrentViewSizeIndex;
     private int _textScaleIndex;
+    // 現在の表示範囲が出典の入る大きさに満たず、最小の大きさへ広げている
+    private bool _currentViewEnlarged;
     private double _width;
     private double _height;
     private double _zoom;
@@ -130,6 +132,8 @@ internal sealed class MapImageExportViewModel : BindableBase, IAsyncDisposable
         {
             if (value >= 0 && value < BackgroundChoices.Count && SetProperty(ref _backgroundIndex, value))
             {
+                // 出典の入る最小の大きさは背景ごとに違う
+                ApplySizeChoice();
                 RefreshPreview(PreviewDelay);
             }
         }
@@ -324,11 +328,13 @@ internal sealed class MapImageExportViewModel : BindableBase, IAsyncDisposable
     {
         double width;
         double height;
+        _currentViewEnlarged = false;
         if (_sizeIndex == CurrentViewSizeIndex)
         {
             var scale = _textScales[_textScaleIndex];
             width = Math.Round(_source.View.WidthDip * scale);
             height = Math.Round(_source.View.HeightDip * scale);
+            (width, height) = EnlargeToFitAttribution(width, height);
         }
         else if (_sizeIndex == CustomSizeIndex)
         {
@@ -343,14 +349,32 @@ internal sealed class MapImageExportViewModel : BindableBase, IAsyncDisposable
         SetProperty(ref _height, height, nameof(Height));
     }
 
-    private MapImageExportRequest CreateRequest()
+    /// <summary>
+    /// 窓が小さいと、地図の表示範囲そのものが出典の入る大きさに満たない。作れない画像にしないよう、中心とズームは
+    /// そのままで、画素数だけを最小の大きさまで広げる
+    /// </summary>
+    private (double Width, double Height) EnlargeToFitAttribution(double width, double height)
+    {
+        var plan = _exporter.Plan(CreateRequest(ToPixels(width), ToPixels(height)));
+        if (plan.Problem != MapImageExportProblem.AttributionDoesNotFit)
+        {
+            return (width, height);
+        }
+
+        _currentViewEnlarged = true;
+        return (Math.Max(width, plan.MinimumPixelWidth), Math.Max(height, plan.MinimumPixelHeight));
+    }
+
+    private MapImageExportRequest CreateRequest() => CreateRequest(ToPixels(_width), ToPixels(_height));
+
+    private MapImageExportRequest CreateRequest(int pixelWidth, int pixelHeight)
         => new(
             _source.Backgrounds[_backgroundIndex].Request,
             _source.View.CenterX,
             _source.View.CenterY,
             _zoom,
-            ToPixels(_width),
-            ToPixels(_height),
+            pixelWidth,
+            pixelHeight,
             _textScales[_textScaleIndex],
             _source.Markers);
 
@@ -371,7 +395,10 @@ internal sealed class MapImageExportViewModel : BindableBase, IAsyncDisposable
         var plan = _exporter.Plan(request);
         InvalidatePreview();
         RetryVisibility = Visibility.Collapsed;
-        StatusText = Describe(plan);
+        StatusText = _currentViewEnlarged && plan.Problem == MapImageExportProblem.None
+            ? Describe(plan) + Environment.NewLine
+                + LocalizationService.Format("MapImageExport.Status.SizeEnlarged", ToPixels(_width), ToPixels(_height))
+            : Describe(plan);
         if (plan.Problem != MapImageExportProblem.None)
         {
             IsRendering = false;
