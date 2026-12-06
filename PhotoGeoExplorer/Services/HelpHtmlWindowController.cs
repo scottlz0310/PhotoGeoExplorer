@@ -1,13 +1,10 @@
 using System;
 using System.Diagnostics.CodeAnalysis;
 using System.Threading.Tasks;
-using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.Web.WebView2.Core;
-using Windows.Graphics;
 using Windows.System;
-using WinRT.Interop;
 
 namespace PhotoGeoExplorer.Services;
 
@@ -17,6 +14,10 @@ namespace PhotoGeoExplorer.Services;
 [ExcludeFromCodeCoverage]
 internal sealed class HelpHtmlWindowController : IDisposable
 {
+    // 論理サイズ（DIP）。表示倍率を掛けた物理サイズは WindowSizing が決める
+    private const int HelpWindowWidthDip = 980;
+    private const int HelpWindowHeightDip = 720;
+
     private readonly Func<string?> _getExternalContentBaseUrl;
     private readonly Action<string, InfoBarSeverity> _showNotification;
     private bool _disposed;
@@ -65,7 +66,7 @@ internal sealed class HelpHtmlWindowController : IDisposable
 
         _window = window;
         window.Activate();
-        TryResizeHelpWindow(window, 980, 720);
+        TryResizeHelpWindow(window, HelpWindowWidthDip, HelpWindowHeightDip);
     }
 
     public void Close()
@@ -295,8 +296,7 @@ internal sealed class HelpHtmlWindowController : IDisposable
     {
         try
         {
-            var appWindow = GetAppWindow(window);
-            appWindow.Resize(new SizeInt32(width, height));
+            WindowSizing.Resize(window, width, height);
         }
         catch (Exception ex) when (ex is ArgumentException
             or InvalidOperationException
@@ -304,12 +304,5 @@ internal sealed class HelpHtmlWindowController : IDisposable
         {
             AppLog.Error("Failed to resize help window.", ex);
         }
-    }
-
-    private static AppWindow GetAppWindow(Window window)
-    {
-        var hwnd = WindowNative.GetWindowHandle(window);
-        var windowId = Microsoft.UI.Win32Interop.GetWindowIdFromWindow(hwnd);
-        return AppWindow.GetFromWindowId(windowId);
     }
 }
