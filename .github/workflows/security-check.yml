@@ -90,6 +90,29 @@ jobs:
           fail-on-severity: moderate
           deny-licenses: GPL-2.0, LGPL-2.0, LGPL-2.1
 
+  codeql-actions:
+    name: CodeQL Analysis (actions)
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v4
+        with:
+          languages: actions
+          build-mode: none
+
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@v4
+        with:
+          category: "/language:actions"
+
   codeql:
     name: CodeQL Analysis
     runs-on: windows-latest
