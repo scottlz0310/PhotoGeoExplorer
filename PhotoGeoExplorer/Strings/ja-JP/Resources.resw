@@ -1486,6 +1486,9 @@
   <data name="MapBackground.OpenFreeMapVector" xml:space="preserve">
     <value>OpenFreeMap（ベクター地図）</value>
   </data>
+  <data name="MapBackground.OpenFreeMapRoadNames" xml:space="preserve">
+    <value>OpenFreeMap（ベクター地図・道路名優先）</value>
+  </data>
   <data name="MapBackground.GsiStandard" xml:space="preserve">
     <value>地理院タイル（標準地図）</value>
   </data>

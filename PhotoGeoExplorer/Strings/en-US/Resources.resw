@@ -1486,6 +1486,9 @@
   <data name="MapBackground.OpenFreeMapVector" xml:space="preserve">
     <value>OpenFreeMap (vector map)</value>
   </data>
+  <data name="MapBackground.OpenFreeMapRoadNames" xml:space="preserve">
+    <value>OpenFreeMap (vector map, road names first)</value>
+  </data>
   <data name="MapBackground.GsiStandard" xml:space="preserve">
     <value>GSI Standard Map</value>
   </data>

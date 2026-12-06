@@ -13,7 +13,8 @@ internal enum MapTileSourceType
     GsiPhoto = 6,
     GsiVector = 7,
     EsriWorldImageryRoads = 8,
-    MapboxSatelliteRoads = 9
+    MapboxSatelliteRoads = 9,
+    OpenFreeMapRoadNames = 10
 }
 
 internal enum PaneLayoutPreset

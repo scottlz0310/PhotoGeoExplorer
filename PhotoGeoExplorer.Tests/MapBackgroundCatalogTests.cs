@@ -30,6 +30,7 @@ public sealed class MapBackgroundCatalogTests
     [InlineData(MapTileSourceType.EsriWorldImagery, MapBackgroundKind.Raster, false, false)]
     [InlineData(MapTileSourceType.MapboxSatellite, MapBackgroundKind.Raster, true, true)]
     [InlineData(MapTileSourceType.OpenFreeMapVector, MapBackgroundKind.Vector, false, false)]
+    [InlineData(MapTileSourceType.OpenFreeMapRoadNames, MapBackgroundKind.Vector, false, false)]
     [InlineData(MapTileSourceType.EsriWorldImageryRoads, MapBackgroundKind.Composite, false, false)]
     [InlineData(MapTileSourceType.MapboxSatelliteRoads, MapBackgroundKind.Composite, true, true)]
     internal void DescriptorHoldsKindAndMapboxRequirements(
@@ -50,6 +51,7 @@ public sealed class MapBackgroundCatalogTests
     [InlineData(MapTileSourceType.EsriWorldImagery, "Source: Esri, Vantor, Earthstar Geographics, and the GIS User Community")]
     [InlineData(MapTileSourceType.MapboxSatellite, "© Mapbox|© OpenStreetMap|Improve this map")]
     [InlineData(MapTileSourceType.OpenFreeMapVector, "OpenFreeMap|© OpenMapTiles|Data from OpenStreetMap")]
+    [InlineData(MapTileSourceType.OpenFreeMapRoadNames, "OpenFreeMap|© OpenMapTiles|Data from OpenStreetMap")]
     [InlineData(MapTileSourceType.EsriWorldImageryRoads, "Source: Esri, Vantor, Earthstar Geographics, and the GIS User Community|OpenFreeMap|© OpenMapTiles|Data from OpenStreetMap")]
     [InlineData(MapTileSourceType.MapboxSatelliteRoads, "© Mapbox|© OpenStreetMap|Improve this map|OpenFreeMap|© OpenMapTiles|Data from OpenStreetMap")]
     internal void AttributionLinksKeepTheRequiredWording(MapTileSourceType type, string expectedTexts)
@@ -110,6 +112,16 @@ public sealed class MapBackgroundCatalogTests
     }
 
     [Fact]
+    public void OnlyTheRoadNamePriorityBackgroundChangesTheOpenFreeMapStyle()
+    {
+        var priority = MapBackgroundCatalog.All.Where(descriptor => descriptor.RoadNamePriority).ToArray();
+
+        var only = Assert.Single(priority);
+        Assert.Equal(MapTileSourceType.OpenFreeMapRoadNames, only.Type);
+        Assert.Equal(MapBackgroundKind.Vector, only.Kind);
+    }
+
+    [Fact]
     public void AttributionLinkCountsFitTheAttributionWidgets()
     {
         Assert.All(
@@ -131,6 +143,7 @@ public sealed class MapBackgroundCatalogTests
     [InlineData(MapTileSourceType.GsiVector, false, MapTileSourceType.OpenStreetMap)]
     [InlineData(MapTileSourceType.GsiVector, true, MapTileSourceType.GsiVector)]
     [InlineData(MapTileSourceType.OpenFreeMapVector, false, MapTileSourceType.OpenFreeMapVector)]
+    [InlineData(MapTileSourceType.OpenFreeMapRoadNames, false, MapTileSourceType.OpenFreeMapRoadNames)]
     internal void ResolveSourceHonorsTheJapanMapSetting(
         MapTileSourceType source,
         bool enabled,

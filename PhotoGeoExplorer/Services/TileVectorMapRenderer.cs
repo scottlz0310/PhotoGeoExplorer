@@ -48,12 +48,14 @@ internal sealed class TileVectorMapRenderer : IVectorMapRenderer, IVectorMapPref
     /// <param name="handler">通信の中身。テストで差し替える（<see langword="null"/> なら既定）</param>
     /// <param name="sourceType">ベクタータイルの配信元</param>
     /// <param name="roadOverlay">航空写真などへ重ねるために、背景を透明にして道路だけを描く（OpenFreeMap のみ）</param>
+    /// <param name="roadNamePriority">施設名より道路名を優先する描き方にする（OpenFreeMap の通常の描画のみ。<paramref name="roadOverlay"/> とは併用しない）</param>
     public TileVectorMapRenderer(
         string cacheDirectory,
         string userAgent,
         HttpMessageHandler? handler = null,
         MapTileSourceType sourceType = MapTileSourceType.OpenFreeMapVector,
-        bool roadOverlay = false)
+        bool roadOverlay = false,
+        bool roadNamePriority = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(cacheDirectory);
         ArgumentException.ThrowIfNullOrWhiteSpace(userAgent);
@@ -74,7 +76,9 @@ internal sealed class TileVectorMapRenderer : IVectorMapRenderer, IVectorMapPref
         else
         {
             _tileSource = new OpenFreeMapTileSource(_httpClient, urlTemplateStore: _cache);
-            _style = roadOverlay ? new OpenMapTilesRoadOverlayStyle() : new OpenMapTilesStyle();
+            _style = roadOverlay
+                ? new OpenMapTilesRoadOverlayStyle()
+                : new OpenMapTilesStyle(roadNamePriority ? OpenMapTilesStyleProfile.RoadNamePriority : OpenMapTilesStyleProfile.Default);
         }
         _renderer = new VectorMapRenderer(
             new CachedVectorTileSource(_tileSource, _cache),
