@@ -10,10 +10,9 @@ namespace PhotoGeoExplorer;
 internal static class AppLog
 {
     private static readonly object Gate = new();
-    private static readonly string LogDirectory = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "PhotoGeoExplorer",
-        "Logs");
+    private static readonly string LogDirectory = AppLogLocation.ResolveDirectory(
+        Environment.GetEnvironmentVariable(AppLogLocation.DirectoryEnvironmentVariable),
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
 
     private static readonly string LogPath = Path.Combine(LogDirectory, "app.log");
     private static readonly string FallbackLogDirectory = Path.Combine(

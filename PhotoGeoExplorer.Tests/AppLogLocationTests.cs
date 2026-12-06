@@ -1,0 +1,36 @@
+namespace PhotoGeoExplorer.Tests;
+
+public sealed class AppLogLocationTests
+{
+    // 実アプリの出力先の契約。上書きがないとき、%LocalAppData%\PhotoGeoExplorer\Logs のまま
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void WithoutAnOverrideTheDirectoryIsTheAppDataLogsFolder(string? overrideDirectory)
+    {
+        var directory = AppLogLocation.ResolveDirectory(overrideDirectory, @"C:\Users\someone\AppData\Local");
+
+        Assert.Equal(@"C:\Users\someone\AppData\Local\PhotoGeoExplorer\Logs", directory);
+    }
+
+    [Fact]
+    public void AnOverrideReplacesTheDirectoryWithItsFullPath()
+    {
+        var overrideDirectory = Path.Combine(Path.GetTempPath(), "somewhere", "..", "logs-here");
+
+        var directory = AppLogLocation.ResolveDirectory(overrideDirectory, @"C:\Users\someone\AppData\Local");
+
+        Assert.Equal(Path.GetFullPath(overrideDirectory), directory);
+    }
+
+    // 実アプリの app.log を汚さない（#426）
+    [Fact]
+    public void TestsWriteTheirLogOutsideTheAppDataLogsFolder()
+    {
+        var appLogs = AppLogLocation.ResolveDirectory(null, Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+
+        Assert.Equal(Path.Combine(TestLogIsolation.LogDirectory, "app.log"), AppLog.LogFilePath);
+        Assert.NotEqual(appLogs, Path.GetDirectoryName(AppLog.LogFilePath));
+    }
+}
