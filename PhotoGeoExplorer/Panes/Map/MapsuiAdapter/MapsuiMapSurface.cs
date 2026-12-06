@@ -302,9 +302,15 @@ internal sealed class MapsuiMapSurface : IMapSurface
 
     public void ZoomByWheel(int wheelDelta, PanZoomPoint anchor)
     {
-        // 段階の目標は Core の計画で決め、補間だけを Mapsui に任せる。パンを止めている間は、中心を基準にして動かさない
+        // 段階の目標は Core の計画で決め、補間だけを Mapsui に任せる。パンを止めている間は、中心を基準にして動かさない。
+        // 量 0 は補間中に届いても目標を変えず、基準の位置で補間を再開させない。解像度が未確定（初期化前）の表示面は計画の対象外
         var navigator = _map.Navigator;
         var view = View;
+        if (wheelDelta == 0 || !(view.Resolution > 0))
+        {
+            return;
+        }
+
         var bounds = navigator.ZoomBounds;
         var resolution = _wheelZoom.NextResolution(wheelDelta, view.Resolution, navigator.Resolutions, bounds?.Min, bounds?.Max);
         if (resolution == view.Resolution)

@@ -299,6 +299,38 @@ public sealed class MapInputTests
         Assert.True(map.Navigator.ZoomLock);
     }
 
+    // 量 0 は、補間中に別の位置を基準として届いても、目標も補間の基準も変えない
+    [Fact]
+    public void ZeroWheelDeltaDuringAnimationDoesNotRestartTheZoomAtAnotherAnchor()
+    {
+        using var map = CreateMap(resolution: 8.0);
+        map.Navigator.OverrideResolutions = [8, 4, 2, 1, 0.5];
+        using var surface = new MapsuiMapSurface(map);
+        var anchor = new PanZoomPoint(700, 100);
+        var before = surface.View;
+
+        surface.ZoomByWheel(120, anchor);
+        surface.ZoomByWheel(0, new PanZoomPoint(50, 400));
+        RunAnimations(map);
+
+        var after = surface.View;
+        Assert.Equal(4.0, after.Resolution, 1e-9);
+        Assert.Equal(WorldX(before, anchor.X), WorldX(after, anchor.X), 1e-6);
+        Assert.Equal(WorldY(before, anchor.Y), WorldY(after, anchor.Y), 1e-6);
+    }
+
+    // 生成直後で解像度が未確定の表示面は、例外にせず何もしない
+    [Fact]
+    public void WheelOnASurfaceWithoutAResolutionDoesNothing()
+    {
+        using var map = new Map();
+        using var surface = new MapsuiMapSurface(map);
+
+        var exception = Record.Exception(() => surface.ZoomByWheel(120, new PanZoomPoint(10, 10)));
+
+        Assert.Null(exception);
+    }
+
     // 速さは実時刻から求めるため、間隔を空けて動かす
     private static void Drag(MapsuiMapSurface surface, double stepDip, int intervalMilliseconds)
     {
