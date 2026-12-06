@@ -4,7 +4,6 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:local="using:PhotoGeoExplorer.Panes.Map"
-    xmlns:mapsuiadapter="using:PhotoGeoExplorer.Panes.Map.MapsuiAdapter"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     DataContextChanged="OnDataContextChanged"
     Loaded="OnLoaded"
@@ -270,11 +269,7 @@
         </Grid>
         <Grid Grid.Row="1" Margin="0,8,0,0">
             <Border Background="{ThemeResource SystemControlBackgroundBaseLowBrush}" CornerRadius="6" />
-            <Grid x:Name="MapHost">
-                <mapsuiadapter:MapsuiMapView
-                    x:Name="MapView"
-                    SizeChanged="OnMapControlSizeChanged" />
-            </Grid>
+            <Grid x:Name="MapHost" />
             <Border
                 Margin="8"
                 Padding="8,4"

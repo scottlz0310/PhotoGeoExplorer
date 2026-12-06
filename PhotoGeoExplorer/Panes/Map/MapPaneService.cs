@@ -19,6 +19,7 @@ internal sealed class MapPaneService : IMapPaneService
     private const int MetadataLoadMaxConcurrency = 4;
     private readonly string _tileCacheRootDirectory;
     private readonly ICrashReportService _crashReportService;
+    private readonly IMapEngine _engine = MapEngines.Current;
 
     public MapPaneService()
         : this(GetDefaultTileCacheRootDirectory(), new CrashReportService())
@@ -46,12 +47,12 @@ internal sealed class MapPaneService : IMapPaneService
     {
         // 背景の生成は失敗し得る（引数の不備）ので、地図を作る前に先に作る
         var mapBackground = CreateBackground(background);
-        return (mapBackground, MapsuiMapFactory.CreateSurface());
+        return (mapBackground, _engine.CreateSurface());
     }
 
     /// <inheritdoc/>
     public IMapBackground CreateBackground(MapBackgroundRequest background)
-        => MapsuiMapFactory.CreateBackground(background, _tileCacheRootDirectory);
+        => _engine.CreateBackground(background, _tileCacheRootDirectory);
 
     /// <inheritdoc/>
     public IMapImageExporter CreateImageExporter()
