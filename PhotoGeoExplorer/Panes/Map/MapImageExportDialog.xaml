@@ -53,7 +53,15 @@
                     AutomationProperties.AutomationId="MapImageExportBackground"
                     Header="Background"
                     ItemsSource="{Binding BackgroundChoices}"
-                    SelectedIndex="{Binding BackgroundIndex, Mode=TwoWay}" />
+                    SelectedIndex="{Binding BackgroundIndex, Mode=TwoWay}"
+                    ToolTipService.ToolTip="{Binding SelectedItem, RelativeSource={RelativeSource Self}}">
+                    <!--  背景名は長く、閉じた状態では列の幅に収まらない。切れたことが分かるよう省略記号を付け、全体はツールチップで示す  -->
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" />
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
                 <ComboBox
                     x:Uid="MapImageExportSize"
                     HorizontalAlignment="Stretch"
