@@ -251,8 +251,7 @@ public sealed class MapInputTests
     {
         using var map = CreateMap(resolution: 2.0);
         map.Navigator.OverrideResolutions = [8, 4, 2, 1, 0.5];
-        map.Navigator.MouseWheelAnimation.Duration = 0;
-        using var surface = new MapsuiMapSurface(map);
+        using var surface = new MapsuiMapSurface(map, wheelAnimation: TimeSpan.Zero);
         var anchor = new PanZoomPoint(700, 100);
         var before = surface.View;
         if (panStopped)
@@ -274,6 +273,28 @@ public sealed class MapInputTests
             Assert.Equal(WorldY(before, anchor.Y), WorldY(after, anchor.Y), 1e-6);
         }
 
+        Assert.True(map.Navigator.PanLock);
+        Assert.True(map.Navigator.ZoomLock);
+    }
+
+    // 実際の補間（既定の長さ）でも、速く回した連続のノッチが積み上がり、基準の点が動かずに目標へ着く
+    [Fact]
+    public void WheelNotchesInQuickSuccessionAddUpAndEndOnTheTargetAboutTheAnchor()
+    {
+        using var map = CreateMap(resolution: 8.0);
+        map.Navigator.OverrideResolutions = [8, 4, 2, 1, 0.5];
+        using var surface = new MapsuiMapSurface(map);
+        var anchor = new PanZoomPoint(700, 100);
+        var before = surface.View;
+
+        surface.ZoomByWheel(120, anchor);
+        surface.ZoomByWheel(120, anchor);
+        RunAnimations(map);
+
+        var after = surface.View;
+        Assert.Equal(2.0, after.Resolution, 1e-9);
+        Assert.Equal(WorldX(before, anchor.X), WorldX(after, anchor.X), 1e-6);
+        Assert.Equal(WorldY(before, anchor.Y), WorldY(after, anchor.Y), 1e-6);
         Assert.True(map.Navigator.PanLock);
         Assert.True(map.Navigator.ZoomLock);
     }
