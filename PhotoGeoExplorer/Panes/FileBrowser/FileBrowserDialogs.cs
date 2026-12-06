@@ -115,9 +115,9 @@ internal sealed class FileBrowserDialogs
             Content = textBox,
             PrimaryButtonText = primaryButtonText,
             SecondaryButtonText = LocalizationService.GetString("Common.Cancel"),
-            DefaultButton = ContentDialogButton.Primary,
-            XamlRoot = _xamlRootSource.XamlRoot
+            DefaultButton = ContentDialogButton.Primary
         };
+        dialog.AttachTo(_xamlRootSource);
 
         dialog.IsPrimaryButtonEnabled = !string.IsNullOrWhiteSpace(textBox.Text);
         textBox.TextChanged += (_, _) =>
@@ -164,9 +164,9 @@ internal sealed class FileBrowserDialogs
             Content = messageBlock,
             PrimaryButtonText = primaryButtonText,
             SecondaryButtonText = LocalizationService.GetString("Common.Cancel"),
-            DefaultButton = ContentDialogButton.Secondary,
-            XamlRoot = _xamlRootSource.XamlRoot
+            DefaultButton = ContentDialogButton.Secondary
         };
+        dialog.AttachTo(_xamlRootSource);
 
         var result = await dialog.ShowAsync().AsTask().ConfigureAwait(true);
         return result == ContentDialogResult.Primary;
@@ -191,9 +191,9 @@ internal sealed class FileBrowserDialogs
         {
             Title = title,
             Content = messageBlock,
-            CloseButtonText = LocalizationService.GetString("Common.Ok"),
-            XamlRoot = _xamlRootSource.XamlRoot
+            CloseButtonText = LocalizationService.GetString("Common.Ok")
         };
+        dialog.AttachTo(_xamlRootSource);
 
         await dialog.ShowAsync().AsTask().ConfigureAwait(true);
     }
@@ -226,7 +226,6 @@ internal sealed class FileBrowserDialogs
             PrimaryButtonText = LocalizationService.GetString($"{resourcePrefix}.Overwrite"),
             SecondaryButtonText = LocalizationService.GetString($"{resourcePrefix}.Skip"),
             CloseButtonText = LocalizationService.GetString($"{resourcePrefix}.Cancel"),
-            XamlRoot = _xamlRootSource.XamlRoot,
             Content = new StackPanel
             {
                 Spacing = 12,
@@ -241,6 +240,8 @@ internal sealed class FileBrowserDialogs
                 },
             },
         };
+
+        dialog.AttachTo(_xamlRootSource);
 
         ConflictResolution? extraChoice = null;
         overwriteAllButton.Click += (_, _) =>

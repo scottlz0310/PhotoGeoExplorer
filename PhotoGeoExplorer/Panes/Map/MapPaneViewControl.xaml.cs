@@ -70,9 +70,9 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
             PrimaryButtonText = LocalizationService.GetString("AreaData.Download.Prompt.Accept"),
             SecondaryButtonText = LocalizationService.GetString("AreaData.Download.Prompt.Never"),
             CloseButtonText = LocalizationService.GetString("AreaData.Download.Prompt.Decline"),
-            DefaultButton = ContentDialogButton.Primary,
-            XamlRoot = XamlRoot
+            DefaultButton = ContentDialogButton.Primary
         };
+        dialog.AttachTo(this);
         try
         {
             var result = await dialog.ShowAsync().AsTask(cancellationToken).ConfigureAwait(true);

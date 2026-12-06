@@ -34,7 +34,7 @@ internal sealed class DialogService : IDialogService
             return null;
         }
 
-        dialog.XamlRoot = _dialogHost.XamlRoot;
+        dialog.AttachTo(_dialogHost);
         return await dialog.ShowAsync().AsTask(cancellationToken).ConfigureAwait(true);
     }
 
