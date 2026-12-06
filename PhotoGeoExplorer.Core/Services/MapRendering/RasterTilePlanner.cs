@@ -6,7 +6,7 @@ namespace PhotoGeoExplorer.Services.MapRendering;
 /// </summary>
 /// <remarks>
 /// 階層の選び方は、現行の Mapsui（BruTile の <c>GetNearestLevel</c>）と同じにしてある。解像度の線形な距離が近い階層で、
-/// 同じ距離なら粗い側を取る。代替は、まず祖先（粗いタイルの一部を拡大）、無ければ子（細かいタイルを縮小）の順。
+/// 同じ距離なら粗い側を取る。タイルの列挙は、表示範囲と正の面積で重なるものだけ。代替は、まず祖先（粗いタイルの一部を拡大）、無ければ子（細かいタイルを縮小）の順。
 /// 世界の外は描かず、端のタイルへ丸める。
 /// </remarks>
 internal sealed class RasterTilePlanner
@@ -16,6 +16,12 @@ internal sealed class RasterTilePlanner
 
     /// <summary>祖先を探す最大の階層数。これより粗いタイルを拡大すると、ぼけが大きく、代替として役に立たない。</summary>
     internal const int MaxAncestorLevels = 6;
+
+    // 階層 1 つ分の隔たり（解像度が 2 倍）の線形な中間。これ以上なら粗い側が近い
+    private const double CoarserLevelThreshold = 0.75;
+
+    // 表示範囲と、タイル 1 枚の何分の 1 以下しか重ならないタイルは、描画に寄与しないので数えない（境界が一致したときの丸め誤差を吸収する）
+    private const double OverlapTolerance = 1e-9;
 
     private readonly int _minLevel;
     private readonly int _maxLevel;
@@ -76,7 +82,8 @@ internal sealed class RasterTilePlanner
     {
         var coarse = Math.Clamp((int)Math.Floor(Math.Log2(WebMercator.ZoomZeroResolution / resolution)), 0, _maxLevel);
         var coarseResolution = WebMercator.ZoomZeroResolution / Math.Pow(2, coarse);
-        var nearest = Math.Abs(coarseResolution - resolution) <= Math.Abs((coarseResolution / 2) - resolution) ? coarse : coarse + 1;
+        // 粗い階層と、その半分の細かい階層の、ちょうど中間は粗い階層の 0.75 倍。距離を引き算で比べると、丸め誤差で同距離が崩れる
+        var nearest = resolution >= coarseResolution * CoarserLevelThreshold ? coarse : coarse + 1;
         return Math.Clamp(nearest, _minLevel, _maxLevel);
     }
 
@@ -86,10 +93,10 @@ internal sealed class RasterTilePlanner
         var tileMeters = TileSize * WebMercator.ZoomZeroResolution / count;
         var halfWidth = view.WidthDip / 2 * view.Resolution;
         var halfHeight = view.HeightDip / 2 * view.Resolution;
-        var x0 = TileIndex((view.CenterX - halfWidth + WebMercator.HalfWorldExtent) / tileMeters, count);
-        var x1 = TileIndex((view.CenterX + halfWidth + WebMercator.HalfWorldExtent) / tileMeters, count);
-        var y0 = TileIndex((WebMercator.HalfWorldExtent - (view.CenterY + halfHeight)) / tileMeters, count);
-        var y1 = TileIndex((WebMercator.HalfWorldExtent - (view.CenterY - halfHeight)) / tileMeters, count);
+        var x0 = FirstTile((view.CenterX - halfWidth + WebMercator.HalfWorldExtent) / tileMeters, count);
+        var x1 = LastTile((view.CenterX + halfWidth + WebMercator.HalfWorldExtent) / tileMeters, count);
+        var y0 = FirstTile((WebMercator.HalfWorldExtent - (view.CenterY + halfHeight)) / tileMeters, count);
+        var y1 = LastTile((WebMercator.HalfWorldExtent - (view.CenterY - halfHeight)) / tileMeters, count);
 
         var tiles = new List<TileKey>((x1 - x0 + 1) * (y1 - y0 + 1));
         for (var y = y0; y <= y1; y++)
@@ -103,8 +110,13 @@ internal sealed class RasterTilePlanner
         return tiles;
     }
 
-    private static int TileIndex(double coordinate, int count)
-        => (int)Math.Clamp(Math.Floor(coordinate), 0, count - 1);
+    // 表示範囲の始まり（タイル単位の座標）を含むタイル
+    private static int FirstTile(double coordinate, int count)
+        => (int)Math.Clamp(Math.Floor(coordinate + OverlapTolerance), 0, count - 1);
+
+    // 表示範囲の終わりを含むタイル。終わりがタイルの境界ちょうどなら、その手前のタイル
+    private static int LastTile(double coordinate, int count)
+        => (int)Math.Clamp(Math.Ceiling(coordinate - OverlapTolerance) - 1, 0, count - 1);
 
     private static TileRect Destination(MapViewState view, TileKey tile)
     {

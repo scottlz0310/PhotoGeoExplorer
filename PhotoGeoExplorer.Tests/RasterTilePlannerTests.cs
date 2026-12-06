@@ -104,6 +104,48 @@ public sealed class RasterTilePlannerTests
         Assert.Equal(250, plan.Draws[2].Destination.Top, Epsilon);
     }
 
+    // 表示範囲がタイル 1 枚とちょうど一致するときは、その 1 枚だけが要る（隣のタイルは正の面積で重ならない）
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(1, 1)]
+    [InlineData(2, 1)]
+    [InlineData(3, 3)]
+    [InlineData(0, 3)]
+    [InlineData(3, 0)]
+    public void NeedsOnlyTheTileWhoseBoundsMatchTheView(int tileX, int tileY)
+    {
+        var planner = new RasterTilePlanner(0, 19);
+        var view = new MapViewState(true, (tileX + 0.5 - 2) * Level2TileMeters, (2 - (tileY + 0.5)) * Level2TileMeters, ZoomZero / 4, 256, 256);
+
+        var plan = planner.Plan(view, Has(new TileKey(2, tileX, tileY)));
+
+        Assert.Equal(2, plan.Level);
+        Assert.True(plan.IsComplete);
+        Assert.Empty(plan.Requests);
+        var draw = Assert.Single(plan.Draws);
+        Assert.Equal(new TileKey(2, tileX, tileY), draw.Source);
+        Assert.Equal(0, draw.Destination.Left, Epsilon);
+        Assert.Equal(0, draw.Destination.Top, Epsilon);
+    }
+
+    // 階層ちょうどの中間（解像度の線形な距離が同じ）は、浮動小数点の丸めによらず粗い階層になる。BruTile の選択とも一致する
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(3)]
+    [InlineData(7)]
+    [InlineData(12)]
+    [InlineData(18)]
+    public void PicksTheCoarserLevelAtTheExactMidpoint(int coarseLevel)
+    {
+        var planner = new RasterTilePlanner(0, 19);
+        var schema = new BruTile.Predefined.GlobalSphericalMercator(BruTile.YAxis.OSM, 0, 19);
+        var resolution = ZoomZero / Math.Pow(2, coarseLevel) * 0.75;
+
+        Assert.Equal(coarseLevel, planner.LevelFor(resolution));
+        Assert.Equal(BruTile.Utilities.GetNearestLevel(schema.Resolutions, resolution), planner.LevelFor(resolution));
+    }
+
     [Fact]
     public void ClampsTheTilesToTheWorldAtTheEdge()
     {
