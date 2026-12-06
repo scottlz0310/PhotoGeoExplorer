@@ -191,6 +191,8 @@ internal sealed class MapImageExportViewModel : BindableBase, IAsyncDisposable
         {
             if (!(Math.Abs(value - _zoom) <= ZoomRoundingTolerance) && SetProperty(ref _zoom, value))
             {
+                // ズームが無効な間は、出典に必要な大きさを調べられず、広げられなかった
+                ApplySizeChoice();
                 RefreshPreview(PreviewDelay);
             }
         }

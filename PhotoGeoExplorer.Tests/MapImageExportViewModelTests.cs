@@ -141,6 +141,31 @@ public sealed class MapImageExportViewModelTests
     }
 
     [Fact]
+    public async Task EnlargingResumesWhenAnInvalidZoomIsRestored()
+    {
+        var exporter = new FakeMapImageExporter { OverridePlan = RequireWidth(Minimums(osm: 900, gsiVector: 500)) };
+        var viewModel = new MapImageExportViewModel(exporter, Source(1.0), NoDelay);
+        await using (viewModel.ConfigureAwait(true))
+        {
+            var zoom = viewModel.Zoom;
+
+            // ズームが空の間は、出典に必要な大きさを調べられず、背景を変えると広げた分が外れる
+            viewModel.Zoom = double.NaN;
+            viewModel.BackgroundIndex = 1;
+            viewModel.BackgroundIndex = 0;
+            Assert.Equal(800d, viewModel.Width);
+
+            viewModel.Zoom = zoom;
+            await viewModel.PreviewTask.ConfigureAwait(true);
+
+            Assert.Equal(900d, viewModel.Width);
+            Assert.Equal(900, exporter.Rendered[^1].PixelWidth);
+            viewModel.NotifyPreviewShown(viewModel.PreviewPng!);
+            Assert.True(viewModel.CanSave);
+        }
+    }
+
+    [Fact]
     public async Task ACustomSizeIsNeverEnlargedSoTheProblemIsShown()
     {
         var exporter = new FakeMapImageExporter { OverridePlan = RequireWidth(Minimums(osm: 900, gsiVector: 500)) };
@@ -517,9 +542,10 @@ public sealed class MapImageExportViewModelTests
     private static Dictionary<MapTileSourceType, int> Minimums(int osm, int gsiVector)
         => new() { [MapTileSourceType.OpenStreetMap] = osm, [MapTileSourceType.GsiVector] = gsiVector };
 
-    // 本物の判定のうち、背景ごとの最小の幅だけを写す
+    // 本物の判定のうち、背景ごとの最小の幅だけを写す。本物と同じく、上下限の検査が先で、無効な値では最小を示さない
     private static Func<MapImageExportRequest, MapImageExportPlan?> RequireWidth(Dictionary<MapTileSourceType, int> minimums)
-        => request => request.PixelWidth < minimums[request.Background.SourceType]
+        => request => MapImageExportLimits.Validate(request) == MapImageExportProblem.None
+            && request.PixelWidth < minimums[request.Background.SourceType]
             ? new MapImageExportPlan(MapImageExportProblem.AttributionDoesNotFit, 0, minimums[request.Background.SourceType], 64)
             : null;
 

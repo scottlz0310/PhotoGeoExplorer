@@ -19,10 +19,12 @@
         <x:Double x:Key="ContentDialogMaxWidth">840</x:Double>
     </ContentDialog.Resources>
 
-    <!--  幅は窓に収まるよう、コードビハインドで決める。縦に収まらないときは、この ScrollViewer がスクロールする。
-          ダイアログ本来のスクロールは内容を窓の高さへ押し込むだけで、スクロールの対象にならない  -->
+    <!--  幅は窓に収まるよう、コードビハインドで決める。縦や、下限の幅さえ収まらないほど窓が狭いときは、この
+          ScrollViewer がスクロールして、右の設定の列の端まで届くようにする。ダイアログ本来のスクロールは
+          内容を窓の大きさへ押し込むだけで、スクロールの対象にならない  -->
     <ScrollViewer
-        HorizontalScrollBarVisibility="Disabled"
+        HorizontalScrollBarVisibility="Auto"
+        HorizontalScrollMode="Auto"
         VerticalScrollBarVisibility="Auto">
         <Grid
             x:Name="ContentRoot"
