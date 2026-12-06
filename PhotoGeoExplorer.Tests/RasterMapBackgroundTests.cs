@@ -460,7 +460,10 @@ public sealed class RasterMapBackgroundTests
 
         var exception = Record.Exception(background.Dispose);
         releaseFetch.SetResult();
-        await WaitUntilAsync(() => !layer.Busy).ConfigureAwait(true);
+
+        // Mapsui は取得の失敗を、Busy を false にした後で DataChanged へ通知する。Busy だけを待つとその失敗を見逃すため、
+        // 表示範囲のタイルがすべてキャッシュへ入るまで待つ（取得が失敗すれば満たされず、待ち時間を超えて失敗する）
+        await WaitUntilAsync(() => !layer.Busy && HasAllViewportFeatures(layer, map.Navigator.Viewport)).ConfigureAwait(true);
 
         Assert.Null(exception);
         lock (errors)
