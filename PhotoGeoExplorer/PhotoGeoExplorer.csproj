@@ -64,11 +64,11 @@
   <!-- Mapsui が引く Skia 系の版と PhotoMapStudio.Rendering が依存する版が食い違うと、実行時に失敗し得る。
        そのため Skia 系は、Rendering の依存に合わせた同じ版を明示する（Renovate は C# の依存関係として一括で更新する） -->
   <ItemGroup>
-    <PackageReference Include="SkiaSharp" Version="4.158.0" />
-    <PackageReference Include="SkiaSharp.Views.WinUI" Version="4.158.0" />
-    <PackageReference Include="SkiaSharp.HarfBuzz" Version="4.158.0" />
-    <PackageReference Include="SkiaSharp.NativeAssets.WinUI" Version="4.158.0" />
-    <PackageReference Include="SkiaSharp.NativeAssets.Win32" Version="4.158.0" />
+    <PackageReference Include="SkiaSharp" Version="4.158.1" />
+    <PackageReference Include="SkiaSharp.Views.WinUI" Version="4.158.1" />
+    <PackageReference Include="SkiaSharp.HarfBuzz" Version="4.158.1" />
+    <PackageReference Include="SkiaSharp.NativeAssets.WinUI" Version="4.158.1" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Win32" Version="4.158.1" />
   </ItemGroup>
 
   <ItemGroup>
