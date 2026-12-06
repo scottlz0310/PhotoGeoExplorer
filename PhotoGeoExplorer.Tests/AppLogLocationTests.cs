@@ -23,6 +23,27 @@ public sealed class AppLogLocationTests
         Assert.Equal(@"C:\Users\someone\AppData\Local\PhotoGeoExplorer\Logs", directory);
     }
 
+    // 相対パスは作業ディレクトリで解決先が変わり、アプリと起動元でずれる。絶対パスだけを受け付ける
+    [Theory]
+    [InlineData("logs")]
+    [InlineData(@"..\logs")]
+    [InlineData(@"\logs")]
+    [InlineData("C:logs")]
+    public void ARelativeOverrideFallsBackToTheDefaultDirectory(string overrideDirectory)
+    {
+        var directory = AppLogLocation.ResolveDirectory(overrideDirectory, @"C:\Users\someone\AppData\Local");
+
+        Assert.Equal(@"C:\Users\someone\AppData\Local\PhotoGeoExplorer\Logs", directory);
+    }
+
+    [Fact]
+    public void ARelativeOverrideThatIsTooLongFallsBackToTheDefaultDirectory()
+    {
+        var directory = AppLogLocation.ResolveDirectory(new string('a', 32760), @"C:\Users\someone\AppData\Local");
+
+        Assert.Equal(@"C:\Users\someone\AppData\Local\PhotoGeoExplorer\Logs", directory);
+    }
+
     [Fact]
     public void AnOverrideThatIsTooLongFallsBackToTheDefaultDirectory()
     {
