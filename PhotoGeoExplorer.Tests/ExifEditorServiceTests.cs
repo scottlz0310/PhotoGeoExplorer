@@ -246,6 +246,25 @@ public sealed class ExifEditorServiceTests
         Assert.Equal(139.987654, metadataService.LastLongitude);
     }
 
+    // 取得した値の 6 桁表示が初期表示と同じになっても、元の値へ戻さず取得した値（6 桁）を保存する
+    [Fact]
+    public async Task EditExifAsyncSavesThePickedLocationEvenWhenItLooksLikeTheOriginal()
+    {
+        var metadataService = new FakeExifMetadataService { MetadataToReturn = CreateMetadata(43.4551534, 142.5992694) };
+        var picker = new FakeExifLocationPicker { NextLocation = (43.4551530001, 142.5992690001) };
+        var presenter = new FakeDialogPresenter();
+        presenter.Enqueue(ExifDialogAction.PickLocation);
+        presenter.Enqueue(ExifDialogAction.Save);
+        var service = CreateService(metadataService, picker, presenter, out _);
+
+        await service.EditExifAsync(CreatePhotoListItem("test.jpg"), CancellationToken.None).ConfigureAwait(true);
+
+        Assert.Equal("43.455153", presenter.ObservedStates[0].LatitudeText);
+        Assert.Equal("43.455153", presenter.ObservedStates[1].LatitudeText);
+        Assert.Equal(43.455153, metadataService.LastLatitude);
+        Assert.Equal(142.599269, metadataService.LastLongitude);
+    }
+
     [Fact]
     public async Task EditExifAsyncSavesTheNewCoordinatesWhenThePhotoHadNone()
     {

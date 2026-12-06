@@ -77,8 +77,8 @@ internal sealed class ExifEditorService : IExifEditorService
             LongitudeText = FormatCoordinate(metadata?.Longitude),
             UpdateFileDate = false
         };
-        var shownLatitudeText = state.LatitudeText;
-        var shownLongitudeText = state.LongitudeText;
+        string? shownLatitudeText = state.LatitudeText;
+        string? shownLongitudeText = state.LongitudeText;
 
         while (true)
         {
@@ -98,6 +98,10 @@ internal sealed class ExifEditorService : IExifEditorService
                 {
                     state.LatitudeText = FormatCoordinate(pickedLocation.Value.Latitude);
                     state.LongitudeText = FormatCoordinate(pickedLocation.Value.Longitude);
+
+                    // 取得した値は、初期表示と同じ文字列になっても新しい値として保存する（元の値に戻さない）
+                    shownLatitudeText = null;
+                    shownLongitudeText = null;
                 }
 
                 continue;
@@ -163,7 +167,7 @@ internal sealed class ExifEditorService : IExifEditorService
         => value?.ToString("F6", CultureInfo.InvariantCulture) ?? string.Empty;
 
     // 6 桁へ丸めた表示を、触っていない欄から書き戻すと EXIF の値が微小に変わる。表示のままなら元の値を使う
-    private static double? ResolveCoordinate(string? text, string shownText, double? original)
+    private static double? ResolveCoordinate(string? text, string? shownText, double? original)
         => string.Equals(text, shownText, StringComparison.Ordinal) ? original : TryParseCoordinate(text);
 
     private static double? TryParseCoordinate(string? text)
