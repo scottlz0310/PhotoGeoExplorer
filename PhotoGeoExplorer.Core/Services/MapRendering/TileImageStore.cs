@@ -44,6 +44,8 @@ internal sealed class TileImageStore<TImage> : IDisposable
     private readonly Dictionary<TileKey, CancellationTokenSource> _inFlight = [];
     private readonly HashSet<TileKey> _absent = [];
     private readonly Dictionary<TileKey, long> _failedAt = [];
+    private readonly Queue<(TileKey Key, CancellationTokenSource Cancellation)> _startQueue = [];
+    private bool _starting;
     private List<TileKey> _wanted = [];
     private long _frame;
     private bool _disposed;
@@ -271,11 +273,50 @@ internal sealed class TileImageStore<TImage> : IDisposable
         return starts;
     }
 
+    // 取得の開始は、TakeStarts が決めた順序のとおりに行う。取得が同期的に完了すると、完了の中で次の取得が始まる（入れ子）。
+    // 入れ子の開始が、すでに登録済みの先の取得より前に走らないよう、待ち行列に積んで、外側の 1 本の繰り返しで順に始める
     private void Start(List<(TileKey Key, CancellationTokenSource Cancellation)> starts)
     {
-        foreach (var (key, cancellation) in starts)
+        lock (_gate)
         {
-            _ = FetchAsync(key, cancellation);
+            foreach (var start in starts)
+            {
+                _startQueue.Enqueue(start);
+            }
+
+            if (_starting)
+            {
+                return;
+            }
+
+            _starting = true;
+        }
+
+        try
+        {
+            while (true)
+            {
+                (TileKey Key, CancellationTokenSource Cancellation) next;
+                lock (_gate)
+                {
+                    if (!_startQueue.TryDequeue(out next))
+                    {
+                        _starting = false;
+                        return;
+                    }
+                }
+
+                _ = FetchAsync(next.Key, next.Cancellation);
+            }
+        }
+        catch
+        {
+            lock (_gate)
+            {
+                _starting = false;
+            }
+
+            throw;
         }
     }
 

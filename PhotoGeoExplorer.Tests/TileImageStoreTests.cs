@@ -112,6 +112,32 @@ public sealed class TileImageStoreTests
         Assert.Equal([A, B, C, D], harness.Fetched);
     }
 
+    // 取得が同期的に完了しても（キャッシュにあるタイルなど）、要求の優先順のとおりに取得を始める
+    [Fact]
+    public void StartsFetchesInPriorityOrderEvenWhenTheyCompleteSynchronously()
+    {
+        var fetched = new List<TileKey>();
+        using var store = new TileImageStore<FakeImage>(
+            (key, _) =>
+            {
+                fetched.Add(key);
+                return Task.FromResult<byte[]?>([1]);
+            },
+            data => new FakeImage(data),
+            (_, _) => { },
+            maxConcurrent: 2,
+            capacity: 100,
+            RetryDelay,
+            TimeProvider.System);
+
+        store.Request([A, B, C, D]);
+
+        Assert.Equal([A, B, C, D], fetched);
+        Assert.True(store.TryGet(A, out _));
+        Assert.True(store.TryGet(D, out _));
+        Assert.False(store.IsBusy);
+    }
+
     [Fact]
     public void ServesTheDecodedImageAndRaisesTileLoaded()
     {
