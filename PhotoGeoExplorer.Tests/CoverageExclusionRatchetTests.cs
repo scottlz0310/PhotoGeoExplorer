@@ -47,7 +47,8 @@ public partial class CoverageExclusionRatchetTests
         ["PhotoGeoExplorer.Services.DialogService.ShowMapImageSaveFilePickerAsync"] = "OS の保存ダイアログ。実ウィンドウとユーザー操作が必要",
         ["PhotoGeoExplorer.Services.HelpHtmlWindowController"] = "ヘルプウィンドウの制御。実ウィンドウが必要",
         ["PhotoGeoExplorer.Services.HelpService"] = "ヘルプウィンドウの表示。実ウィンドウが必要",
-        ["PhotoGeoExplorer.Services.UpdateCheckDialogService"] = "ダイアログの表示。実ウィンドウが必要"
+        ["PhotoGeoExplorer.Services.UpdateCheckDialogService"] = "ダイアログの表示。実ウィンドウが必要",
+        ["PhotoGeoExplorer.Services.WindowSizing.Resize"] = "窓の大きさの設定。実ウィンドウと実モニターが必要。倍率の換算は ToPhysicalSize でテストしている（#427）"
     };
 
     // coverlet.runsettings の除外設定。値は設定ファイルに書いた文字列そのもの

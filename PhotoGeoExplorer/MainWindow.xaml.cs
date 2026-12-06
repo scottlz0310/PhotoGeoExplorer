@@ -22,7 +22,6 @@ using PhotoGeoExplorer.Services.Export;
 using PhotoGeoExplorer.Services.RoadNames;
 using PhotoGeoExplorer.State;
 using PhotoGeoExplorer.ViewModels;
-using Windows.Graphics;
 using Windows.System;
 using WinRT.Interop;
 
@@ -48,6 +47,10 @@ public sealed partial class MainWindow : Window, IDisposable
     private readonly AreaDataArchivePicker _areaDataArchivePicker;
     private readonly System.Net.Http.HttpClient _areaDataHttpClient = new();
     private Services.ICrashReportService? _crashReportService;
+    // 論理サイズ（DIP）。表示倍率を掛けた物理サイズは WindowSizing が決める
+    private const int InitialWindowWidthDip = 1200;
+    private const int InitialWindowHeightDip = 800;
+
     private bool _mapInitialized;
     private bool _disposed;
     private bool _windowSized;
@@ -308,7 +311,7 @@ public sealed partial class MainWindow : Window, IDisposable
 
         try
         {
-            AppWindow.Resize(new SizeInt32(1200, 800));
+            WindowSizing.Resize(this, InitialWindowWidthDip, InitialWindowHeightDip);
         }
         catch (ArgumentException ex)
         {
