@@ -25,6 +25,7 @@ internal sealed class DialogService : IDialogService
         _pickerHostWindow = pickerHostWindow ?? throw new ArgumentNullException(nameof(pickerHostWindow));
     }
 
+    [ExcludeFromCodeCoverage(Justification = "ContentDialog の表示には実ウィンドウが必要なため。")]
     public async Task<ContentDialogResult?> ShowContentDialogAsync(ContentDialog dialog, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(dialog);
@@ -34,7 +35,7 @@ internal sealed class DialogService : IDialogService
             return null;
         }
 
-        dialog.XamlRoot = _dialogHost.XamlRoot;
+        dialog.AttachTo(_dialogHost);
         return await dialog.ShowAsync().AsTask(cancellationToken).ConfigureAwait(true);
     }
 

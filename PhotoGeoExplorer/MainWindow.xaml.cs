@@ -507,9 +507,9 @@ public sealed partial class MainWindow : Window, IDisposable
         {
             Title = LocalizationService.GetString("MenuSettingsOpenPane.Text"),
             Content = content,
-            CloseButtonText = LocalizationService.GetString("Common.Ok"),
-            XamlRoot = RootGrid.XamlRoot
+            CloseButtonText = LocalizationService.GetString("Common.Ok")
         };
+        dialog.AttachTo(RootGrid);
 
         try
         {
@@ -649,9 +649,9 @@ public sealed partial class MainWindow : Window, IDisposable
                 Text = message,
                 TextWrapping = TextWrapping.Wrap
             },
-            CloseButtonText = LocalizationService.GetString("Common.Ok"),
-            XamlRoot = RootGrid.XamlRoot
+            CloseButtonText = LocalizationService.GetString("Common.Ok")
         };
+        dialog.AttachTo(RootGrid);
 
         await dialog.ShowAsync().AsTask().ConfigureAwait(true);
     }
