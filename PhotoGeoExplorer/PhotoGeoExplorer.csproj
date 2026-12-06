@@ -62,7 +62,9 @@
   </ItemGroup>
 
   <!-- Mapsui が引く Skia 系の版と PhotoMapStudio.Rendering が依存する版が食い違うと、実行時に失敗し得る。
-       そのため Skia 系は、Rendering の依存に合わせた同じ版を明示する（Renovate は C# の依存関係として一括で更新する） -->
+       そのため Skia 系 5 本は同じ版にそろえて明示する。Renovate は C# の依存関係として一括で更新するので、
+       Rendering の依存（下限）より新しい版へ先に上がることがある。NuGet の依存は下限指定のため解決でき、
+       食い違いは CI・E2E で検出する（許容する判断と根拠は #369） -->
   <ItemGroup>
     <PackageReference Include="SkiaSharp" Version="4.159.0" />
     <PackageReference Include="SkiaSharp.Views.WinUI" Version="4.159.0" />
