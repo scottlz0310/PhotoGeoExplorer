@@ -92,7 +92,7 @@ GPS 付きの検証用 JPEG を表示した状態で、表示倍率 100% と 150
 - Mapbox Satellite の帰属表示は 3 つのリンクに分かれ、`© Mapbox` は Mapbox、`© OpenStreetMap` は OpenStreetMap の著作権ページ、`Improve this map` は表示中の位置の修正依頼ページを、それぞれブラウザーで開く
 - Mapbox Satellite を表示している間だけ、地図の左下に Mapbox のロゴが表示される
 - 地図画像を保存すると、PNG の右下にも同じ帰属表示が入る（Mapbox Satellite のときは左下のロゴも入る）
-- Mapbox Satellite を選んだままトークンを「削除」すると、OpenStreetMap の表示になり、地図の左上に注意書きが出る。設定の選択は Mapbox Satellite のまま
+- Mapbox Satellite を選んだままトークンを「削除」すると、既定の背景（OpenFreeMap・道路名優先）の表示になり、地図の左上に注意書きが出る。設定の選択は Mapbox Satellite のまま
 - 無効なトークン（形式は正しいが失効済みなど）で Mapbox Satellite を表示すると、地図の左上に「トークンが無効、または権限がありません」と出る
 - `%LocalAppData%\PhotoGeoExplorer\settings.json` と、設定のエクスポート結果にトークンが含まれない
 - `%LocalAppData%\PhotoGeoExplorer\Logs\app.log` にトークンが含まれない（`access_token=***` になる）
@@ -101,9 +101,11 @@ GPS 付きの検証用 JPEG を表示した状態で、表示倍率 100% と 150
 
 ## OpenFreeMap（ベクター地図。#295）
 
-設定の「地図タイルソース」から選ぶ。既定は OpenStreetMap のまま。
+設定の「地図タイルソース」から選ぶ。既定は「OpenFreeMap（ベクター地図・道路名優先）」（#352 項目 3）。保存済みの設定は変わらない。
 
-- 設定の「地図タイルソース」に「OpenFreeMap（ベクター地図）」が出て、選べる。選んでいないときは OpenStreetMap のまま
+- 設定ファイルがない状態（新規インストール相当）で起動すると、「OpenFreeMap（ベクター地図・道路名優先）」が表示される。`mapTileSource` が保存されている設定では、その背景のまま
+- 設定の「リセット」で、背景が「OpenFreeMap（ベクター地図・道路名優先）」に戻る
+- 設定の「地図タイルソース」に「OpenFreeMap（ベクター地図）」が出て、選べる
 - 選んで写真を選ぶと、ベクター地図と写真ピンが表示される。ピンの位置が OpenStreetMap のときと一致する
 - 地図の右下に「OpenFreeMap © OpenMapTiles Data from OpenStreetMap」が出る。地図画像を保存すると、PNG の右下にも入る
 - ホイールでズームイン・ズームアウトでき、上下限で止まる（際限なく拡大・縮小しない）。設定の初期倍率などの選択用の段階は 0〜19 だが、ホイールやピンチでは最大の 1 段先（ズーム 20）まで拡大でき、縮小は 0 で止まる

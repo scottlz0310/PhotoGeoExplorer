@@ -133,7 +133,7 @@ public sealed class SettingsCoordinatorTests : IDisposable
         // 地図画像の保存で選べる背景は、設定と同じ値を見る
         Assert.Equal(expected, context.MapPaneViewModel.IsJapanMapSourcesEnabled());
         Assert.Equal(
-            expected ? MapTileSourceType.GsiStandard : MapTileSourceType.OpenStreetMap,
+            expected ? MapTileSourceType.GsiStandard : AppSettings.DefaultMapTileSource,
             context.MainViewModel.CurrentMapTileSource);
 
         await context.Coordinator.SaveAsync().ConfigureAwait(true);
@@ -145,7 +145,7 @@ public sealed class SettingsCoordinatorTests : IDisposable
         var saved = await context.SettingsService.LoadAsync().ConfigureAwait(true);
 
         Assert.False(saved.JapanMapSourcesEnabled);
-        Assert.Equal(MapTileSourceType.OpenStreetMap, saved.MapTileSource);
+        Assert.Equal(AppSettings.DefaultMapTileSource, saved.MapTileSource);
 
         context.Coordinator.ResetJapanMapSources();
         await context.Coordinator.SaveAsync().ConfigureAwait(true);

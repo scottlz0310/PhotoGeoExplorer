@@ -40,7 +40,7 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
     private IMapBackground? _background;
     private MapBackgroundRequest? _displayedBackgroundRequest;
     private IMapSurface? _surface;
-    private MapTileSourceType _currentTileSource = MapTileSourceType.OpenStreetMap;
+    private MapTileSourceType _currentTileSource = AppSettings.DefaultMapTileSource;
     private int _mapDefaultZoomLevel = MapZoomLevelCatalog.Default;
     private CancellationTokenSource? _mapUpdateCts;
     private int _selectionGeneration;

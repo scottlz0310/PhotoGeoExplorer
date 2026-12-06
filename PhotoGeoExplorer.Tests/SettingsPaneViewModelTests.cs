@@ -86,7 +86,7 @@ public sealed class SettingsPaneViewModelTests : IDisposable
     [InlineData(1, MapTileSourceType.EsriWorldImagery)]
     [InlineData(2, MapTileSourceType.MapboxSatellite)]
     [InlineData(3, MapTileSourceType.OpenFreeMapVector)]
-    [InlineData(99, MapTileSourceType.OpenStreetMap)]
+    [InlineData(99, MapTileSourceType.OpenFreeMapRoadNames)]
     internal async Task MapTileSourceIndexMapsToSourceType(int index, MapTileSourceType expected)
     {
         using var coordinator = new FakeSettingsCoordinator(_mainViewModel);
@@ -98,11 +98,11 @@ public sealed class SettingsPaneViewModelTests : IDisposable
 
         Assert.Equal(expected, viewModel.MapTileSource);
         Assert.Equal(expected, coordinator.LastMapTileSource);
-        Assert.Equal((int)expected, viewModel.MapTileSourceIndex);
+        Assert.Equal(expected, viewModel.MapTileChoices[viewModel.MapTileSourceIndex].Type);
     }
 
     [Fact]
-    public async Task DisablingJapanMapSourcesHidesItsChoicesAndSelectsOpenStreetMap()
+    public async Task DisablingJapanMapSourcesHidesItsChoicesAndSelectsTheDefaultBackground()
     {
         using var coordinator = new FakeSettingsCoordinator(_mainViewModel);
         var viewModel = new SettingsPaneViewModel(coordinator, _fileBrowserPaneViewModel, _mainViewModel, _secretStore, _connectionTester, _areaData);
@@ -115,9 +115,9 @@ public sealed class SettingsPaneViewModelTests : IDisposable
 
         viewModel.JapanMapSourcesEnabled = false;
 
-        Assert.Equal(MapTileSourceType.OpenStreetMap, viewModel.MapTileSource);
-        Assert.Equal(MapTileSourceType.OpenStreetMap, coordinator.LastMapTileSource);
-        Assert.Equal((int)MapTileSourceType.OpenStreetMap, viewModel.MapTileSourceIndex);
+        Assert.Equal(AppSettings.DefaultMapTileSource, viewModel.MapTileSource);
+        Assert.Equal(AppSettings.DefaultMapTileSource, coordinator.LastMapTileSource);
+        Assert.Equal(AppSettings.DefaultMapTileSource, viewModel.MapTileChoices[viewModel.MapTileSourceIndex].Type);
         Assert.DoesNotContain(viewModel.MapTileChoices, choice => choice.Type == MapTileSourceType.GsiVector);
     }
 
@@ -422,7 +422,7 @@ public sealed class SettingsPaneViewModelTests : IDisposable
         Assert.Equal("system", viewModel.Language);
         Assert.Equal(ThemePreference.System, viewModel.Theme);
         Assert.Equal(14, viewModel.MapDefaultZoomLevel);
-        Assert.Equal(MapTileSourceType.OpenStreetMap, viewModel.MapTileSource);
+        Assert.Equal(AppSettings.DefaultMapTileSource, viewModel.MapTileSource);
         Assert.True(viewModel.ShowImagesOnly);
         Assert.False(viewModel.ShowQuickStartOnStartup);
         Assert.Equal((int)AppSettings.DefaultPaneLayoutPreset, viewModel.PaneLayout.PaneLayoutPresetIndex);

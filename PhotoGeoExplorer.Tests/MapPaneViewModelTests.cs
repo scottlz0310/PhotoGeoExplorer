@@ -63,7 +63,7 @@ public class MapPaneViewModelTests
         // Assert
         Assert.False(viewModel.IsMapInitialized);
         Assert.Null(viewModel.Surface);
-        Assert.Equal(MapTileSourceType.OpenStreetMap, viewModel.CurrentTileSource);
+        Assert.Equal(AppSettings.DefaultMapTileSource, viewModel.CurrentTileSource);
         Assert.Equal(14, viewModel.MapDefaultZoomLevel);
         Assert.False(viewModel.IsMapImageSaving);
         Assert.False(viewModel.CanSaveMapImage);
@@ -650,7 +650,7 @@ public class MapPaneViewModelTests
     [InlineData(null, false)]
     [InlineData("   ", false)]
     [InlineData("pk.stored-token", true)]
-    public void SwitchTileSourceFallsBackToOpenStreetMapWhenMapboxTokenIsUnavailable(string? storedToken, bool storeFails)
+    public void SwitchTileSourceFallsBackToTheDefaultBackgroundWhenMapboxTokenIsUnavailable(string? storedToken, bool storeFails)
     {
         // Arrange
         var secretStore = new InMemorySecretStore();
@@ -674,10 +674,10 @@ public class MapPaneViewModelTests
             // Act
             viewModel.SwitchTileSource(MapTileSourceType.MapboxSatellite);
 
-            // Assert: 表示は OSM に落とすが、選択されている設定値は書き換えない
+            // Assert: 表示は既定の背景に落とすが、選択されている設定値は書き換えない
             Assert.Equal(MapTileSourceType.MapboxSatellite, viewModel.CurrentTileSource);
-            Assert.Equal("OpenStreetMap", GetBaseTileLayer(viewModel).Name);
-            Assert.Equal(MapAttribution.OpenStreetMapText, viewModel.AttributionText);
+            Assert.DoesNotContain(MapAttribution.MapboxText, viewModel.AttributionText, StringComparison.Ordinal);
+            Assert.Contains(MapBackgroundCatalog.Default.AttributionLinks[0].Text, viewModel.AttributionText, StringComparison.Ordinal);
             Assert.Equal(LocalizationService.GetString("MapStatus.MapboxTokenMissing"), viewModel.BackgroundNotice);
             Assert.Equal(Microsoft.UI.Xaml.Visibility.Visible, viewModel.BackgroundNoticeVisibility);
         }

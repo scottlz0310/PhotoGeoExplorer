@@ -28,7 +28,7 @@ internal sealed class SettingsPaneViewModel : PaneViewModelBase
     private string? _language;
     private ThemePreference _theme = ThemePreference.System;
     private int _mapDefaultZoomLevel = MapZoomLevelCatalog.Default;
-    private MapTileSourceType _mapTileSource = MapTileSourceType.OpenStreetMap;
+    private MapTileSourceType _mapTileSource = AppSettings.DefaultMapTileSource;
     private bool _japanMapSourcesEnabled;
     private bool _showImagesOnly = true;
     private bool _showQuickStartOnStartup;
@@ -366,7 +366,7 @@ internal sealed class SettingsPaneViewModel : PaneViewModelBase
             MapDefaultZoomLevel = MapZoomLevelCatalog.Default;
             _settingsCoordinator.ResetJapanMapSources();
             JapanMapSourcesEnabled = _settingsCoordinator.JapanMapSourcesEnabled;
-            MapTileSource = MapTileSourceType.OpenStreetMap;
+            MapTileSource = AppSettings.DefaultMapTileSource;
             MapHeader.ResetToDefaults();
             ShowImagesOnly = true;
             ShowQuickStartOnStartup = false;

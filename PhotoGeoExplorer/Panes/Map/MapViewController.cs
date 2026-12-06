@@ -16,8 +16,8 @@ internal sealed class MapViewController : IMapViewController
     private IMapSurface? _surface;
     private Action? _onViewApplied;
     private Func<Action, CancellationToken, Task>? _invokeOnUiThreadAsync;
-    private MapTileSourceType _configuredTileSource = MapTileSourceType.OpenStreetMap;
-    private MapTileSourceType _displayedTileSource = MapTileSourceType.OpenStreetMap;
+    private MapTileSourceType _configuredTileSource = AppSettings.DefaultMapTileSource;
+    private MapTileSourceType _displayedTileSource = AppSettings.DefaultMapTileSource;
     private string _attributionText = string.Empty;
     private double _pixelDensity = 1.0;
     private bool _isBusy;

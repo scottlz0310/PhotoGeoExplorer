@@ -37,7 +37,7 @@ internal sealed class SettingsCoordinator : ISettingsCoordinator
     private string? _languageOverride;
     private ThemePreference _themePreference = ThemePreference.System;
     private int _mapDefaultZoomLevel = MapZoomLevelCatalog.Default;
-    private MapTileSourceType _mapTileSource = MapTileSourceType.OpenStreetMap;
+    private MapTileSourceType _mapTileSource = AppSettings.DefaultMapTileSource;
     private bool? _japanMapSourcesEnabled;
     private bool _japanMapSourcesDefault;
     private bool _showQuickStartOnStartup;

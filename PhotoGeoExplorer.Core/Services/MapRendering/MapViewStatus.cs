@@ -52,8 +52,8 @@ internal sealed record MapViewStatus(
         PixelDensity: 1.0,
         ViewportSize: new MapViewSize(0, 0, 0, 0),
         TileSource: new MapViewTileSource(
-            MapTileSourceType.OpenStreetMap.ToString(),
-            MapTileSourceType.OpenStreetMap.ToString(),
+            AppSettings.DefaultMapTileSource.ToString(),
+            AppSettings.DefaultMapTileSource.ToString(),
             string.Empty),
         IsBusy: false,
         RenderedSeq: 0);
