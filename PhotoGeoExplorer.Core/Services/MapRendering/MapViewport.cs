@@ -56,19 +56,14 @@ internal sealed class MapViewport
 
         var hasSize = widthDip > 0 && heightDip > 0;
         var next = _view with { HasSize = hasSize, WidthDip = widthDip, HeightDip = heightDip };
-        if (next == _view)
-        {
-            return;
-        }
-
-        _view = next;
         if (hasSize && _pendingFit is { } fit)
         {
+            // 大きさと保留中の範囲を合わせて確定し、最終の視点を 1 回だけ通知する（購読側の描画要求を重ねない）
             _pendingFit = null;
-            ApplyFit(fit.MinX, fit.MinY, fit.MaxX, fit.MaxY);
+            next = FitTo(next, fit.MinX, fit.MinY, fit.MaxX, fit.MaxY);
         }
 
-        Changed?.Invoke(this, EventArgs.Empty);
+        Update(next);
     }
 
     /// <summary>中心と解像度を即座に置き換える。解像度はズームの範囲へ、中心は世界の範囲へ丸める。</summary>
@@ -136,6 +131,10 @@ internal sealed class MapViewport
     /// <summary>
     /// 指定の範囲（Web メルカトル、メートル）がすべて収まる視点へ移す。大きさの確定前なら、確定まで覚えておく。
     /// </summary>
+    /// <remarks>
+    /// ズームの上下限を優先する。範囲が階層 0 の解像度でも表示面に収まらない（狭い表示面に世界規模の範囲を指定した）ときは、
+    /// 階層 0 で止めて中心だけを範囲の中心へ合わせるので、範囲の端は画面の外に残る（現行の Mapsui の <c>ZoomToBox</c> と同じ）。
+    /// </remarks>
     internal void FitBounds(double minX, double minY, double maxX, double maxY)
     {
         RequireFinite(minX, nameof(minX));
@@ -151,7 +150,7 @@ internal sealed class MapViewport
             return;
         }
 
-        ApplyFit(minX, minY, maxX, maxY);
+        Update(FitTo(_view, minX, minY, maxX, maxY));
     }
 
     /// <summary>
@@ -162,14 +161,14 @@ internal sealed class MapViewport
             _view.CenterX + ((screenX - (_view.WidthDip / 2)) * _view.Resolution),
             _view.CenterY - ((screenY - (_view.HeightDip / 2)) * _view.Resolution));
 
-    private void ApplyFit(double minX, double minY, double maxX, double maxY)
+    private MapViewState FitTo(MapViewState view, double minX, double minY, double maxX, double maxY)
     {
-        var resolution = Math.Max((maxX - minX) / _view.WidthDip, (maxY - minY) / _view.HeightDip);
+        var resolution = Math.Max((maxX - minX) / view.WidthDip, (maxY - minY) / view.HeightDip);
         // 範囲が 1 点のときは、現在の解像度のまま中心だけ移す
         var next = resolution > 0
-            ? _view with { Resolution = Math.Clamp(resolution, _minResolution, _maxResolution) }
-            : _view;
-        Update(ClampCenter(next with { CenterX = (minX + maxX) / 2, CenterY = (minY + maxY) / 2 }));
+            ? view with { Resolution = Math.Clamp(resolution, _minResolution, _maxResolution) }
+            : view;
+        return ClampCenter(next with { CenterX = (minX + maxX) / 2, CenterY = (minY + maxY) / 2 });
     }
 
     private static MapViewState ClampCenter(MapViewState view)

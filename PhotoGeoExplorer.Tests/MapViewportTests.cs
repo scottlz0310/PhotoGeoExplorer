@@ -237,6 +237,37 @@ public sealed class MapViewportTests
     }
 
     [Fact]
+    public void FitBoundsThatWaitedForTheSizeNotifiesTheFinalViewOnce()
+    {
+        var viewport = new MapViewport(MaxLevel, 0, 0, Level10);
+        var notified = new System.Collections.Generic.List<MapViewState>();
+        viewport.Changed += (_, _) => notified.Add(viewport.View);
+        viewport.FitBounds(100_000, 200_000, 180_000, 230_000);
+
+        viewport.SetSize(800, 600);
+
+        var only = Assert.Single(notified);
+        Assert.True(only.HasSize);
+        Assert.Equal(100, only.Resolution, Epsilon);
+        Assert.Equal(140_000, only.CenterX, Epsilon);
+    }
+
+    // 範囲が階層 0 でも収まらないときは、ズームの上限（階層 0）を優先し、中心だけを範囲の中心へ合わせる
+    [Fact]
+    public void FitBoundsLargerThanTheWorldViewStopsAtLevelZero()
+    {
+        var viewport = new MapViewport(MaxLevel, 0, 0, Level10);
+        viewport.SetSize(800, 200);
+
+        viewport.FitBounds(0, -19_000_000, 0, 19_000_000);
+
+        Assert.Equal(WebMercator.ZoomZeroResolution, viewport.View.Resolution, Epsilon);
+        Assert.Equal(0, viewport.View.CenterY, Epsilon);
+        // 階層 0 の高さ 200 DIP が映す Y は、約 ±15,654,303 m まで
+        Assert.True(viewport.View.HeightDip * viewport.View.Resolution / 2 < 19_000_000);
+    }
+
+    [Fact]
     public void SetViewDiscardsAFitThatWasWaitingForTheSize()
     {
         var viewport = new MapViewport(MaxLevel, 0, 0, Level10);
