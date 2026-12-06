@@ -150,6 +150,142 @@ public sealed class ExifEditorServiceTests
         Assert.Equal(InfoBarSeverity.Success, notifications[0].Severity);
     }
 
+    // 既存の座標は、緯度・経度とも地図のヘッダーと同じ小数 6 桁で表示する（#425）
+    [Theory]
+    [InlineData(43.455153, 142.59926899972223, "43.455153", "142.599269")]
+    [InlineData(-33.8688, 151.2093, "-33.868800", "151.209300")]
+    [InlineData(0.5, -0.25, "0.500000", "-0.250000")]
+    public async Task EditExifAsyncShowsExistingCoordinatesWithSixDecimals(double latitude, double longitude, string expectedLatitude, string expectedLongitude)
+    {
+        var metadataService = new FakeExifMetadataService { MetadataToReturn = CreateMetadata(latitude, longitude) };
+        var presenter = new FakeDialogPresenter();
+        presenter.Enqueue(ExifDialogAction.Cancel);
+        var service = CreateService(metadataService, new FakeExifLocationPicker(), presenter, out _);
+
+        await service.EditExifAsync(CreatePhotoListItem("test.jpg"), CancellationToken.None).ConfigureAwait(true);
+
+        Assert.Equal(expectedLatitude, presenter.ObservedStates[0].LatitudeText);
+        Assert.Equal(expectedLongitude, presenter.ObservedStates[0].LongitudeText);
+    }
+
+    [Fact]
+    public async Task EditExifAsyncLeavesNoCoordinateTextWhenThePhotoHasNoLocation()
+    {
+        var metadataService = new FakeExifMetadataService { MetadataToReturn = CreateMetadata(null, null) };
+        var presenter = new FakeDialogPresenter();
+        presenter.Enqueue(ExifDialogAction.Cancel);
+        var service = CreateService(metadataService, new FakeExifLocationPicker(), presenter, out _);
+
+        await service.EditExifAsync(CreatePhotoListItem("test.jpg"), CancellationToken.None).ConfigureAwait(true);
+
+        Assert.Equal(string.Empty, presenter.ObservedStates[0].LatitudeText);
+        Assert.Equal(string.Empty, presenter.ObservedStates[0].LongitudeText);
+    }
+
+    // 6 桁へ丸めた表示を、触っていない欄から書き戻さない。EXIF の座標が約 0.1 m 未満でも変わらないことを固定する（#425）
+    [Fact]
+    public async Task EditExifAsyncSavesTheOriginalCoordinatesWhenTheyWereNotEdited()
+    {
+        var metadataService = new FakeExifMetadataService { MetadataToReturn = CreateMetadata(43.455153123, 142.59926899972223) };
+        var presenter = new FakeDialogPresenter();
+        presenter.Enqueue(ExifDialogAction.Save, state => state.UpdateFileDate = true);
+        var service = CreateService(metadataService, new FakeExifLocationPicker(), presenter, out _);
+
+        await service.EditExifAsync(CreatePhotoListItem("test.jpg"), CancellationToken.None).ConfigureAwait(true);
+
+        Assert.Equal(43.455153123, metadataService.LastLatitude);
+        Assert.Equal(142.59926899972223, metadataService.LastLongitude);
+    }
+
+    [Fact]
+    public async Task EditExifAsyncSavesOnlyTheEditedCoordinateAndKeepsTheOther()
+    {
+        var metadataService = new FakeExifMetadataService { MetadataToReturn = CreateMetadata(43.455153123, 142.59926899972223) };
+        var presenter = new FakeDialogPresenter();
+        presenter.Enqueue(ExifDialogAction.Save, state => state.LatitudeText = "35.5");
+        var service = CreateService(metadataService, new FakeExifLocationPicker(), presenter, out _);
+
+        await service.EditExifAsync(CreatePhotoListItem("test.jpg"), CancellationToken.None).ConfigureAwait(true);
+
+        Assert.Equal(35.5, metadataService.LastLatitude);
+        Assert.Equal(142.59926899972223, metadataService.LastLongitude);
+    }
+
+    [Fact]
+    public async Task EditExifAsyncClearingTheCoordinatesSavesNull()
+    {
+        var metadataService = new FakeExifMetadataService { MetadataToReturn = CreateMetadata(43.455153, 142.599269) };
+        var presenter = new FakeDialogPresenter();
+        presenter.Enqueue(ExifDialogAction.Save, state =>
+        {
+            state.LatitudeText = string.Empty;
+            state.LongitudeText = string.Empty;
+        });
+        var service = CreateService(metadataService, new FakeExifLocationPicker(), presenter, out _);
+
+        await service.EditExifAsync(CreatePhotoListItem("test.jpg"), CancellationToken.None).ConfigureAwait(true);
+
+        Assert.Equal(1, metadataService.UpdateCallCount);
+        Assert.Null(metadataService.LastLatitude);
+        Assert.Null(metadataService.LastLongitude);
+    }
+
+    [Fact]
+    public async Task EditExifAsyncSavesThePickedLocationRoundedToSixDecimals()
+    {
+        var metadataService = new FakeExifMetadataService { MetadataToReturn = CreateMetadata(43.455153, 142.599269) };
+        var picker = new FakeExifLocationPicker { NextLocation = (35.1234567, 139.9876543) };
+        var presenter = new FakeDialogPresenter();
+        presenter.Enqueue(ExifDialogAction.PickLocation);
+        presenter.Enqueue(ExifDialogAction.Save);
+        var service = CreateService(metadataService, picker, presenter, out _);
+
+        await service.EditExifAsync(CreatePhotoListItem("test.jpg"), CancellationToken.None).ConfigureAwait(true);
+
+        Assert.Equal(35.123457, metadataService.LastLatitude);
+        Assert.Equal(139.987654, metadataService.LastLongitude);
+    }
+
+    // 取得した値の 6 桁表示が初期表示と同じになっても、元の値へ戻さず取得した値（6 桁）を保存する
+    [Fact]
+    public async Task EditExifAsyncSavesThePickedLocationEvenWhenItLooksLikeTheOriginal()
+    {
+        var metadataService = new FakeExifMetadataService { MetadataToReturn = CreateMetadata(43.4551534, 142.5992694) };
+        var picker = new FakeExifLocationPicker { NextLocation = (43.4551530001, 142.5992690001) };
+        var presenter = new FakeDialogPresenter();
+        presenter.Enqueue(ExifDialogAction.PickLocation);
+        presenter.Enqueue(ExifDialogAction.Save);
+        var service = CreateService(metadataService, picker, presenter, out _);
+
+        await service.EditExifAsync(CreatePhotoListItem("test.jpg"), CancellationToken.None).ConfigureAwait(true);
+
+        Assert.Equal("43.455153", presenter.ObservedStates[0].LatitudeText);
+        Assert.Equal("43.455153", presenter.ObservedStates[1].LatitudeText);
+        Assert.Equal(43.455153, metadataService.LastLatitude);
+        Assert.Equal(142.599269, metadataService.LastLongitude);
+    }
+
+    [Fact]
+    public async Task EditExifAsyncSavesTheNewCoordinatesWhenThePhotoHadNone()
+    {
+        var metadataService = new FakeExifMetadataService { MetadataToReturn = CreateMetadata(null, null) };
+        var presenter = new FakeDialogPresenter();
+        presenter.Enqueue(ExifDialogAction.Save, state =>
+        {
+            state.LatitudeText = "35.1234";
+            state.LongitudeText = "139.5678";
+        });
+        var service = CreateService(metadataService, new FakeExifLocationPicker(), presenter, out _);
+
+        await service.EditExifAsync(CreatePhotoListItem("test.jpg"), CancellationToken.None).ConfigureAwait(true);
+
+        Assert.Equal(35.1234, metadataService.LastLatitude);
+        Assert.Equal(139.5678, metadataService.LastLongitude);
+    }
+
+    private static PhotoMetadata CreateMetadata(double? latitude, double? longitude)
+        => new(takenAt: null, cameraMake: null, cameraModel: null, latitude, longitude, hasGpsData: latitude.HasValue);
+
     private static ExifEditorService CreateService(
         FakeExifMetadataService metadataService,
         FakeExifLocationPicker locationPicker,
