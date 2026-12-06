@@ -73,10 +73,12 @@ internal sealed class ExifEditorService : IExifEditorService
             UpdateDate = metadata?.TakenAt.HasValue ?? false,
             TakenAtDate = metadata?.TakenAt?.Date ?? DateTimeOffset.Now.Date,
             TakenAtTime = metadata?.TakenAt?.TimeOfDay ?? TimeSpan.Zero,
-            LatitudeText = metadata?.Latitude?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
-            LongitudeText = metadata?.Longitude?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
+            LatitudeText = FormatCoordinate(metadata?.Latitude),
+            LongitudeText = FormatCoordinate(metadata?.Longitude),
             UpdateFileDate = false
         };
+        var shownLatitudeText = state.LatitudeText;
+        var shownLongitudeText = state.LongitudeText;
 
         while (true)
         {
@@ -94,8 +96,8 @@ internal sealed class ExifEditorService : IExifEditorService
                 var pickedLocation = await PickExifLocationAsync(cancellationToken).ConfigureAwait(true);
                 if (pickedLocation is not null)
                 {
-                    state.LatitudeText = pickedLocation.Value.Latitude.ToString("F6", CultureInfo.InvariantCulture);
-                    state.LongitudeText = pickedLocation.Value.Longitude.ToString("F6", CultureInfo.InvariantCulture);
+                    state.LatitudeText = FormatCoordinate(pickedLocation.Value.Latitude);
+                    state.LongitudeText = FormatCoordinate(pickedLocation.Value.Longitude);
                 }
 
                 continue;
@@ -112,8 +114,8 @@ internal sealed class ExifEditorService : IExifEditorService
                 DateTimeOffset.Now.Offset);
         }
 
-        var newLatitude = TryParseCoordinate(state.LatitudeText);
-        var newLongitude = TryParseCoordinate(state.LongitudeText);
+        var newLatitude = ResolveCoordinate(state.LatitudeText, shownLatitudeText, metadata?.Latitude);
+        var newLongitude = ResolveCoordinate(state.LongitudeText, shownLongitudeText, metadata?.Longitude);
 
         var success = await _metadataService.UpdateMetadataAsync(
             item.FilePath,
@@ -155,6 +157,14 @@ internal sealed class ExifEditorService : IExifEditorService
         _showNotification(string.Empty, InfoBarSeverity.Informational);
         return pickedLocation;
     }
+
+    // 表示は地図のヘッダーと同じ小数 6 桁にそろえる。座標の整形はここだけで行う
+    private static string FormatCoordinate(double? value)
+        => value?.ToString("F6", CultureInfo.InvariantCulture) ?? string.Empty;
+
+    // 6 桁へ丸めた表示を、触っていない欄から書き戻すと EXIF の値が微小に変わる。表示のままなら元の値を使う
+    private static double? ResolveCoordinate(string? text, string shownText, double? original)
+        => string.Equals(text, shownText, StringComparison.Ordinal) ? original : TryParseCoordinate(text);
 
     private static double? TryParseCoordinate(string? text)
     {
