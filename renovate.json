@@ -8,6 +8,17 @@
   "customManagers": [
     {
       "customType": "regex",
+      "description": "Track gitleaks version installed by the Security Checks workflow",
+      "managerFilePatterns": [
+        "/(^|/)\\.github/workflows/security-check\\.yml$/"
+      ],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\s+GITLEAKS_VERSION: \"(?<currentValue>[^\"]+)\""
+      ],
+      "extractVersionTemplate": "^v(?<version>.+)$"
+    },
+    {
+      "customType": "regex",
       "description": "Track netX.Y in DotNetTargetFramework (single source of truth for all projects)",
       "managerFilePatterns": [
         "/(^|/)Directory\\.Build\\.props$/"
