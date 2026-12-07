@@ -2061,26 +2061,40 @@ public sealed class AppE2ETests : IClassFixture<AppE2ETests.WarmupFixture>
     /// </summary>
     private sealed class UserSettingsOverride : IDisposable
     {
-        private readonly string _path = Path.Combine(UserDataDirectory, "settings.json");
-        private readonly byte[]? _original;
+        private readonly UserFileBackup _backup = new("settings.json");
 
         public UserSettingsOverride(string property, string value)
         {
             Directory.CreateDirectory(UserDataDirectory);
-            _original = File.Exists(_path) ? File.ReadAllBytes(_path) : null;
             var root = new JsonObject { [property] = value };
-            File.WriteAllText(_path, root.ToJsonString());
+            File.WriteAllText(_backup.FilePath, root.ToJsonString());
         }
+
+        public void Dispose() => _backup.Dispose();
+    }
+
+    // 利用者のデータのファイルの内容を覚え、破棄するときに元へ戻す（無かったものは消す）
+    private sealed class UserFileBackup : IDisposable
+    {
+        private readonly byte[]? _original;
+
+        public UserFileBackup(string fileName)
+        {
+            FilePath = Path.Combine(UserDataDirectory, fileName);
+            _original = File.Exists(FilePath) ? File.ReadAllBytes(FilePath) : null;
+        }
+
+        public string FilePath { get; }
 
         public void Dispose()
         {
-            if (_original is null)
+            if (_original is not null)
             {
-                File.Delete(_path);
+                File.WriteAllBytes(FilePath, _original);
             }
-            else
+            else if (File.Exists(FilePath))
             {
-                File.WriteAllBytes(_path, _original);
+                File.Delete(FilePath);
             }
         }
     }
@@ -2090,6 +2104,7 @@ public sealed class AppE2ETests : IClassFixture<AppE2ETests.WarmupFixture>
         private readonly ITestOutputHelper _output;
         private readonly string _root;
         private readonly string _imagePath;
+        private readonly UserFileBackup _windowPlacement = new("window-placement.json");
 
         private E2ETestData(ITestOutputHelper output, string root, string imagePath, ProcessStartInfo startInfo)
         {
@@ -2097,6 +2112,11 @@ public sealed class AppE2ETests : IClassFixture<AppE2ETests.WarmupFixture>
             _root = root;
             _imagePath = imagePath;
             StartInfo = startInfo;
+            // 利用者が前回閉じた窓の配置を使わず、既定の大きさで起動する
+            if (File.Exists(_windowPlacement.FilePath))
+            {
+                File.Delete(_windowPlacement.FilePath);
+            }
         }
 
         public ProcessStartInfo StartInfo { get; }
@@ -2147,6 +2167,8 @@ public sealed class AppE2ETests : IClassFixture<AppE2ETests.WarmupFixture>
 
         public ValueTask DisposeAsync()
         {
+            _windowPlacement.Dispose();
+
             try
             {
                 if (File.Exists(_imagePath))

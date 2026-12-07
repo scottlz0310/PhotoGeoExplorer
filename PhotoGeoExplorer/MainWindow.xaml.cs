@@ -54,6 +54,7 @@ public sealed partial class MainWindow : Window, IDisposable
     private bool _mapInitialized;
     private bool _disposed;
     private bool _windowSized;
+    private readonly WindowPlacementStore _windowPlacementStore = new();
     private bool _windowIconSet;
     private readonly HelpService _helpService;
     private readonly MainWindowLayoutCoordinator _layoutCoordinator;
@@ -311,7 +312,14 @@ public sealed partial class MainWindow : Window, IDisposable
 
         try
         {
-            WindowSizing.Resize(this, InitialWindowWidthDip, InitialWindowHeightDip);
+            if (_windowPlacementStore.Load() is { } placement)
+            {
+                WindowSizing.Restore(this, placement);
+            }
+            else
+            {
+                WindowSizing.Resize(this, InitialWindowWidthDip, InitialWindowHeightDip);
+            }
         }
         catch (ArgumentException ex)
         {
@@ -548,7 +556,26 @@ public sealed partial class MainWindow : Window, IDisposable
     private void OnClosed(object sender, WindowEventArgs args)
     {
         AppLog.Info("MainWindow.Closed event received.");
+        SaveWindowPlacement();
         Dispose();
+    }
+
+    private void SaveWindowPlacement()
+    {
+        // 初期の大きさを決める前に閉じた窓の配置は、利用者が決めたものではないので残さない
+        if (!_windowSized)
+        {
+            return;
+        }
+
+        try
+        {
+            _windowPlacementStore.Save(WindowSizing.Capture(this));
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.Runtime.InteropServices.COMException)
+        {
+            AppLog.Error("Failed to save the window placement.", ex);
+        }
     }
 
     public void Dispose()
