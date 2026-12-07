@@ -74,21 +74,35 @@ public sealed class SkiaPlaceholderBackgroundTests
         Assert.Throws<ArgumentNullException>(() => background.Draw(null!, default, 1));
     }
 
-    // MapPaneService は、渡されたエンジンで表示面と背景を作る。背景の帰属文言は、カタログの項目をつないだもの
-    [Fact]
-    public void ServiceInitializesASkiaMapWithTheSkiaEngine()
+    // MapPaneService は、渡されたエンジンで表示面と背景を作る。背景の帰属文言は、カタログの項目をつないだもの。
+    // ラスタの背景は取得用の背景、ベクターはまだ仮の背景（後続の PR で置き換える）
+    [Theory]
+    [InlineData(MapTileSourceType.OpenStreetMap, typeof(SkiaRasterBackground), "OpenStreetMap")]
+    [InlineData(MapTileSourceType.OpenFreeMapVector, typeof(SkiaPlaceholderBackground), "OpenFreeMap")]
+    internal void ServiceInitializesASkiaMapWithTheSkiaEngine(MapTileSourceType type, Type expectedBackground, string attribution)
     {
-        var service = new MapPaneService(System.IO.Path.GetTempPath(), new CrashReportService(), new SkiaMapEngine());
-        var request = new MapBackgroundRequest(MapTileSourceType.OpenStreetMap, "test-agent");
-
-        var (background, surface) = service.InitializeMap(request);
-        using (background)
-        using (surface)
+        var root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "pge-skia-engine-" + Guid.NewGuid().ToString("N"));
+        try
         {
-            Assert.IsType<SkiaPlaceholderBackground>(background);
-            Assert.IsType<SkiaMapSurface>(surface);
-            Assert.Equal(MapTileSourceType.OpenStreetMap, background.SourceType);
-            Assert.Contains("OpenStreetMap", background.AttributionText, StringComparison.Ordinal);
+            var service = new MapPaneService(root, new CrashReportService(), new SkiaMapEngine());
+            var request = new MapBackgroundRequest(type, "test-agent");
+
+            var (background, surface) = service.InitializeMap(request);
+            using (background)
+            using (surface)
+            {
+                Assert.IsType(expectedBackground, background);
+                Assert.IsType<SkiaMapSurface>(surface);
+                Assert.Equal(type, background.SourceType);
+                Assert.Contains(attribution, background.AttributionText, StringComparison.Ordinal);
+            }
+        }
+        finally
+        {
+            if (System.IO.Directory.Exists(root))
+            {
+                System.IO.Directory.Delete(root, recursive: true);
+            }
         }
     }
 

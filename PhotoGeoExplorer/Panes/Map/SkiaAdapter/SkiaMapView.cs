@@ -89,7 +89,20 @@ internal sealed class SkiaMapView : UserControl, IMapView
         MapStateChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    // 背景の取得したタイルが加わった通知は、取得したスレッドから届く。描画の要求は UI スレッドで行う
     private void OnSurfaceInvalidated(object? sender, EventArgs e)
+    {
+        if (DispatcherQueue.HasThreadAccess)
+        {
+            InvalidateCanvas();
+        }
+        else
+        {
+            _ = DispatcherQueue.TryEnqueue(InvalidateCanvas);
+        }
+    }
+
+    private void InvalidateCanvas()
     {
         _canvas.Invalidate();
         MapStateChanged?.Invoke(this, EventArgs.Empty);

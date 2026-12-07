@@ -18,7 +18,7 @@ internal sealed class MapboxSatelliteTileSource : HttpTileSource
     internal const string SourceName = "Mapbox Satellite";
 
     // {k} は BruTile が apiKey で置換する。トークンをテンプレート文字列へ直接埋め込まない。
-    internal const string UrlTemplate = "https://api.mapbox.com/v4/mapbox.satellite/{z}/{x}/{y}.jpg90?access_token={k}";
+    internal const string UrlTemplate = RasterTileSources.MapboxSatelliteUrlTemplate;
 
     private readonly Action? _authenticationFailed;
 

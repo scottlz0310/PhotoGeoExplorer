@@ -197,7 +197,13 @@ internal sealed class SkiaMapSurface : IMapSurface
         var skiaBackground = background as ISkiaMapBackground
             ?? throw new ArgumentException("The background is not a Skia background.", nameof(background));
 
-        Volatile.Write(ref _background, skiaBackground);
+        var previous = Interlocked.Exchange(ref _background, skiaBackground);
+        if (previous is not null)
+        {
+            previous.Invalidated -= OnBackgroundInvalidated;
+        }
+
+        skiaBackground.Invalidated += OnBackgroundInvalidated;
         Invalidated?.Invoke(this, EventArgs.Empty);
     }
 
@@ -216,7 +222,13 @@ internal sealed class SkiaMapSurface : IMapSurface
     }
 
     // 背景は呼び出し側が破棄する（IMapSurface.ReplaceBackground の契約）
-    public void Dispose() => _viewport.Changed -= OnViewportChanged;
+    public void Dispose()
+    {
+        _viewport.Changed -= OnViewportChanged;
+        Interlocked.Exchange(ref _background, null)?.Invalidated -= OnBackgroundInvalidated;
+    }
+
+    private void OnBackgroundInvalidated(object? sender, EventArgs e) => Invalidated?.Invoke(this, EventArgs.Empty);
 
     private void OnViewportChanged(object? sender, EventArgs e)
     {

@@ -47,6 +47,7 @@ public sealed class TileImageStoreTests
                 RetryDelay,
                 Time);
             Store.TileLoaded += (_, _) => LoadedCount++;
+            Store.FetchCompleted += (_, _) => CompletedCount++;
         }
 
         internal TileImageStore<FakeImage> Store { get; }
@@ -58,6 +59,8 @@ public sealed class TileImageStoreTests
         internal List<(TileKey Key, Exception Exception)> Failures { get; } = [];
 
         internal int LoadedCount { get; private set; }
+
+        internal int CompletedCount { get; private set; }
 
         internal bool IsCanceled(TileKey key) => _tokens[key].IsCancellationRequested;
 
@@ -242,6 +245,34 @@ public sealed class TileImageStoreTests
         harness.Request([A]);
 
         Assert.Equal([A, A], harness.Fetched);
+    }
+
+    // 忙しさ（IsBusy）の変化を追う呼び出し側のために、取得が終わるたびに、結果によらず知らせる
+    [Fact]
+    public void RaisesFetchCompletedForEveryOutcomeButTileLoadedOnlyWhenTheTileIsAdded()
+    {
+        using var harness = new Harness(maxConcurrent: 4);
+        harness.Request([A, B, C]);
+
+        harness.Complete(A, [1]);
+        harness.Complete(B, null);
+        harness.Fail(C, new IOException("network"));
+
+        Assert.Equal(3, harness.CompletedCount);
+        Assert.Equal(2, harness.LoadedCount);
+        Assert.False(harness.Store.IsBusy);
+    }
+
+    [Fact]
+    public void RaisesFetchCompletedWhenAFetchIsCanceled()
+    {
+        using var harness = new Harness(maxConcurrent: 1);
+        harness.Request([A]);
+
+        harness.Request([B]);
+
+        Assert.Equal(1, harness.CompletedCount);
+        Assert.Equal(0, harness.LoadedCount);
     }
 
     [Fact]

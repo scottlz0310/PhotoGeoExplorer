@@ -38,6 +38,13 @@ internal sealed class SkiaPlaceholderBackground : ISkiaMapBackground
         remove { }
     }
 
+    // 描く内容が変わらないので、描き直しを求めることはない
+    public event EventHandler? Invalidated
+    {
+        add { }
+        remove { }
+    }
+
     public event EventHandler? FrameRendered;
 
     public void Draw(SKCanvas canvas, MapViewState view, double pixelDensity)

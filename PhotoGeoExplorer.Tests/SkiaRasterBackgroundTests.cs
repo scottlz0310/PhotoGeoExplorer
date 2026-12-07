@@ -1,0 +1,234 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+using PhotoGeoExplorer.Models;
+using PhotoGeoExplorer.Panes.Map.SkiaAdapter;
+using PhotoGeoExplorer.Services.MapRendering;
+using SkiaSharp;
+using Xunit;
+
+namespace PhotoGeoExplorer.Tests;
+
+public sealed class SkiaRasterBackgroundTests
+{
+    private static readonly SKColor Missing = new(0xE8, 0xE8, 0xE8);
+
+    // 階層 0 のタイル 1 枚（256 画素）が、ちょうど画面いっぱいになる視点
+    private static readonly MapViewState WholeWorld = new(true, 0, 0, WebMercator.ZoomZeroResolution, 256, 256);
+
+    internal static byte[] SolidPng(SKColor color, int size = 256)
+    {
+        using var surface = SKSurface.Create(new SKImageInfo(size, size, SKColorType.Rgba8888, SKAlphaType.Premul));
+        surface.Canvas.Clear(color);
+        using var image = surface.Snapshot();
+        using var data = image.Encode(SKEncodedImageFormat.Png, 100);
+        return data.ToArray();
+    }
+
+    private sealed class Owned : IDisposable
+    {
+        internal bool Disposed { get; private set; }
+
+        public void Dispose() => Disposed = true;
+    }
+
+    // 取得が同期的に完了する背景。Draw の中でタイルが手元に加わる
+    private static SkiaRasterBackground CreateImmediate(
+        Func<TileKey, byte[]?> tile,
+        List<TileKey>? fetched = null,
+        List<(TileKey Key, Exception Exception)>? failures = null,
+        IDisposable? owned = null)
+        => new(
+            MapTileSourceType.OpenStreetMap,
+            "OSM",
+            minLevel: 0,
+            maxLevel: 19,
+            maxConcurrent: 2,
+            (key, _) =>
+            {
+                fetched?.Add(key);
+                return Task.FromResult(tile(key));
+            },
+            (key, exception) => failures?.Add((key, exception)),
+            owned);
+
+    private static SKBitmap Render(SkiaRasterBackground background, MapViewState view, double density)
+    {
+        var bitmap = new SKBitmap((int)(view.WidthDip * density), (int)(view.HeightDip * density));
+        using var canvas = new SKCanvas(bitmap);
+        canvas.Scale((float)density);
+        background.Draw(canvas, view, density);
+        background.OnFramePainted();
+        return bitmap;
+    }
+
+    [Theory]
+    [InlineData(1.0)]
+    [InlineData(2.0)]
+    public void DrawsTheTileOnceItHasBeenFetched(double density)
+    {
+        var red = SolidPng(SKColors.Red);
+        using var background = CreateImmediate(_ => red);
+
+        // 初回は、タイルが無いので下地だけ。取得はこの描画の中で完了する
+        using var first = Render(background, WholeWorld, density);
+        using var second = Render(background, WholeWorld, density);
+
+        var center = (int)(128 * density);
+        Assert.Equal(Missing, first.GetPixel(center, center));
+        Assert.Equal(SKColors.Red, second.GetPixel(center, center));
+        Assert.Equal(SKColors.Red, second.GetPixel(1, 1));
+    }
+
+    [Fact]
+    public void RequestsTheTilesTheViewNeeds()
+    {
+        var fetched = new List<TileKey>();
+        using var background = CreateImmediate(_ => SolidPng(SKColors.Red), fetched);
+
+        using var bitmap = Render(background, WholeWorld, 1.0);
+
+        Assert.Equal([new TileKey(0, 0, 0)], fetched);
+    }
+
+    [Fact]
+    public void RaisesFrameRenderedOnlyForTheFirstCompletePaintOfAView()
+    {
+        using var background = CreateImmediate(_ => SolidPng(SKColors.Red));
+        var raised = 0;
+        background.FrameRendered += (_, _) => raised++;
+
+        using var first = Render(background, WholeWorld, 1.0);
+        Assert.Equal(0, raised);
+
+        using var second = Render(background, WholeWorld, 1.0);
+        Assert.Equal(1, raised);
+
+        // 同じ視点の描き直しでは、通知しない
+        using var third = Render(background, WholeWorld, 1.0);
+        Assert.Equal(1, raised);
+
+        // 視点が変われば、完成したフレームをもう一度知らせる
+        using var moved = Render(background, WholeWorld with { CenterX = 1_000 }, 1.0);
+        Assert.Equal(2, raised);
+    }
+
+    [Fact]
+    public void DoesNotRaiseFrameRenderedWhileATileIsMissing()
+    {
+        // 配信元が提供しないタイル（null）は、何度描いても揃わない
+        using var background = CreateImmediate(_ => null);
+        var raised = 0;
+        background.FrameRendered += (_, _) => raised++;
+
+        using var first = Render(background, WholeWorld, 1.0);
+        using var second = Render(background, WholeWorld, 1.0);
+
+        Assert.Equal(0, raised);
+    }
+
+    [Fact]
+    public void ReportsAFailedFetchAndKeepsTheBackgroundUsable()
+    {
+        var failures = new List<(TileKey Key, Exception Exception)>();
+        using var background = new SkiaRasterBackground(
+            MapTileSourceType.OpenStreetMap,
+            "OSM",
+            0,
+            19,
+            2,
+            (_, _) => Task.FromException<byte[]?>(new IOException("network")),
+            (key, exception) => failures.Add((key, exception)));
+        var raised = 0;
+        background.FrameRendered += (_, _) => raised++;
+
+        using var bitmap = Render(background, WholeWorld, 1.0);
+
+        var failure = Assert.Single(failures);
+        Assert.Equal(new TileKey(0, 0, 0), failure.Key);
+        Assert.IsType<IOException>(failure.Exception);
+        Assert.Equal(Missing, bitmap.GetPixel(128, 128));
+        Assert.Equal(0, raised);
+        Assert.False(background.IsBusy);
+    }
+
+    [Fact]
+    public void ReportsABrokenImageAsAFailure()
+    {
+        var failures = new List<(TileKey Key, Exception Exception)>();
+        var broken = SolidPng(SKColors.Red)[..40];
+        using var background = CreateImmediate(_ => broken, failures: failures);
+
+        using var bitmap = Render(background, WholeWorld, 1.0);
+
+        Assert.IsType<InvalidDataException>(Assert.Single(failures).Exception);
+    }
+
+    [Fact]
+    public void RaisesInvalidatedWhenATileArrives()
+    {
+        using var background = CreateImmediate(_ => SolidPng(SKColors.Red));
+        var invalidated = 0;
+        background.Invalidated += (_, _) => invalidated++;
+
+        using var bitmap = Render(background, WholeWorld, 1.0);
+
+        Assert.Equal(1, invalidated);
+    }
+
+    [Fact]
+    public void RaisesBusyChangedWhileTilesAreBeingFetched()
+    {
+        var pending = new TaskCompletionSource<byte[]?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var background = new SkiaRasterBackground(
+            MapTileSourceType.OpenStreetMap,
+            "OSM",
+            0,
+            19,
+            2,
+            (_, _) => pending.Task,
+            (_, _) => { });
+        var changes = new List<bool>();
+        background.BusyChanged += (_, _) => changes.Add(background.IsBusy);
+
+        using var bitmap = Render(background, WholeWorld, 1.0);
+        Assert.True(background.IsBusy);
+        Assert.Equal([true], changes);
+
+        // 取得の完了は別スレッドで続く。完了を待ってから確かめる
+        using var loaded = new ManualResetEventSlim();
+        background.Invalidated += (_, _) => loaded.Set();
+        pending.SetResult(SolidPng(SKColors.Red));
+
+        Assert.True(loaded.Wait(TimeSpan.FromSeconds(10)));
+        Assert.True(SpinWait.SpinUntil(() => changes.Count == 2, TimeSpan.FromSeconds(10)));
+        Assert.Equal([true, false], changes);
+        Assert.False(background.IsBusy);
+    }
+
+    [Fact]
+    public void ExposesItsSourceAndAttribution()
+    {
+        using var background = CreateImmediate(_ => null);
+
+        Assert.Equal(MapTileSourceType.OpenStreetMap, background.SourceType);
+        Assert.Equal("OSM", background.AttributionText);
+    }
+
+    [Fact]
+    public void DisposeReleasesTheOwnedResourcesAndStopsDrawing()
+    {
+        using var owned = new Owned();
+        var background = CreateImmediate(_ => null, owned: owned);
+
+        background.Dispose();
+        background.Dispose();
+
+        Assert.True(owned.Disposed);
+        using var bitmap = new SKBitmap(256, 256);
+        using var canvas = new SKCanvas(bitmap);
+        Assert.Throws<ObjectDisposedException>(() => background.Draw(canvas, WholeWorld, 1.0));
+    }
+}
