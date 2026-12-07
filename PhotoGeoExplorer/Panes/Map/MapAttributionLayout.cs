@@ -1,6 +1,18 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
+using SkiaSharp;
 
 namespace PhotoGeoExplorer.Panes.Map;
+
+/// <summary>
+/// 帰属表示の項目 1 件の位置。地図の右下の角からの距離で表す。
+/// </summary>
+/// <param name="LinkIndex"><see cref="MapBackgroundDescriptor.AttributionLinks"/> の添字</param>
+/// <param name="Width">項目の幅（余白を含む）</param>
+/// <param name="RightOffset">地図の右端から、項目の右端までの距離</param>
+/// <param name="BottomOffset">地図の下端から、項目の下端までの距離</param>
+internal readonly record struct MapAttributionPlacement(int LinkIndex, double Width, double RightOffset, double BottomOffset);
 
 /// <summary>
 /// 帰属表示の寸法（DIP）。地図に描く側と、地図に重ねる UI が帰属表示を避ける側で、同じ値を使う。
@@ -32,5 +44,64 @@ internal static class MapAttributionLayout
         var links = OuterMargin + (descriptor.AttributionRows.Count * StackedLineHeight);
         var logo = descriptor.ShowsMapboxLogo ? LogoHeight + (2 * LogoMargin) : 0;
         return Math.Max(links, logo);
+    }
+
+    /// <summary>
+    /// 項目の高さ（文字と上下の余白）。行の間隔は <see cref="StackedLineHeight"/>。
+    /// </summary>
+    internal const double LinkHeight = TextSize + (2 * VerticalPadding);
+
+    /// <summary>
+    /// 項目を、下の行から、各行は右の項目から並べた位置。画面（Mapsui のウィジェット・自前の描画）が同じ配置を使う。
+    /// </summary>
+    /// <param name="descriptor">背景の定義</param>
+    /// <param name="measureWidth">文言から項目の幅（余白を含む）を求める。既定は <see cref="MeasureWidth"/></param>
+    internal static IReadOnlyList<MapAttributionPlacement> PlaceLinks(MapBackgroundDescriptor descriptor, Func<string, double>? measureWidth = null)
+    {
+        ArgumentNullException.ThrowIfNull(descriptor);
+
+        measureWidth ??= MeasureWidth;
+        var placements = new List<MapAttributionPlacement>(descriptor.AttributionLinks.Count);
+        var bottomOffset = OuterMargin;
+        var linkIndex = descriptor.AttributionLinks.Count - 1;
+        foreach (var rowLength in descriptor.AttributionRows.Reverse())
+        {
+            var rightOffset = OuterMargin;
+            for (var item = 0; item < rowLength; item++, linkIndex--)
+            {
+                var width = measureWidth(descriptor.AttributionLinks[linkIndex].Text);
+                placements.Add(new MapAttributionPlacement(linkIndex, width, rightOffset, bottomOffset));
+                rightOffset += width;
+            }
+
+            bottomOffset += StackedLineHeight;
+        }
+
+        return placements;
+    }
+
+    /// <summary>
+    /// 項目が占める矩形を、表示面（左上が原点、論理ピクセル）上の座標で返す。
+    /// </summary>
+    internal static (double Left, double Top, double Right, double Bottom) GetLinkRect(MapAttributionPlacement placement, double viewWidth, double viewHeight)
+    {
+        var right = viewWidth - placement.RightOffset;
+        var bottom = viewHeight - placement.BottomOffset;
+        return (right - placement.Width, bottom - LinkHeight, right, bottom);
+    }
+
+    /// <summary>
+    /// Mapbox のロゴが占める矩形を、表示面（左上が原点、論理ピクセル）上の座標で返す。左下の角に置く。
+    /// </summary>
+    internal static (double Left, double Top, double Right, double Bottom) GetLogoRect(double viewHeight)
+        => (LogoMargin, viewHeight - LogoMargin - LogoHeight, LogoMargin + LogoWidth, viewHeight - LogoMargin);
+
+    /// <summary>
+    /// 文言から、項目の幅（左右の余白を含む）を求める。
+    /// </summary>
+    internal static double MeasureWidth(string text)
+    {
+        using var font = new SKFont(SKTypeface.Default, (float)TextSize);
+        return Math.Ceiling(font.MeasureText(text)) + (HorizontalPadding * 2);
     }
 }
