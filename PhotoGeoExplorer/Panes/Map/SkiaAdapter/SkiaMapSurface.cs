@@ -12,7 +12,7 @@ namespace PhotoGeoExplorer.Panes.Map.SkiaAdapter;
 /// </summary>
 /// <remarks>
 /// 慣性（<see cref="CompleteGesture"/>）とホイールの補間は、まだ持たない（#389 順序 6）。ホイールは段階ズームを即座に反映する。
-/// マーカーは保持するが、描画とヒット判定は #389 順序 4 で行う。
+/// マーカーの描画は <see cref="SkiaMarkerRenderer"/>、ヒット判定は <see cref="FindMarkerAt"/>（Core の <see cref="MarkerHitTester"/>）が行う。
 /// すべて UI スレッドから使う。<see cref="View"/> の読み取りだけは任意のスレッドから呼べる。
 /// </remarks>
 internal sealed class SkiaMapSurface : IMapSurface
@@ -124,6 +124,16 @@ internal sealed class SkiaMapSurface : IMapSurface
         _markers = [];
         _viewport.CancelPendingFit();
         Invalidated?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// 表示面上の位置（論理ピクセル）に当たる写真マーカーを返す。重なるときは最も手前（後に描く）もの。
+    /// </summary>
+    internal MapMarker? FindMarkerAt(double screenX, double screenY)
+    {
+        var markers = _markers;
+        var index = MarkerHitTester.FindTopmost(View, SkiaMarkerRenderer.ToHitTargets(markers), screenX, screenY);
+        return index < 0 ? null : markers[index];
     }
 
     public bool TryGetGeoPosition(double screenX, double screenY, out GeoPoint position)

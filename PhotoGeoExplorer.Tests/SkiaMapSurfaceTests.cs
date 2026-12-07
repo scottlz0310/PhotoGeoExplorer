@@ -20,13 +20,36 @@ public sealed class SkiaMapSurfaceTests
         return surface;
     }
 
-    private static MapMarker CreateMarker(double latitude, double longitude)
+    private static MapMarker CreateMarker(double latitude, double longitude, string? pinPath = null)
         => new(
             latitude,
             longitude,
             new PhotoItem(@"C:\Photos\a.jpg", 100, DateTimeOffset.UtcNow, isFolder: false),
             new PhotoMetadata(DateTimeOffset.UtcNow, null, null, latitude, longitude),
-            PinImagePath: null);
+            pinPath);
+
+    [Fact]
+    public void FindMarkerAtReturnsTheMarkerUnderTheTapAndTheTopmostWhenTheyOverlap()
+    {
+        using var surface = CreateSized(800, 600);
+        var below = CreateMarker(35.681236, 139.767125, "a.png");
+        var above = CreateMarker(35.681236, 139.767125, "b.png");
+        surface.ShowMarkers([below, above]);
+        surface.SetView(WebMercator.FromLongitude(139.767125), WebMercator.FromLatitude(35.681236), 1);
+
+        // 位置は表示面の中央 (400, 300)。ピンはその上に描く
+        Assert.Same(above, surface.FindMarkerAt(400, 290));
+        Assert.Null(surface.FindMarkerAt(400, 340));
+        Assert.Null(surface.FindMarkerAt(100, 100));
+    }
+
+    [Fact]
+    public void FindMarkerAtReturnsNullWithoutMarkers()
+    {
+        using var surface = CreateSized();
+
+        Assert.Null(surface.FindMarkerAt(400, 300));
+    }
 
     [Fact]
     public void ViewReflectsTheSizeAndRaisesViewChanged()
