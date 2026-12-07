@@ -33,6 +33,35 @@ public sealed class SkiaMapSurfaceTests
         Assert.Equal(0, surface.View.CenterY, Epsilon);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void ClearingMarkersBeforeTheSizeIsKnownKeepsTheInitialView(bool showMarkersFirst, bool showEmptyList)
+    {
+        using var surface = new SkiaMapSurface();
+        if (showMarkersFirst)
+        {
+            surface.ShowMarkers([CreateMarker(35.681236, 139.767125), CreateMarker(34.702485, 135.495951)]);
+        }
+
+        if (showEmptyList)
+        {
+            surface.ShowMarkers(Array.Empty<MapMarker>());
+        }
+        else
+        {
+            surface.ClearMarkers();
+        }
+
+        surface.SetSize(800, 600);
+
+        Assert.Equal(2 * WebMercator.HalfWorldExtent, surface.View.Resolution * 800, Epsilon);
+        Assert.Equal(0, surface.View.CenterX, Epsilon);
+        Assert.Equal(0, surface.View.CenterY, Epsilon);
+    }
+
     [Fact]
     public void InitialViewStopsAtTheMostZoomedOutLevelForANarrowSurface()
     {

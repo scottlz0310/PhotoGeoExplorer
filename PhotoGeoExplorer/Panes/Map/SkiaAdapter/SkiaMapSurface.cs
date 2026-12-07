@@ -43,8 +43,8 @@ internal sealed class SkiaMapSurface : IMapSurface
         _publishedView = _viewport.View;
         _viewport.Changed += OnViewportChanged;
         // 最初は世界全体を表示面の幅に合わせる（階層 0 のままだと、広い表示面では世界が左右に繰り返す）。
-        // 大きさが決まった時点で適用され、先に写真の位置へ移した場合は取り消される
-        _viewport.FitBounds(-WebMercator.HalfWorldExtent, 0, WebMercator.HalfWorldExtent, 0);
+        // 大きさが決まった時点で適用される。先に写真の位置へ移した場合は使わず、マーカーを消しても残る
+        _viewport.SetInitialBounds(-WebMercator.HalfWorldExtent, 0, WebMercator.HalfWorldExtent, 0);
     }
 
     public MapViewState View
