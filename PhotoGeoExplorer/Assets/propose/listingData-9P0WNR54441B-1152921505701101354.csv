@@ -1,8 +1,6 @@
 ﻿Field,ID,Type (種類),default,en-us,ja-jp
 Description,2,テキスト,,"PhotoGeoExplorer is a Windows desktop application that displays geotagged photos on a map, allowing you to organize and explore your pictures by shooting location.
-This app requires the .NET Desktop Runtime to run. It is automatically provided when installing from the Microsoft Store.
 It targets Windows 10/11 and is built with WinUI 3.","PhotoGeoExplorer は、GPS 情報（ジオタグ）を含む写真を地図上に表示し、撮影場所から写真を整理・探索できる Windows デスクトップアプリです。
-このアプリを実行するには .NET Desktop Runtime が必要です。Microsoft Store からのインストール時に自動的に提供されます。
 Windows 10/11 を対象とし、WinUI 3 で作られています。"
 ReleaseNotes,3,テキスト,,"Release Notes (v1.13.0)
 - New: Image preview zoom and pan have been reworked. Drag to pan with inertia, pinch to zoom on touch screens and touchpads, and zoom with the mouse wheel around the cursor. Zooming out stops at the fit-to-window size
