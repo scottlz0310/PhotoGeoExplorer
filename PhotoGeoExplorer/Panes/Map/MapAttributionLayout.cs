@@ -47,6 +47,36 @@ internal static class MapAttributionLayout
     }
 
     /// <summary>
+    /// 帰属表示の文言とロゴが、切れたり重なったりせずに収まる地図の大きさ（DIP）
+    /// </summary>
+    internal static (double Width, double Height) GetRequiredSize(MapBackgroundDescriptor descriptor)
+    {
+        ArgumentNullException.ThrowIfNull(descriptor);
+
+        var logoWidth = descriptor.ShowsMapboxLogo
+            ? LogoWidth + (2 * LogoMargin)
+            : 0;
+        var width = logoWidth;
+        var bottomOffset = OuterMargin;
+        var linkIndex = descriptor.AttributionLinks.Count - 1;
+        foreach (var rowLength in descriptor.AttributionRows.Reverse())
+        {
+            var rowWidth = 2 * OuterMargin;
+            for (var item = 0; item < rowLength; item++, linkIndex--)
+            {
+                rowWidth += MeasureWidth(descriptor.AttributionLinks[linkIndex].Text);
+            }
+
+            // 左下のロゴと同じ高さにある行は、ロゴの右側に収める必要がある
+            var besideLogo = bottomOffset < LogoMargin + LogoHeight;
+            width = Math.Max(width, besideLogo ? rowWidth + logoWidth : rowWidth);
+            bottomOffset += StackedLineHeight;
+        }
+
+        return (width, GetReservedHeight(descriptor));
+    }
+
+    /// <summary>
     /// 項目の高さ（文字と上下の余白）。行の間隔は <see cref="StackedLineHeight"/>。
     /// </summary>
     internal const double LinkHeight = TextSize + (2 * VerticalPadding);

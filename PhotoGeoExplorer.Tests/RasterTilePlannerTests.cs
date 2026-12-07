@@ -22,6 +22,35 @@ public sealed class RasterTilePlannerTests
         return set.Contains;
     }
 
+    // 階層 2 は世界が 4×4 枚。タイル 1 枚が 256 論理ピクセルに写る解像度では、表示範囲と重なる枚数は、タイルの境界へ合わせたときだけ増える
+    [Theory]
+    [InlineData(0, 0, 500, 4)]
+    [InlineData(0, 0, 256, 4)]
+    [InlineData(0, 0, 1024, 16)]
+    [InlineData(0, 0, 100, 4)]
+    [InlineData(128, 128, 200, 1)]
+    public void CountsTheTilesThatOverlapTheView(double centerPixelX, double centerPixelY, double size, int expected)
+    {
+        var view = Level2View(centerPixelX * ZoomZero / 4, centerPixelY * ZoomZero / 4, size);
+
+        Assert.Equal(expected, RasterTilePlanner.CountVisibleTiles(view, 2));
+    }
+
+    [Fact]
+    public void CountingMatchesThePlannedRequestsOfAnEmptyStore()
+    {
+        var planner = new RasterTilePlanner(0, 19);
+        var view = Level2View(size: 700);
+
+        var plan = planner.Plan(view, _ => false);
+
+        Assert.Equal(plan.Requests.Count, RasterTilePlanner.CountVisibleTiles(view, plan.Level));
+    }
+
+    [Fact]
+    public void CountingRejectsANegativeLevel()
+        => Assert.Throws<ArgumentOutOfRangeException>(() => RasterTilePlanner.CountVisibleTiles(Level2View(), -1));
+
     [Theory]
     // 階層ちょうどの解像度
     [InlineData(0, 1.0, 0)]

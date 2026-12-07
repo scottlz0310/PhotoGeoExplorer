@@ -12,5 +12,8 @@ internal sealed class MapsuiMapEngine : IMapEngine
     public IMapBackground CreateBackground(MapBackgroundRequest background, string tileCacheRootDirectory)
         => MapsuiMapFactory.CreateBackground(background, tileCacheRootDirectory);
 
+    public IMapImageExporter CreateImageExporter(string tileCacheRootDirectory)
+        => new MapsuiMapImageExporter(tileCacheRootDirectory);
+
     public IMapView CreateView() => new MapsuiMapView();
 }

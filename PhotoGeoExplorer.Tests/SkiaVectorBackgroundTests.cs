@@ -221,6 +221,49 @@ public sealed class SkiaVectorBackgroundTests
         Assert.Equal(0, renderer.CallCount);
     }
 
+    // 保存用の確定描画は、欠けた地図を許さず、表示中の描画（要求・描き直しの通知）には触らない
+    [Theory]
+    [InlineData(1.0, 100)]
+    [InlineData(1.5, 150)]
+    public async Task RenderCompleteAsyncDrawsTheViewWithoutAllowingMissingTilesAndLeavesTheDisplayAlone(double density, int expectedPixels)
+    {
+        using var renderer = new FakeRenderer();
+        using var background = Create(renderer);
+        var invalidated = 0;
+        background.Invalidated += (_, _) => invalidated++;
+
+        using var image = await background.RenderCompleteAsync(View(), density, CancellationToken.None).ConfigureAwait(true);
+
+        Assert.Equal(expectedPixels, image.Width);
+        Assert.Equal(expectedPixels, image.Height);
+        var request = await renderer.NextRequestAsync().ConfigureAwait(true);
+        Assert.False(request.AllowIncompleteMaps);
+        Assert.Equal(density, request.PixelRatio);
+        Assert.Equal(0, invalidated);
+        Assert.False(background.IsBusy);
+    }
+
+    [Fact]
+    public async Task RenderCompleteAsyncRejectsAViewThatCannotBeRendered()
+    {
+        using var renderer = new FakeRenderer();
+        using var background = Create(renderer);
+
+        await Assert.ThrowsAsync<ArgumentException>(
+            async () => await background.RenderCompleteAsync(new MapViewState(true, 0, 0, 10, 0, Size), 1, CancellationToken.None).ConfigureAwait(true)).ConfigureAwait(true);
+        Assert.Equal(0, renderer.CallCount);
+    }
+
+    [Fact]
+    public async Task RenderCompleteAsyncRejectsADisposedBackground()
+    {
+        var renderer = new FakeRenderer();
+        var background = Create(renderer);
+        background.Dispose();
+
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => background.RenderCompleteAsync(View(), 1, CancellationToken.None));
+    }
+
     [Fact]
     public void DisposingDisposesTheRendererAndRejectsFurtherDrawing()
     {

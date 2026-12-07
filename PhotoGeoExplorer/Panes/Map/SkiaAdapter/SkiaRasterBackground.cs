@@ -83,6 +83,9 @@ internal sealed class SkiaRasterBackground : ISkiaMapBackground
 
     public bool IsBusy => _store.IsBusy;
 
+    /// <summary>取得や復号に失敗して、まだ手元に無いタイルの数。保存が、欠けた画像を作らずに失敗するために使う。</summary>
+    internal int FailureCount => _store.FailedCount;
+
     public event EventHandler? BusyChanged;
 
     public event EventHandler? Invalidated;

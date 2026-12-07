@@ -79,7 +79,7 @@ public sealed class MapAttributionPlacementTests
     {
         var sourceType = (MapTileSourceType)type;
         var descriptor = MapBackgroundCatalog.Get(sourceType);
-        var (width, height) = MapAttributionPresenter.GetRequiredSize(descriptor);
+        var (width, height) = MapAttributionLayout.GetRequiredSize(descriptor);
         width = Math.Max(width, 400);
         using var map = new Map();
         map.Navigator.SetSize(width, height);

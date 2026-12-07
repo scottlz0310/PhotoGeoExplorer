@@ -87,17 +87,19 @@ internal sealed class RasterTilePlanner
         return Math.Clamp(nearest, _minLevel, _maxLevel);
     }
 
+    /// <summary>
+    /// 指定の階層で、表示範囲と重なるタイルの枚数。保存の事前検査が、取得するタイルの枚数を通信せずに知るために使う。
+    /// </summary>
+    internal static int CountVisibleTiles(MapViewState view, int level)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(level);
+        var (x0, x1, y0, y1) = VisibleRange(view, level);
+        return (x1 - x0 + 1) * (y1 - y0 + 1);
+    }
+
     private static List<TileKey> VisibleTiles(MapViewState view, int level)
     {
-        var count = 1 << level;
-        var tileMeters = TileSize * WebMercator.ZoomZeroResolution / count;
-        var halfWidth = view.WidthDip / 2 * view.Resolution;
-        var halfHeight = view.HeightDip / 2 * view.Resolution;
-        var x0 = FirstTile((view.CenterX - halfWidth + WebMercator.HalfWorldExtent) / tileMeters, count);
-        var x1 = LastTile((view.CenterX + halfWidth + WebMercator.HalfWorldExtent) / tileMeters, count);
-        var y0 = FirstTile((WebMercator.HalfWorldExtent - (view.CenterY + halfHeight)) / tileMeters, count);
-        var y1 = LastTile((WebMercator.HalfWorldExtent - (view.CenterY - halfHeight)) / tileMeters, count);
-
+        var (x0, x1, y0, y1) = VisibleRange(view, level);
         var tiles = new List<TileKey>((x1 - x0 + 1) * (y1 - y0 + 1));
         for (var y = y0; y <= y1; y++)
         {
@@ -108,6 +110,19 @@ internal sealed class RasterTilePlanner
         }
 
         return tiles;
+    }
+
+    private static (int X0, int X1, int Y0, int Y1) VisibleRange(MapViewState view, int level)
+    {
+        var count = 1 << level;
+        var tileMeters = TileSize * WebMercator.ZoomZeroResolution / count;
+        var halfWidth = view.WidthDip / 2 * view.Resolution;
+        var halfHeight = view.HeightDip / 2 * view.Resolution;
+        var x0 = FirstTile((view.CenterX - halfWidth + WebMercator.HalfWorldExtent) / tileMeters, count);
+        var x1 = LastTile((view.CenterX + halfWidth + WebMercator.HalfWorldExtent) / tileMeters, count);
+        var y0 = FirstTile((WebMercator.HalfWorldExtent - (view.CenterY + halfHeight)) / tileMeters, count);
+        var y1 = LastTile((WebMercator.HalfWorldExtent - (view.CenterY - halfHeight)) / tileMeters, count);
+        return (x0, x1, y0, y1);
     }
 
     // 表示範囲の始まり（タイル単位の座標）を含むタイル

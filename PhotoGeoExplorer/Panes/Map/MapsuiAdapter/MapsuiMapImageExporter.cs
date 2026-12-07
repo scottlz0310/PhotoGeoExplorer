@@ -56,7 +56,7 @@ internal sealed class MapsuiMapImageExporter : IMapImageExporter
         }
 
         // 出典の表示は利用条件で求められるため、切れる大きさの画像は作らない
-        var (width, height) = MapAttributionPresenter.GetRequiredSize(MapBackgroundCatalog.Get(request.Background.SourceType));
+        var (width, height) = MapAttributionLayout.GetRequiredSize(MapBackgroundCatalog.Get(request.Background.SourceType));
         // 示す大きさは、画像の寸法の下限も満たす値にする
         var minimumWidth = Math.Max(MapImageExportLimits.MinPixelSize, (int)Math.Ceiling(width * request.PixelDensity));
         var minimumHeight = Math.Max(MapImageExportLimits.MinPixelSize, (int)Math.Ceiling(height * request.PixelDensity));

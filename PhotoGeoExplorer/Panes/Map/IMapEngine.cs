@@ -15,6 +15,10 @@ internal interface IMapEngine
     /// <param name="tileCacheRootDirectory">タイルのキャッシュのルート。背景ごとのディレクトリをこの下に置く</param>
     IMapBackground CreateBackground(MapBackgroundRequest background, string tileCacheRootDirectory);
 
+    /// <summary>地図画像の保存（PNG）のためのエクスポーターを作る。表示中の地図と背景には触らない。呼び出し側が破棄する。</summary>
+    /// <param name="tileCacheRootDirectory">タイルのキャッシュのルート。背景ごとのディレクトリをこの下に置く</param>
+    IMapImageExporter CreateImageExporter(string tileCacheRootDirectory);
+
     /// <summary>表示用のコントロールを作る。</summary>
     IMapView CreateView();
 }

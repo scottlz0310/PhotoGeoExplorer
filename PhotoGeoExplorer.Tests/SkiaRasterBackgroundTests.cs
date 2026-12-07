@@ -167,6 +167,20 @@ public sealed class SkiaRasterBackgroundTests
     }
 
     [Fact]
+    public void CountsTheFailedTilesWhileStillReportingThem()
+    {
+        var failures = new List<(TileKey Key, Exception Exception)>();
+        var broken = SolidPng(SKColors.Red)[..40];
+        using var background = CreateImmediate(_ => broken, failures: failures);
+        Assert.Equal(0, background.FailureCount);
+
+        using var bitmap = Render(background, WholeWorld, 1.0);
+
+        Assert.Equal(1, background.FailureCount);
+        Assert.Single(failures);
+    }
+
+    [Fact]
     public void RaisesInvalidatedWhenATileArrives()
     {
         using var background = CreateImmediate(_ => SolidPng(SKColors.Red));

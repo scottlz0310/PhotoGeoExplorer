@@ -53,6 +53,17 @@ public sealed class SkiaCompositeBackgroundTests
         }
     }
 
+    [Fact]
+    public void ExposesTheImageryAndTheOverlay()
+    {
+        var (composite, imagery, overlay, _) = Create();
+        using (composite)
+        {
+            Assert.Same(imagery, composite.Imagery);
+            Assert.Same(overlay, composite.Overlay);
+        }
+    }
+
     [Theory]
     [InlineData(true, false, true)]
     [InlineData(false, true, true)]
