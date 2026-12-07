@@ -3,6 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using PhotoGeoExplorer.Services.MapRendering;
 using PhotoGeoExplorer.Services.PanZoom;
 using SkiaSharp;
@@ -15,7 +16,7 @@ namespace PhotoGeoExplorer.Panes.Map.SkiaAdapter;
 /// 描く内容の判断は表示面と背景が持ち、ここは入力の中継・大きさと画素密度の伝達・描画の呼び出しだけを行う。
 /// </summary>
 /// <remarks>
-/// 移動・拡大の入力は、画像プレビューと同じ <see cref="PanZoomInputAdapter"/> で受ける。慣性は表示面が持つまで（順序 6）無い。
+/// 移動・拡大の入力は、画像プレビューと同じ <see cref="PanZoomInputAdapter"/> で受ける。慣性は表示面が持つまで（順序 6）無い。マーカーは <see cref="SkiaMarkerRenderer"/> で描き、タップは表示面のヒット判定へ渡す。
 /// </remarks>
 [ExcludeFromCodeCoverage(Justification = "WinUI の SKXamlCanvas を包む UI 配線で、実ウィンドウが必要なため。テストできる判断は SkiaMapSurface に置いてある。")]
 [SuppressMessage(
@@ -30,6 +31,7 @@ internal sealed class SkiaMapView : UserControl, IMapView
     private readonly SKXamlCanvas _canvas = new();
     private readonly SKPaint _selectionFillPaint = new() { Color = SelectionFill, IsAntialias = true };
     private readonly SKPaint _selectionOutlinePaint = new() { Color = SelectionOutline, IsStroke = true, IsAntialias = true };
+    private readonly SkiaMarkerRenderer _markerRenderer = new();
     private SkiaMapSurface? _surface;
 
     internal SkiaMapView()
@@ -39,13 +41,11 @@ internal sealed class SkiaMapView : UserControl, IMapView
         Content = _canvas;
         _canvas.PaintSurface += OnPaintSurface;
         _canvas.SizeChanged += OnCanvasSizeChanged;
+        _canvas.Tapped += OnCanvasTapped;
         _ = new PanZoomInputAdapter(_canvas, new MapSurfaceInputTarget(() => _surface), useSystemInertia: false);
     }
 
-    // マーカーのヒット判定は #389 順序 4 で行う
-#pragma warning disable CS0067
     public event EventHandler<MapMarker>? MarkerClicked;
-#pragma warning restore CS0067
 
     public event EventHandler? MapStateChanged;
 
@@ -108,6 +108,15 @@ internal sealed class SkiaMapView : UserControl, IMapView
         MapStateChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    private void OnCanvasTapped(object sender, TappedRoutedEventArgs e)
+    {
+        var position = e.GetPosition(_canvas);
+        if (_surface?.FindMarkerAt(position.X, position.Y) is { } marker)
+        {
+            MarkerClicked?.Invoke(this, marker);
+        }
+    }
+
     private void OnCanvasSizeChanged(object sender, SizeChangedEventArgs e)
         => _surface?.SetSize(e.NewSize.Width, e.NewSize.Height);
 
@@ -136,6 +145,7 @@ internal sealed class SkiaMapView : UserControl, IMapView
             canvas.Clear();
         }
 
+        _markerRenderer.Draw(canvas, view, surface.Markers);
         DrawSelection(canvas, surface, view, density);
         canvas.Restore();
         surface.Background?.OnFramePainted();
@@ -148,14 +158,9 @@ internal sealed class SkiaMapView : UserControl, IMapView
             return;
         }
 
-        float ToScreenX(double longitude) => (float)((view.WidthDip / 2) + ((WebMercator.FromLongitude(longitude) - view.CenterX) / view.Resolution));
-        float ToScreenY(double latitude) => (float)((view.HeightDip / 2) - ((WebMercator.FromLatitude(latitude) - view.CenterY) / view.Resolution));
-
-        var rect = SKRect.Create(
-            Math.Min(ToScreenX(selection.Corner1.Longitude), ToScreenX(selection.Corner2.Longitude)),
-            Math.Min(ToScreenY(selection.Corner1.Latitude), ToScreenY(selection.Corner2.Latitude)),
-            Math.Abs(ToScreenX(selection.Corner1.Longitude) - ToScreenX(selection.Corner2.Longitude)),
-            Math.Abs(ToScreenY(selection.Corner1.Latitude) - ToScreenY(selection.Corner2.Latitude)));
+        var (x1, y1) = MapViewProjection.ToScreen(view, selection.Corner1);
+        var (x2, y2) = MapViewProjection.ToScreen(view, selection.Corner2);
+        var rect = SKRect.Create((float)Math.Min(x1, x2), (float)Math.Min(y1, y2), (float)Math.Abs(x1 - x2), (float)Math.Abs(y1 - y2));
         _selectionOutlinePaint.StrokeWidth = (float)(2 / density);
         canvas.DrawRect(rect, _selectionFillPaint);
         canvas.DrawRect(rect, _selectionOutlinePaint);
