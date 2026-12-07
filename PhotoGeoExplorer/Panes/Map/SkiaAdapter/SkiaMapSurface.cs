@@ -1,0 +1,230 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using PhotoGeoExplorer.Services.MapRendering;
+using PhotoGeoExplorer.Services.PanZoom;
+
+namespace PhotoGeoExplorer.Panes.Map.SkiaAdapter;
+
+/// <summary>
+/// <see cref="IMapSurface"/> の自前の実装（#389）。視点は Core の <see cref="MapViewport"/> が持ち、この表示面は契約への変換だけを行う。
+/// WinUI の型を持たないので、単体テストできる。描画は <see cref="SkiaMapView"/> が行う。
+/// </summary>
+/// <remarks>
+/// 慣性（<see cref="CompleteGesture"/>）とホイールの補間は、まだ持たない（#389 順序 6）。ホイールは段階ズームを即座に反映する。
+/// マーカーは保持するが、描画とヒット判定は #389 順序 4 で行う。
+/// すべて UI スレッドから使う。<see cref="View"/> の読み取りだけは任意のスレッドから呼べる。
+/// </remarks>
+internal sealed class SkiaMapSurface : IMapSurface
+{
+    // Mapsui の既定のズーム段階（階層 0〜19）に合わせる
+    internal const int MaxLevel = 19;
+
+    private readonly MapViewport _viewport = new(MaxLevel);
+    private readonly object _viewGate = new();
+    private MapViewState _publishedView;
+    private IReadOnlyList<MapMarker> _markers = [];
+    private ISkiaMapBackground? _background;
+    private (GeoPoint Corner1, GeoPoint Corner2)? _selection;
+    private double _pixelDensity = 1.0;
+    private bool _panSuspended;
+
+    internal SkiaMapSurface()
+    {
+        _publishedView = _viewport.View;
+        _viewport.Changed += OnViewportChanged;
+    }
+
+    public MapViewState View
+    {
+        get
+        {
+            lock (_viewGate)
+            {
+                return _publishedView;
+            }
+        }
+    }
+
+    public event EventHandler? ViewChanged;
+
+    /// <summary>描き直しが要るとき（視点以外の、背景・選択枠の変化）。</summary>
+    internal event EventHandler? Invalidated;
+
+    public IReadOnlyList<MapMarker> Markers => _markers;
+
+    /// <summary>表示中の背景。まだ無いときは <see langword="null"/>。</summary>
+    internal ISkiaMapBackground? Background => Volatile.Read(ref _background);
+
+    /// <summary>表示中の選択枠の対角の 2 点。無いときは <see langword="null"/>。</summary>
+    internal (GeoPoint Corner1, GeoPoint Corner2)? SelectionRectangle => _selection;
+
+    public double PixelDensity
+    {
+        get => Volatile.Read(ref _pixelDensity);
+        set => Volatile.Write(ref _pixelDensity, value);
+    }
+
+    /// <summary>表示面の大きさ（論理ピクセル）を伝える。</summary>
+    internal void SetSize(double widthDip, double heightDip) => _viewport.SetSize(widthDip, heightDip);
+
+    public void SetView(double centerX, double centerY, double resolution) => _viewport.SetView(centerX, centerY, resolution);
+
+    public void ShowMarker(MapMarker marker, int zoomLevel)
+    {
+        ArgumentNullException.ThrowIfNull(marker);
+
+        _markers = [marker];
+        _viewport.SetView(
+            WebMercator.FromLongitude(marker.Longitude),
+            WebMercator.FromLatitude(marker.Latitude),
+            _viewport.Levels[Math.Clamp(zoomLevel, 0, _viewport.Levels.Count - 1)]);
+        Invalidated?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void ShowMarkers(IReadOnlyList<MapMarker> markers)
+    {
+        ArgumentNullException.ThrowIfNull(markers);
+
+        _markers = markers;
+        Invalidated?.Invoke(this, EventArgs.Empty);
+        if (markers.Count == 0)
+        {
+            // 空にした以上、大きさの確定を待っている前の範囲合わせは古い。確定時に、外した写真の位置へ動かさない
+            _viewport.CancelPendingFit();
+            return;
+        }
+
+        var minX = double.MaxValue;
+        var minY = double.MaxValue;
+        var maxX = double.MinValue;
+        var maxY = double.MinValue;
+        foreach (var marker in markers)
+        {
+            var x = WebMercator.FromLongitude(marker.Longitude);
+            var y = WebMercator.FromLatitude(marker.Latitude);
+            minX = Math.Min(minX, x);
+            maxX = Math.Max(maxX, x);
+            minY = Math.Min(minY, y);
+            maxY = Math.Max(maxY, y);
+        }
+
+        // 端のマーカーが縁に張り付かないよう、範囲の 1 割の余白を足す。1 点だけなら、一定の余白で寄る（Mapsui の表示面と同じ）
+        var padding = Math.Max(maxX - minX, maxY - minY) * 0.1;
+        if (padding <= 0)
+        {
+            padding = 500;
+        }
+
+        _viewport.FitBounds(minX - padding, minY - padding, maxX + padding, maxY + padding);
+    }
+
+    public void ClearMarkers()
+    {
+        _markers = [];
+        _viewport.CancelPendingFit();
+        Invalidated?.Invoke(this, EventArgs.Empty);
+    }
+
+    public bool TryGetGeoPosition(double screenX, double screenY, out GeoPoint position)
+    {
+        var (x, y) = _viewport.ScreenToWorld(screenX, screenY);
+        position = new GeoPoint(WebMercator.ToLatitude(y), WebMercator.ToLongitude(x));
+        return double.IsFinite(position.Latitude) && double.IsFinite(position.Longitude);
+    }
+
+    public void LockPan() => _panSuspended = true;
+
+    public void RestorePan() => _panSuspended = false;
+
+    public void ApplyGesture(PanZoomPoint pivot, double scaleFactor, double translationX, double translationY)
+    {
+        var view = _viewport.View;
+        if (!view.HasSize)
+        {
+            return;
+        }
+
+        // パンを止めている間は、中心を基準に拡大し、動かさない
+        if (_panSuspended)
+        {
+            pivot = new PanZoomPoint(view.WidthDip / 2, view.HeightDip / 2);
+            translationX = 0;
+            translationY = 0;
+        }
+
+        _viewport.Apply(pivot, scaleFactor, translationX, translationY);
+    }
+
+    // 慣性は #389 順序 6 で持つ
+    public void CompleteGesture()
+    {
+    }
+
+    public void ZoomByWheel(int wheelDelta, PanZoomPoint anchor)
+    {
+        var view = _viewport.View;
+        if (!view.HasSize)
+        {
+            return;
+        }
+
+        _viewport.ZoomByWheel(
+            wheelDelta,
+            _panSuspended ? new PanZoomPoint(view.WidthDip / 2, view.HeightDip / 2) : anchor);
+    }
+
+    public void ShowSelectionRectangle(GeoPoint corner1, GeoPoint corner2)
+    {
+        _selection = (corner1, corner2);
+        Invalidated?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void ClearSelectionRectangle()
+    {
+        if (_selection is null)
+        {
+            return;
+        }
+
+        _selection = null;
+        Invalidated?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void ReplaceBackground(IMapBackground background)
+    {
+        ArgumentNullException.ThrowIfNull(background);
+        var skiaBackground = background as ISkiaMapBackground
+            ?? throw new ArgumentException("The background is not a Skia background.", nameof(background));
+
+        Volatile.Write(ref _background, skiaBackground);
+        Invalidated?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// 汎用の表示面を、この実装の型へ変換する。<see langword="null"/> はそのまま返す。
+    /// </summary>
+    /// <exception cref="ArgumentException">この実装が作った表示面ではないとき</exception>
+    internal static SkiaMapSurface? From(IMapSurface? surface)
+    {
+        return surface switch
+        {
+            null => null,
+            SkiaMapSurface skiaSurface => skiaSurface,
+            _ => throw new ArgumentException("The surface is not a Skia surface.", nameof(surface))
+        };
+    }
+
+    // 背景は呼び出し側が破棄する（IMapSurface.ReplaceBackground の契約）
+    public void Dispose() => _viewport.Changed -= OnViewportChanged;
+
+    private void OnViewportChanged(object? sender, EventArgs e)
+    {
+        lock (_viewGate)
+        {
+            _publishedView = _viewport.View;
+        }
+
+        ViewChanged?.Invoke(this, EventArgs.Empty);
+    }
+}

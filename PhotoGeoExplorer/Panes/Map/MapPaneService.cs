@@ -19,7 +19,7 @@ internal sealed class MapPaneService : IMapPaneService
     private const int MetadataLoadMaxConcurrency = 4;
     private readonly string _tileCacheRootDirectory;
     private readonly ICrashReportService _crashReportService;
-    private readonly IMapEngine _engine = MapEngines.Current;
+    private readonly IMapEngine _engine;
 
     public MapPaneService()
         : this(GetDefaultTileCacheRootDirectory(), new CrashReportService())
@@ -32,6 +32,11 @@ internal sealed class MapPaneService : IMapPaneService
     }
 
     internal MapPaneService(string tileCacheRootDirectory, ICrashReportService crashReportService)
+        : this(tileCacheRootDirectory, crashReportService, MapEngines.Current)
+    {
+    }
+
+    internal MapPaneService(string tileCacheRootDirectory, ICrashReportService crashReportService, IMapEngine engine)
     {
         if (string.IsNullOrWhiteSpace(tileCacheRootDirectory))
         {
@@ -40,6 +45,7 @@ internal sealed class MapPaneService : IMapPaneService
 
         _tileCacheRootDirectory = tileCacheRootDirectory;
         _crashReportService = crashReportService ?? throw new ArgumentNullException(nameof(crashReportService));
+        _engine = engine ?? throw new ArgumentNullException(nameof(engine));
     }
 
     /// <inheritdoc/>

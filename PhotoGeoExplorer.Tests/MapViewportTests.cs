@@ -268,6 +268,20 @@ public sealed class MapViewportTests
     }
 
     [Fact]
+    public void CancelPendingFitKeepsTheViewWhenTheSizeIsSet()
+    {
+        var viewport = new MapViewport(MaxLevel, 7, 8, Level10);
+        viewport.FitBounds(100_000, 200_000, 180_000, 230_000);
+
+        viewport.CancelPendingFit();
+        viewport.CancelPendingFit();
+        viewport.SetSize(800, 600);
+
+        Assert.Equal(7, viewport.View.CenterX);
+        Assert.Equal(Level10, viewport.View.Resolution);
+    }
+
+    [Fact]
     public void SetViewDiscardsAFitThatWasWaitingForTheSize()
     {
         var viewport = new MapViewport(MaxLevel, 0, 0, Level10);
