@@ -29,14 +29,12 @@ internal sealed class SkiaRasterBackground : ISkiaMapBackground
     private readonly RasterTilePlanner _planner;
     private readonly TileImageStore<SKImage> _store;
     private readonly IDisposable? _owned;
-    private readonly Action<TileKey, Exception> _reportFailure;
     private readonly SKPaint _paint = new() { IsAntialias = false };
     private readonly SKSamplingOptions _sampling = new(SKFilterMode.Linear, SKMipmapMode.None);
     private MapViewState _lastView;
     private bool _lastPlanComplete;
     private int _dirty;
     private int _busy;
-    private int _failureCount;
     private bool _disposed;
 
     /// <param name="sourceType">この背景が表示する地図の種類</param>
@@ -66,12 +64,11 @@ internal sealed class SkiaRasterBackground : ISkiaMapBackground
         SourceType = sourceType;
         AttributionText = attributionText;
         _owned = owned;
-        _reportFailure = reportFailure;
         _planner = new RasterTilePlanner(minLevel, maxLevel);
         _store = new TileImageStore<SKImage>(
             fetch,
             DecodeImage,
-            OnTileFailed,
+            reportFailure,
             maxConcurrent,
             DecodedTileCapacity,
             RetryDelay,
@@ -86,8 +83,8 @@ internal sealed class SkiaRasterBackground : ISkiaMapBackground
 
     public bool IsBusy => _store.IsBusy;
 
-    /// <summary>これまでに、取得や復号に失敗したタイルの数。保存が、欠けた画像を作らずに失敗するために使う。</summary>
-    internal int FailureCount => Volatile.Read(ref _failureCount);
+    /// <summary>取得や復号に失敗して、まだ手元に無いタイルの数。保存が、欠けた画像を作らずに失敗するために使う。</summary>
+    internal int FailureCount => _store.FailedCount;
 
     public event EventHandler? BusyChanged;
 
@@ -162,12 +159,6 @@ internal sealed class SkiaRasterBackground : ISkiaMapBackground
 
     private static SKRect ToRect(TileRect rect)
         => SKRect.Create((float)rect.Left, (float)rect.Top, (float)rect.Width, (float)rect.Height);
-
-    private void OnTileFailed(TileKey key, Exception exception)
-    {
-        Interlocked.Increment(ref _failureCount);
-        _reportFailure(key, exception);
-    }
 
     private void OnTileLoaded(object? sender, EventArgs e)
     {

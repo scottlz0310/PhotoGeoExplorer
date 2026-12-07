@@ -41,7 +41,12 @@ public sealed class TileImageStoreTests
             Store = new TileImageStore<FakeImage>(
                 Fetch,
                 data => data.Length == 0 ? null : new FakeImage(data),
-                (key, exception) => Failures.Add((key, exception)),
+                (key, exception) =>
+                {
+                    Failures.Add((key, exception));
+                    // 失敗の通知は取得の完了より後なので、コンストラクターの代入は済んでいる
+                    ObservedAtFailureReport.Add((Store!.IsBusy, Store.FailedCount));
+                },
                 maxConcurrent,
                 capacity,
                 RetryDelay,
@@ -57,6 +62,9 @@ public sealed class TileImageStoreTests
         internal List<TileKey> Fetched { get; } = [];
 
         internal List<(TileKey Key, Exception Exception)> Failures { get; } = [];
+
+        // 失敗の通知の時点で見えた IsBusy と FailedCount
+        internal List<(bool IsBusy, int FailedCount)> ObservedAtFailureReport { get; } = [];
 
         internal int LoadedCount { get; private set; }
 
@@ -288,6 +296,35 @@ public sealed class TileImageStoreTests
         Assert.IsType<InvalidDataException>(failure.Exception);
         Assert.False(harness.Store.TryGet(A, out _));
         Assert.Equal(0, harness.LoadedCount);
+    }
+
+    // 取得の一覧から外れた時点（IsBusy が偽になった時点）で、失敗はもう数えられている。保存が、この 2 つを続けて読んで完了を判定する
+    [Fact]
+    public void CountsAFailureBeforeTheStoreStopsBeingBusy()
+    {
+        using var harness = new Harness();
+        harness.Request([A]);
+        Assert.Equal(0, harness.Store.FailedCount);
+
+        harness.Fail(A, new IOException("network"));
+
+        Assert.Equal((false, 1), Assert.Single(harness.ObservedAtFailureReport));
+        Assert.Equal(1, harness.Store.FailedCount);
+    }
+
+    [Fact]
+    public void StopsCountingATileOnceItIsFetchedAfterTheRetryDelay()
+    {
+        using var harness = new Harness();
+        harness.Request([A]);
+        harness.Fail(A, new IOException("network"));
+        harness.Time.Advance(RetryDelay);
+
+        harness.Request([A]);
+        harness.Complete(A, [1]);
+
+        Assert.Equal(0, harness.Store.FailedCount);
+        Assert.True(harness.Store.TryGet(A, out _));
     }
 
     [Fact]

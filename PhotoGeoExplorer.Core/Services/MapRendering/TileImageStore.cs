@@ -103,6 +103,21 @@ internal sealed class TileImageStore<TImage> : IDisposable
         }
     }
 
+    /// <summary>
+    /// 取得に失敗して、再び取得するのを待っているタイルの数（後で取得できた分は含まない）。失敗の記録は、取得中の一覧から外れるのと同じ臨界区間で確定するので、
+    /// <see cref="IsBusy"/> が偽になった時点で、その失敗は必ずここに数えられている。
+    /// </summary>
+    internal int FailedCount
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _failedAt.Count;
+            }
+        }
+    }
+
     /// <summary>手元の復号済みタイルの数。</summary>
     internal int Count
     {

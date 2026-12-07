@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -113,6 +114,10 @@ internal sealed class SkiaMapImageExporter : IMapImageExporter
     }
 
     // 画面と同じ描画を、必要なタイルがすべて届くまで繰り返す。提供範囲外のタイルは空白のまま、取得・復号に失敗したタイルは、欠けた画像を作らずに失敗にする
+    [SuppressMessage(
+        "Reliability",
+        "CA2000:Dispose objects before losing scope",
+        Justification = "待機ハンドルを使わない SemaphoreSlim は解放するものがなく、破棄すると購読解除直後の通知の Release が ObjectDisposedException になるため、破棄しない。")]
     private static async Task DrawRasterAsync(
         SkiaRasterBackground raster,
         SKCanvas canvas,
@@ -120,7 +125,9 @@ internal sealed class SkiaMapImageExporter : IMapImageExporter
         double pixelDensity,
         CancellationToken cancellationToken)
     {
-        using var changed = new SemaphoreSlim(0);
+        // 破棄しない。取得は別スレッドで進み、購読を外した直後の通知がまだ届くことがある。待機ハンドルを使わない SemaphoreSlim には解放するものがなく、
+        // 破棄すると、その通知の Release が ObjectDisposedException になって、誰にも観測されない例外へ漏れる
+        var changed = new SemaphoreSlim(0);
         void OnChanged(object? sender, EventArgs e) => changed.Release();
 
         raster.Invalidated += OnChanged;
