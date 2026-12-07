@@ -49,6 +49,12 @@ internal sealed class SkiaCompositeBackground : ISkiaMapBackground
         overlay.FrameRendered += OnOverlayFrameRendered;
     }
 
+    /// <summary>下に敷く航空写真</summary>
+    internal ISkiaMapBackground Imagery => _imagery;
+
+    /// <summary>上に重ねる道路</summary>
+    internal ISkiaMapBackground Overlay => _overlay;
+
     public MapTileSourceType SourceType { get; }
 
     public string AttributionText { get; }

@@ -114,6 +114,34 @@ internal sealed class SkiaVectorBackground : ISkiaMapBackground
         DrawCurrent(canvas, view, pixelDensity, request);
     }
 
+    /// <summary>
+    /// 保存用に、指定の視点を確定描画する。表示中の描画には触らない。保存では欠けた地図を黙って書き出さないので、
+    /// 欠落タイルがあれば描画側が例外にする。返した画像は呼び出し側が破棄する。
+    /// </summary>
+    /// <param name="view">描く視点</param>
+    /// <param name="pixelDensity">画素密度（物理ピクセル／論理ピクセル）。画像は論理の大きさ × 密度の物理ピクセル</param>
+    /// <param name="cancellationToken">取り消し</param>
+    /// <exception cref="ArgumentException">視点が描けないとき（大きさが未確定など）</exception>
+    internal Task<SKImage> RenderCompleteAsync(MapViewState view, double pixelDensity, CancellationToken cancellationToken)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        if (!ViewExtentRequest.TryCreate(
+                view.CenterX,
+                view.CenterY,
+                view.Resolution,
+                view.WidthDip,
+                view.HeightDip,
+                pixelDensity,
+                VectorFrameSource.SourceKey,
+                out var request))
+        {
+            throw new ArgumentException("The view cannot be rendered.", nameof(view));
+        }
+
+        return _source.RenderCompleteAsync(request, cancellationToken);
+    }
+
     public void OnFramePainted()
     {
         long generation;

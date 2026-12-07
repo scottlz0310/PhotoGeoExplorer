@@ -640,6 +640,7 @@ Mapsui を使うかどうかに関係なく成り立つ、2 層の構成にす�
   - **5a 画面の帰属表示**（Skia の描画・クリック。Mapbox のロゴ（SVG）を含む）。`Svg.Skia` を直接参照にした（Mapsui を外した後も要るため）。配置は `MapAttributionLayout.PlaceLinks` に集約し、Mapsui のウィジェットも同じ配置を使う（実際のウィジェットとの位置の一致をテストで固定）。
   - **5b ベクター・合成の背景**（`PhotoMapStudio.Rendering` の確定描画を、自前の表示面の背景として描く。Esri・Mapbox の航空写真＋道路名の合成を含む）。
     - 実装済み（#450）。描画の要求の変換・事前デコード・欠落の記録・描画器の生成は、Mapsui 側と共通の `VectorFrameSource`・`VectorTileRendererFactory` に集約した。表示は `SkiaVectorBackground`（表示範囲の画像を視点に合わせて描く）と `SkiaCompositeBackground`（航空写真の上へ、地を塗らない道路を重ねる）。
+  - 5c は実装済み。`SkiaMapImageExporter` が、保存用の背景（ラスタは画面と同じ描画を必要なタイルが届くまで繰り返す／ベクターは `VectorFrameSource.RenderCompleteAsync` の確定描画）にピンと帰属表示を重ねて PNG にする。エンジンは `IMapEngine.CreateImageExporter` で保存も切り替える。
   - **5c PNG 保存**。保存は表示面とは独立の `IMapImageExporter`（現行は Mapsui 実装）なので、Skia の実装を別に作る。ラスタ・ベクター・合成・マーカー・帰属表示の合成と、取得の完了待ちが要り、5b の背景の描画を使うため、5b の後に行う。
 
 **未確認**: 表示倍率 125%〜200%、`SKSwapChainPanel` の落ち込みの原因、合成の入力（マウス・タッチ）での実機の操作感、Esri・Mapbox の背景、ホバー、傾き、2 枚のモニターの倍率が違う環境。これらは、実装の PR の実機確認（v2.0.0 の最終確認を含む）で確かめる。

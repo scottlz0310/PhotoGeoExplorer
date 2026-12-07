@@ -62,7 +62,7 @@ internal sealed class MapPaneService : IMapPaneService
 
     /// <inheritdoc/>
     public IMapImageExporter CreateImageExporter()
-        => new MapsuiMapImageExporter(_tileCacheRootDirectory);
+        => _engine.CreateImageExporter(_tileCacheRootDirectory);
 
     /// <inheritdoc/>
     public async Task<IReadOnlyList<(PhotoListItem Item, PhotoMetadata? Metadata)>> LoadPhotoMetadataAsync(

@@ -61,7 +61,7 @@ public sealed class MapAttributionDuplicateTests
     {
         var sourceType = (MapTileSourceType)type;
         var descriptor = MapBackgroundCatalog.Get(sourceType);
-        var (width, height) = MapAttributionPresenter.GetRequiredSize(descriptor);
+        var (width, height) = MapAttributionLayout.GetRequiredSize(descriptor);
         using var map = new Map();
         map.Navigator.SetSize(width, height);
         new MapAttributionPresenter().Attach(map, sourceType);

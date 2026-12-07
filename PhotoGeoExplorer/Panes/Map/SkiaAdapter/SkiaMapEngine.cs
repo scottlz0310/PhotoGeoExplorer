@@ -22,5 +22,12 @@ internal sealed class SkiaMapEngine : IMapEngine
         };
     }
 
+    public IMapImageExporter CreateImageExporter(string tileCacheRootDirectory)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(tileCacheRootDirectory);
+
+        return new SkiaMapImageExporter(request => CreateBackground(request, tileCacheRootDirectory));
+    }
+
     public IMapView CreateView() => new SkiaMapView();
 }
