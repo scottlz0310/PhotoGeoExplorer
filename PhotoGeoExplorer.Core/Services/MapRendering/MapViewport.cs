@@ -8,7 +8,7 @@ namespace PhotoGeoExplorer.Services.MapRendering;
 /// </summary>
 /// <remarks>
 /// 大きさが確定する前に指定された「範囲への合わせ」は覚えておき、大きさが決まった時点で適用する（画面の大きさは描画の後に分かるため）。
-/// ホイールは、補間を持たない即時の段階ズーム。補間は、表示面側の補間（順序 6）が目標の解像度を受けて行う。
+/// 慣性とホイールの補間は <see cref="MapViewMotion"/> が、時刻に応じた視点をここへ反映して行う。
 /// 任意のスレッドから使わない（表示面と同じ UI スレッドから呼ぶ）。
 /// </remarks>
 internal sealed class MapViewport
@@ -16,7 +16,6 @@ internal sealed class MapViewport
     private readonly double[] _levels;
     private readonly double _minResolution;
     private readonly double _maxResolution;
-    private readonly WheelZoomPlanner _wheel = new(TimeProvider.System, TimeSpan.Zero);
     private MapViewState _view;
     private (double MinX, double MinY, double MaxX, double MaxY)? _pendingFit;
 
@@ -38,6 +37,12 @@ internal sealed class MapViewport
     internal event EventHandler? Changed;
 
     internal MapViewState View => _view;
+
+    /// <summary>解像度の下限（最も拡大した状態）。</summary>
+    internal double MinResolution => _minResolution;
+
+    /// <summary>解像度の上限（最も縮小した状態）。</summary>
+    internal double MaxResolution => _maxResolution;
 
     /// <summary>段階ズームの段階の解像度。大きい順（階層 0 が先頭）。</summary>
     internal IReadOnlyList<double> Levels => _levels;
@@ -99,27 +104,6 @@ internal sealed class MapViewport
         }
 
         Update(ClampCenter(next));
-    }
-
-    /// <summary>
-    /// ホイールの 1 ノッチ分を、即座に段階ズームとして反映する。<paramref name="anchor"/> の下の地点は動かない。
-    /// </summary>
-    /// <returns>視点が変わったとき true</returns>
-    internal bool ZoomByWheel(int wheelDelta, PanZoomPoint anchor)
-    {
-        if (!_view.HasSize || wheelDelta == 0)
-        {
-            return false;
-        }
-
-        var target = _wheel.NextResolution(wheelDelta, _view.Resolution, _levels, _minResolution, _maxResolution);
-        if (target == _view.Resolution)
-        {
-            return false;
-        }
-
-        Apply(anchor, _view.Resolution / target, 0, 0);
-        return true;
     }
 
     /// <summary>

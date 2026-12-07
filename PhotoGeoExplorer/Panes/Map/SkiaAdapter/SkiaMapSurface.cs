@@ -11,7 +11,8 @@ namespace PhotoGeoExplorer.Panes.Map.SkiaAdapter;
 /// WinUI の型を持たないので、単体テストできる。描画は <see cref="SkiaMapView"/> が行う。
 /// </summary>
 /// <remarks>
-/// 慣性（<see cref="CompleteGesture"/>）とホイールの補間は、まだ持たない（#389 順序 6）。ホイールは段階ズームを即座に反映する。
+/// 慣性（<see cref="CompleteGesture"/>）とホイールの補間は <see cref="MapViewMotion"/> が持つ。始まると <see cref="AnimationStarted"/> を通知するので、
+/// 表示コントロールは、描画の周期ごとに <see cref="AdvanceAnimation"/> を、<see langword="false"/> を返すまで呼ぶ。
 /// マーカーの描画は <see cref="SkiaMarkerRenderer"/>、ヒット判定は <see cref="FindMarkerAt"/>（Core の <see cref="MarkerHitTester"/>）が行う。
 /// すべて UI スレッドから使う。<see cref="View"/> の読み取りだけは任意のスレッドから呼べる。
 /// </remarks>
@@ -21,6 +22,8 @@ internal sealed class SkiaMapSurface : IMapSurface
     internal const int MaxLevel = 19;
 
     private readonly MapViewport _viewport = new(MaxLevel);
+    private readonly MapViewMotion _motion;
+    private readonly FlingVelocityTracker _fling;
     private readonly object _viewGate = new();
     private MapViewState _publishedView;
     private IReadOnlyList<MapMarker> _markers = [];
@@ -28,9 +31,14 @@ internal sealed class SkiaMapSurface : IMapSurface
     private (GeoPoint Corner1, GeoPoint Corner2)? _selection;
     private double _pixelDensity = 1.0;
     private bool _panSuspended;
+    private bool _flingBlocked;
 
-    internal SkiaMapSurface()
+    /// <param name="timeProvider">慣性・補間の時刻を測る時計。<see langword="null"/> なら実際の時計</param>
+    internal SkiaMapSurface(TimeProvider? timeProvider = null)
     {
+        var clock = timeProvider ?? TimeProvider.System;
+        _motion = new MapViewMotion(_viewport, clock);
+        _fling = new FlingVelocityTracker(clock);
         _publishedView = _viewport.View;
         _viewport.Changed += OnViewportChanged;
     }
@@ -47,6 +55,9 @@ internal sealed class SkiaMapSurface : IMapSurface
     }
 
     public event EventHandler? ViewChanged;
+
+    /// <summary>慣性またはホイールの補間が始まったとき。UI スレッドから呼ばれる。</summary>
+    internal event EventHandler? AnimationStarted;
 
     /// <summary>描き直しが要るとき（視点以外の、背景・選択枠の変化）。</summary>
     internal event EventHandler? Invalidated;
@@ -68,13 +79,24 @@ internal sealed class SkiaMapSurface : IMapSurface
     /// <summary>表示面の大きさ（論理ピクセル）を伝える。</summary>
     internal void SetSize(double widthDip, double heightDip) => _viewport.SetSize(widthDip, heightDip);
 
-    public void SetView(double centerX, double centerY, double resolution) => _viewport.SetView(centerX, centerY, resolution);
+    /// <summary>
+    /// 描画の周期ごとに呼ぶ。いまの時刻の視点を反映する。
+    /// </summary>
+    /// <returns>まだ動いていて、次の周期でも呼ぶべきとき true</returns>
+    internal bool AdvanceAnimation() => _motion.Advance();
+
+    public void SetView(double centerX, double centerY, double resolution)
+    {
+        _motion.Cancel();
+        _viewport.SetView(centerX, centerY, resolution);
+    }
 
     public void ShowMarker(MapMarker marker, int zoomLevel)
     {
         ArgumentNullException.ThrowIfNull(marker);
 
         _markers = [marker];
+        _motion.Cancel();
         _viewport.SetView(
             WebMercator.FromLongitude(marker.Longitude),
             WebMercator.FromLatitude(marker.Latitude),
@@ -116,6 +138,7 @@ internal sealed class SkiaMapSurface : IMapSurface
             padding = 500;
         }
 
+        _motion.Cancel();
         _viewport.FitBounds(minX - padding, minY - padding, maxX + padding, maxY + padding);
     }
 
@@ -155,20 +178,36 @@ internal sealed class SkiaMapSurface : IMapSurface
             return;
         }
 
-        // パンを止めている間は、中心を基準に拡大し、動かさない
+        // 手で動かし始めたら、滑っている途中の慣性や補間は止める
+        _motion.Cancel();
+
+        // パンを止めている間は、中心を基準に拡大し、動かさない。その間の動きは、慣性の速さに数えない
         if (_panSuspended)
         {
+            _flingBlocked = true;
             pivot = new PanZoomPoint(view.WidthDip / 2, view.HeightDip / 2);
             translationX = 0;
             translationY = 0;
+        }
+        else
+        {
+            _fling.AddEvent(pivot.X + translationX, pivot.Y + translationY);
         }
 
         _viewport.Apply(pivot, scaleFactor, translationX, translationY);
     }
 
-    // 慣性は #389 順序 6 で持つ
     public void CompleteGesture()
     {
+        // 矩形選択は、ボタンを離すとパンの停止を解いてからここへ来るため、操作の途中で止めたことを覚えておく
+        if (!_flingBlocked && !_panSuspended && _fling.TryGetVelocity(out var velocityX, out var velocityY)
+            && _motion.StartFling(velocityX, velocityY))
+        {
+            AnimationStarted?.Invoke(this, EventArgs.Empty);
+        }
+
+        _fling.Restart();
+        _flingBlocked = false;
     }
 
     public void ZoomByWheel(int wheelDelta, PanZoomPoint anchor)
@@ -179,9 +218,12 @@ internal sealed class SkiaMapSurface : IMapSurface
             return;
         }
 
-        _viewport.ZoomByWheel(
+        if (_motion.StartWheelZoom(
             wheelDelta,
-            _panSuspended ? new PanZoomPoint(view.WidthDip / 2, view.HeightDip / 2) : anchor);
+            _panSuspended ? new PanZoomPoint(view.WidthDip / 2, view.HeightDip / 2) : anchor))
+        {
+            AnimationStarted?.Invoke(this, EventArgs.Empty);
+        }
     }
 
     public void ShowSelectionRectangle(GeoPoint corner1, GeoPoint corner2)
@@ -234,6 +276,7 @@ internal sealed class SkiaMapSurface : IMapSurface
     // 背景は呼び出し側が破棄する（IMapSurface.ReplaceBackground の契約）
     public void Dispose()
     {
+        _motion.Cancel();
         _viewport.Changed -= OnViewportChanged;
         Interlocked.Exchange(ref _background, null)?.Invalidated -= OnBackgroundInvalidated;
     }

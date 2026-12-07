@@ -31,6 +31,20 @@ public sealed class WheelZoomPlannerTests
         Assert.Equal(expected, planner.NextResolution(delta, current, Levels, null, null), 1e-12);
     }
 
+    [Fact]
+    public void ResetMakesTheNextNotchCountFromTheCurrentResolutionEvenDuringTheAnimation()
+    {
+        var kept = new WheelZoomPlanner(new ManualTimestampProvider(), Animation);
+        var reset = new WheelZoomPlanner(new ManualTimestampProvider(), Animation);
+        _ = kept.NextResolution(120, 2.0, Levels, null, null);
+        _ = reset.NextResolution(120, 2.0, Levels, null, null);
+        reset.Reset();
+
+        // 補間の途中（解像度 1.5）に次のノッチ。Reset しなければ前の目標（1.0）の次の段階（0.5）、Reset すれば 1.5 の半分（0.75）
+        Assert.Equal(0.5, kept.NextResolution(120, 1.5, Levels, null, null), 1e-12);
+        Assert.Equal(0.75, reset.NextResolution(120, 1.5, Levels, null, null), 1e-12);
+    }
+
     [Theory]
     [InlineData(120, 0.5, 0.5)]
     [InlineData(-120, 8.0, 8.0)]

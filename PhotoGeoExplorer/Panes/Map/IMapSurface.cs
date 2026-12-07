@@ -71,13 +71,13 @@ internal interface IMapSurface : IDisposable
     void ApplyGesture(PanZoomPoint pivot, double scaleFactor, double translationX, double translationY);
 
     /// <summary>
-    /// ドラッグ・ピンチが終わった。直前の動きが速ければ、地図ライブラリの慣性で滑らせる。
+    /// ドラッグ・ピンチが終わった。直前の動きが速ければ、慣性で滑らせる。
     /// 途中でパンを止めた操作では滑らせない。UI スレッドから呼ぶ。
     /// </summary>
     void CompleteGesture();
 
     /// <summary>
-    /// ホイールの回転で、ズームの段階を 1 つ進める（地図ライブラリの補間つき）。UI スレッドから呼ぶ。
+    /// ホイールの回転で、ズームの段階を 1 つ進める（補間つき）。UI スレッドから呼ぶ。
     /// </summary>
     /// <param name="wheelDelta">回転量。正で拡大、負で縮小</param>
     /// <param name="anchor">拡大の基準（表示面の左上が原点、論理ピクセル）。パンを止めている間は中心を基準にする</param>

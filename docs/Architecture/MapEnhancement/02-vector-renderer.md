@@ -640,7 +640,14 @@ Mapsui を使うかどうかに関係なく成り立つ、2 層の構成にす�
   - **5a 画面の帰属表示**（Skia の描画・クリック。Mapbox のロゴ（SVG）を含む）。`Svg.Skia` を直接参照にした（Mapsui を外した後も要るため）。配置は `MapAttributionLayout.PlaceLinks` に集約し、Mapsui のウィジェットも同じ配置を使う（実際のウィジェットとの位置の一致をテストで固定）。
   - **5b ベクター・合成の背景**（`PhotoMapStudio.Rendering` の確定描画を、自前の表示面の背景として描く。Esri・Mapbox の航空写真＋道路名の合成を含む）。
     - 実装済み（#450）。描画の要求の変換・事前デコード・欠落の記録・描画器の生成は、Mapsui 側と共通の `VectorFrameSource`・`VectorTileRendererFactory` に集約した。表示は `SkiaVectorBackground`（表示範囲の画像を視点に合わせて描く）と `SkiaCompositeBackground`（航空写真の上へ、地を塗らない道路を重ねる）。
-  - 5c は実装済み。`SkiaMapImageExporter` が、保存用の背景（ラスタは画面と同じ描画を必要なタイルが届くまで繰り返す／ベクターは `VectorFrameSource.RenderCompleteAsync` の確定描画）にピンと帰属表示を重ねて PNG にする。エンジンは `IMapEngine.CreateImageExporter` で保存も切り替える。
   - **5c PNG 保存**。保存は表示面とは独立の `IMapImageExporter`（現行は Mapsui 実装）なので、Skia の実装を別に作る。ラスタ・ベクター・合成・マーカー・帰属表示の合成と、取得の完了待ちが要り、5b の背景の描画を使うため、5b の後に行う。
+    - 実装済み（#451）。`SkiaMapImageExporter` が、保存用の背景（ラスタは画面と同じ描画を必要なタイルが届くまで繰り返す／ベクターは `VectorFrameSource.RenderCompleteAsync` の確定描画）にピンと帰属表示を重ねて PNG にする。取得・復号に失敗したタイルは `TileImageStore.FailedCount`（取得中の一覧から外れるのと同じ臨界区間で確定）で検出して失敗にする。エンジンは `IMapEngine.CreateImageExporter` で保存も切り替える。
+- **順序 6 慣性・ホイールの接続**: 実装済み。Mapsui の現行の動きを、時刻から求める形で Core に移した（実機で従来の距離に合わせた §11.11 の方針を引き継ぐ）。
+  - 慣性（`FlingMotion`）: 滑る時間は速さ÷10 ミリ秒（上限 1 秒、速さ 100 未満・16 ミリ秒未満は滑らせない）。速さは `1 - SinIn` で落ち、移動量は `速さ × 時間 × (2/π) × sin(π/2 × 経過の割合)`。Mapsui の 16 ミリ秒ごとの加算と、各ステップの中点で足した和が一致することをテストで固定した（描画の間隔に左右されない）。
+  - ホイール（`ViewTransition`）: 中心と解像度を `QuarticOut` の同じ割合で線形に補間する。終わりの中心を「基準の下の地点が動かない」ように決めるので、補間の途中でも基準は動かない。目標は `WheelZoomPlanner`（補間中は前の目標から数える）。補間が手の操作で止められたときは `Reset` で、次のノッチを実際の解像度から数える（Mapsui にない小さな改善）。
+  - `MapViewMotion` が慣性と補間を 1 つずつ持ち（同時に動くのは 1 つ。新しいものが置き換える）、`Advance` で時刻の視点を `MapViewport` へ反映する。`SkiaMapView` は動いている間だけ `CompositionTarget.Rendering` で `Advance` を呼ぶ。
+  - 手でドラッグ・ピンチ・`SetView`・マーカーの表示で動かしたときは、動いているものを止める。矩形選択（パンの固定）の間は速さに数えず、離した後も滑らせない。
+  - 実アプリ（skia、OpenStreetMap）で、ホイール 1 ノッチが z18.0 から z19.0 へ補間され、基準（ピン）が動かないこと、約 1,200 px/s・108 px のドラッグを離すと約 60 px 余分に滑って止まることを確認した。
+  - **未確認（順序 7 の同条件の比較で確認する）**: 補間・慣性中のタイル要求の数（Mapsui との比較。現状は描画のたびに要求を更新する）、実機のタッチ、125〜200% の表示倍率、`Tapped` の二重発火（Ctrl クリックの選択）。
 
 **未確認**: 表示倍率 125%〜200%、`SKSwapChainPanel` の落ち込みの原因、合成の入力（マウス・タッチ）での実機の操作感、Esri・Mapbox の背景、ホバー、傾き、2 枚のモニターの倍率が違う環境。これらは、実装の PR の実機確認（v2.0.0 の最終確認を含む）で確かめる。

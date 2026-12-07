@@ -84,6 +84,11 @@ internal sealed class WheelZoomPlanner
         return destination;
     }
 
+    /// <summary>
+    /// 補間が途中で止められた（ドラッグなどで視点が動いた）ので、次のノッチは、前の目標でなく、いまの解像度から数える。
+    /// </summary>
+    internal void Reset() => _hasDestination = false;
+
     private bool IsAnimating()
         => _hasDestination && _timeProvider.GetElapsedTime(_lastTimestamp) < _animationDuration;
 
