@@ -43,7 +43,7 @@ internal sealed class SkiaMapView : UserControl, IMapView
 
     internal SkiaMapView()
     {
-        // 自動操作（UI Automation）が地図を見つける識別子。Mapsui の表示用コントロールと同じ
+        // 自動操作（UI Automation）が地図を見つける識別子
         AutomationProperties.SetAutomationId(_canvas, "MapControl");
         Content = _canvas;
         _repaint = new FrameRepaintCoalescer(

@@ -4,7 +4,7 @@ namespace PhotoGeoExplorer.Services.MapRendering;
 
 /// <summary>
 /// 参照カウントで所有権を管理する破棄可能な値。最後の参照が離れたときに <see cref="IDisposable.Dispose"/> する。
-/// Mapsui の描画や PNG 保存は UI スレッド以外で走りうるため、画像の交換直後に無条件で破棄すると、描画中の画像を壊す。
+/// 地図の描画や PNG 保存は UI スレッド以外で走りうるため、画像の交換直後に無条件で破棄すると、描画中の画像を壊す。
 /// 描く側は <see cref="TryAcquire"/> で描画の間だけ参照を取り、交換した側は自分の参照を <see cref="Release"/> する。
 /// </summary>
 internal sealed class SharedResource<T>

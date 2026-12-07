@@ -8,7 +8,7 @@ using System.Xml.Linq;
 using Microsoft.UI.Xaml;
 using PhotoGeoExplorer.Models;
 using PhotoGeoExplorer.Panes.Map;
-using PhotoGeoExplorer.Panes.Map.MapsuiAdapter;
+using PhotoGeoExplorer.Panes.Map.SkiaAdapter;
 using PhotoGeoExplorer.Services;
 using PhotoGeoExplorer.Services.MapRendering;
 using PhotoGeoExplorer.State;
@@ -276,14 +276,14 @@ public sealed class MapZoomIndicatorViewModelTests
     [Fact]
     public void OutOfOrderMapViewControllerNotificationDoesNotOverwriteNewerZoomOrToolTip()
     {
-        using var map = new Mapsui.Map();
-        map.Navigator.SetSize(800, 600);
-        map.Navigator.CenterOnAndZoomTo(
-            new Mapsui.MPoint(WebMercator.FromLongitude(142.362436), WebMercator.FromLatitude(43.768436)),
+        using var surface = new SkiaMapSurface();
+        surface.SetSize(800, 600);
+        surface.SetView(
+            WebMercator.FromLongitude(142.362436),
+            WebMercator.FromLatitude(43.768436),
             WebMercator.ResolutionFromLogicalZoom(14.0));
 
         var controller = new MapViewController();
-        using var surface = new MapsuiMapSurface(map);
         controller.Attach(
             surface,
             MapTileSourceType.OpenStreetMap,

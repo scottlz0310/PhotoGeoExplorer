@@ -19,7 +19,7 @@ internal static class SkiaRasterBackgroundFactory
         => sourceType != MapTileSourceType.MapboxSatellite;
 
     /// <summary>
-    /// キャッシュの置き場。ラスタの取得（この描画エンジン）専用で、もう一方のエンジンのキャッシュ（同じルートの直下）とは形式が違うので混ぜない。
+    /// キャッシュの置き場。ルートの直下は v1.x が別の形式で使っていた（<see cref="LegacyRasterTileCache"/> が消す）ので、<c>Raster</c> の下に分ける。
     /// </summary>
     internal static string GetCacheDirectory(string tileCacheRootDirectory, MapTileSourceType sourceType)
         => Path.Combine(tileCacheRootDirectory, "Raster", sourceType.ToString());

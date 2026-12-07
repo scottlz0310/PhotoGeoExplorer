@@ -97,7 +97,7 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
     }
 
     /// <summary>
-    /// 地図の表示面（Mapsui の型を出さない窓口）。地図が初期化されるまでは <see langword="null"/>
+    /// 地図の表示面（描画の型を出さない窓口）。地図が初期化されるまでは <see langword="null"/>
     /// </summary>
     internal IMapSurface? Surface
     {
@@ -232,7 +232,7 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
     internal event EventHandler? BackgroundBusyChanged;
 
     /// <summary>
-    /// Mapsui に依存しない地図の表示状態の参照・操作契約（#362 / #363 / #364）
+    /// 描画エンジンに依存しない地図の表示状態の参照・操作契約（#362 / #363 / #364）
     /// </summary>
     internal IMapViewController ViewController => _viewController;
 
@@ -796,7 +796,7 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
 
     /// <summary>
     /// 地図の画素密度（物理ピクセル／論理ピクセル）を更新する。View が読み込み時と、表示倍率の変化（別のモニターへの移動など）で呼ぶ。
-    /// 密度は XAML からしか分からず、視点の通知は UI スレッド以外から来るため、ここで保持して背景へは取得関数で渡す。
+    /// 密度は XAML からしか分からないので、ここで保持して表示面へ渡す。
     /// </summary>
     internal void UpdatePixelDensity(double pixelDensity)
     {

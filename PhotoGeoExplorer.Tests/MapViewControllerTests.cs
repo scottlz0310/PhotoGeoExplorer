@@ -1,10 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using Mapsui;
 using PhotoGeoExplorer.Models;
 using PhotoGeoExplorer.Panes.Map;
-using PhotoGeoExplorer.Panes.Map.MapsuiAdapter;
+using PhotoGeoExplorer.Panes.Map.SkiaAdapter;
 using PhotoGeoExplorer.Services.MapRendering;
 using Xunit;
 
@@ -23,12 +22,11 @@ public sealed class MapViewControllerTests
         double zoom,
         int expectedStyleZoom)
     {
-        using var map = new Map();
-        map.Navigator.SetSize(800, 600);
+        using var surface = new SkiaMapSurface();
+        surface.SetSize(800, 600);
         var controller = new MapViewController();
         var viewAppliedCount = 0;
 
-        using var surface = new MapsuiMapSurface(map);
         controller.Attach(
             surface,
             MapTileSourceType.OpenFreeMapVector,
@@ -58,12 +56,11 @@ public sealed class MapViewControllerTests
     [Fact]
     public async Task SetViewAsyncBeforeViewportHasSizeDefersAndAppliesWhenSized()
     {
-        using var map = new Map();
+        using var surface = new SkiaMapSurface();
         var controller = new MapViewController();
         var observed = new List<MapViewStatus>();
         controller.StatusChanged += (_, status) => observed.Add(status);
 
-        using var surface = new MapsuiMapSurface(map);
         controller.Attach(
             surface,
             MapTileSourceType.OpenStreetMap,
@@ -77,7 +74,7 @@ public sealed class MapViewControllerTests
         Assert.True(beforeSizeResult.Succeeded);
         Assert.False(beforeSizeResult.Status.HasValidViewport);
 
-        map.Navigator.SetSize(640, 480);
+        surface.SetSize(640, 480);
 
         var current = controller.CurrentStatus;
         Assert.True(current.HasValidViewport);
@@ -99,9 +96,8 @@ public sealed class MapViewControllerTests
         Assert.False(detachedResult.Succeeded);
         Assert.False(string.IsNullOrWhiteSpace(detachedResult.Error));
 
-        using var map = new Map();
-        map.Navigator.SetSize(400, 300);
-        using var surface = new MapsuiMapSurface(map);
+        using var surface = new SkiaMapSurface();
+        surface.SetSize(400, 300);
         controller.Attach(surface, MapTileSourceType.OpenStreetMap, MapTileSourceType.OpenStreetMap, string.Empty, 1.0, isBusy: false);
 
         var outOfRange = await controller.SetViewAsync(new MapViewTarget(95.0, 139.0, 14.0));
@@ -115,10 +111,9 @@ public sealed class MapViewControllerTests
     [Fact]
     public void UpdateBusyDoesNotIncrementRenderedSeqAndNotifyFrameRenderedAdvancesIt()
     {
-        using var map = new Map();
-        map.Navigator.SetSize(400, 300);
+        using var surface = new SkiaMapSurface();
+        surface.SetSize(400, 300);
         var controller = new MapViewController();
-        using var surface = new MapsuiMapSurface(map);
         controller.Attach(surface, MapTileSourceType.OpenFreeMapVector, MapTileSourceType.OpenFreeMapVector, "OpenFreeMap", 1.0, isBusy: false);
 
         Assert.Equal(0, controller.CurrentStatus.RenderedSeq);
@@ -153,9 +148,8 @@ public sealed class MapViewControllerTests
     [Fact]
     public async Task NotifyFrameRenderedIsIgnoredWhilePendingTargetIsUnapplied()
     {
-        using var map = new Map();
+        using var surface = new SkiaMapSurface();
         var controller = new MapViewController();
-        using var surface = new MapsuiMapSurface(map);
         controller.Attach(surface, MapTileSourceType.OpenFreeMapVector, MapTileSourceType.OpenFreeMapVector, "OpenFreeMap", 1.0, isBusy: false);
 
         // サイズ未確定のため保留になる
@@ -168,22 +162,40 @@ public sealed class MapViewControllerTests
         Assert.Equal(0, controller.CurrentStatus.RenderedSeq);
 
         // サイズ確定で保留ターゲットが適用された後の通知だけが採番される
-        map.Navigator.SetSize(800, 600);
+        surface.SetSize(800, 600);
         controller.NotifyFrameRendered();
         Assert.Equal(1, controller.CurrentStatus.RenderedSeq);
+    }
+
+    // 値が変わらない通知と、使えない画素密度は、状態の変化として配らない
+    [Fact]
+    public void UnchangedBusyAndInvalidPixelDensityDoNotRaiseStatusChanged()
+    {
+        using var surface = new SkiaMapSurface();
+        surface.SetSize(400, 300);
+        var controller = new MapViewController();
+        controller.Attach(surface, MapTileSourceType.OpenStreetMap, MapTileSourceType.OpenStreetMap, string.Empty, 1.0, isBusy: false);
+        var raised = 0;
+        controller.StatusChanged += (_, _) => raised++;
+
+        controller.UpdateBusy(false);
+        controller.UpdatePixelDensity(0);
+        controller.UpdatePixelDensity(double.NaN);
+
+        Assert.Equal(0, raised);
+        Assert.Equal(1.0, controller.CurrentStatus.PixelDensity);
     }
 
     [Fact]
     public void UpdatePixelDensityUpdatesPhysicalViewportSizeWithoutChangingLogicalZoom()
     {
-        using var map = new Map();
-        map.Navigator.SetSize(500, 400);
+        using var surface = new SkiaMapSurface();
+        surface.SetSize(500, 400);
         var controller = new MapViewController();
-        using var surface = new MapsuiMapSurface(map);
         controller.Attach(surface, MapTileSourceType.OpenFreeMapVector, MapTileSourceType.OpenFreeMapVector, "OpenFreeMap", 1.0, isBusy: false);
 
         var resolution = WebMercator.ResolutionFromLogicalZoom(17.2);
-        map.Navigator.CenterOnAndZoomTo(new MPoint(WebMercator.FromLongitude(142.36), WebMercator.FromLatitude(43.76)), resolution);
+        surface.SetView(WebMercator.FromLongitude(142.36), WebMercator.FromLatitude(43.76), resolution);
 
         Assert.Equal(500, controller.CurrentStatus.ViewportSize.PhysicalWidth);
         Assert.Equal(400, controller.CurrentStatus.ViewportSize.PhysicalHeight);

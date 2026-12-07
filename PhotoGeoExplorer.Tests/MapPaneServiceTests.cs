@@ -1,12 +1,10 @@
 using System;
 using System.IO;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Mapsui.Tiling.Layers;
 using PhotoGeoExplorer.Models;
 using PhotoGeoExplorer.Panes.Map;
-using PhotoGeoExplorer.Panes.Map.MapsuiAdapter;
+using PhotoGeoExplorer.Panes.Map.SkiaAdapter;
 using PhotoGeoExplorer.Services;
 using Xunit;
 
@@ -18,27 +16,22 @@ namespace PhotoGeoExplorer.Tests;
 public class MapPaneServiceTests
 {
     [Fact]
-    public void InitializeMapReturnsMapWithLayers()
+    public void InitializeMapReturnsTheBackgroundAndAnEmptySurface()
     {
-        // Arrange
         var cacheRoot = CreateTempCacheRoot();
-        var service = CreateMapsuiService(cacheRoot);
-        const string userAgent = "PhotoGeoExplorer/Test";
+        var service = new MapPaneService(cacheRoot);
 
         try
         {
-            // Act
-            var (background, surface) = service.InitializeMap(new MapBackgroundRequest(MapTileSourceType.OpenStreetMap, userAgent));
-
-            // Assert
-            var map = Assert.IsType<MapsuiMapSurface>(surface).Map;
-            Assert.NotNull(background);
-            Assert.NotNull(surface);
-            Assert.Equal(1, map.Layers.Count); // マーカーレイヤーだけ（背景のレイヤーは表示面の ReplaceBackground が載せる）
-            Assert.Equal(MapsuiMapSurface.MarkerLayerName, map.Layers.Last().Name);
-
-            // Cleanup
-            surface.Dispose();
+            var (background, surface) = service.InitializeMap(new MapBackgroundRequest(MapTileSourceType.OpenStreetMap, "PhotoGeoExplorer/Test"));
+            using (background)
+            using (surface)
+            {
+                // 背景は表示面の ReplaceBackground が載せるので、作った時点では持たない
+                Assert.Null(Assert.IsType<SkiaMapSurface>(surface).Background);
+                Assert.Empty(surface.Markers);
+                Assert.Equal(MapTileSourceType.OpenStreetMap, background.SourceType);
+            }
         }
         finally
         {
@@ -56,49 +49,21 @@ public class MapPaneServiceTests
         Assert.Throws<ArgumentNullException>(() => service.CreateBackground(new MapBackgroundRequest(MapTileSourceType.OpenStreetMap, null!)));
     }
 
-    [Fact]
-    public void CreateBackgroundReturnsOpenStreetMapLayer()
+    [Theory]
+    [InlineData(MapTileSourceType.OpenStreetMap, "© OpenStreetMap contributors")]
+    [InlineData(MapTileSourceType.EsriWorldImagery, "Source: Esri, Vantor, Earthstar Geographics, and the GIS User Community")]
+    internal void CreateBackgroundReturnsTheRasterBackgroundWithItsAttribution(MapTileSourceType sourceType, string attribution)
     {
-        // Arrange
         var cacheRoot = CreateTempCacheRoot();
-        var service = CreateMapsuiService(cacheRoot);
-        const string userAgent = "PhotoGeoExplorer/Test";
+        var service = new MapPaneService(cacheRoot);
 
         try
         {
-            // Act
-            using var background = service.CreateBackground(new MapBackgroundRequest(MapTileSourceType.OpenStreetMap, userAgent));
-            var layer = Assert.IsType<TileLayer>(Assert.Single(((IMapsuiBackground)background).Layers));
+            using var background = service.CreateBackground(new MapBackgroundRequest(sourceType, "PhotoGeoExplorer/Test"));
 
-            // Assert
-            Assert.Equal("OpenStreetMap", layer.Name);
-            Assert.Equal("© OpenStreetMap contributors", layer.TileSource.Attribution.Text);
-        }
-        finally
-        {
-            DeleteTempCacheRoot(cacheRoot);
-        }
-    }
-
-    [Fact]
-    public void CreateBackgroundReturnsEsriWorldImageryLayer()
-    {
-        // Arrange
-        var cacheRoot = CreateTempCacheRoot();
-        var service = CreateMapsuiService(cacheRoot);
-        const string userAgent = "PhotoGeoExplorer/Test";
-
-        try
-        {
-            // Act
-            using var background = service.CreateBackground(new MapBackgroundRequest(MapTileSourceType.EsriWorldImagery, userAgent));
-            var layer = Assert.IsType<TileLayer>(Assert.Single(((IMapsuiBackground)background).Layers));
-
-            // Assert
-            Assert.Equal("Esri WorldImagery", layer.Name);
-            Assert.Equal(
-                "Source: Esri, Vantor, Earthstar Geographics, and the GIS User Community",
-                layer.TileSource.Attribution.Text);
+            Assert.IsType<SkiaRasterBackground>(background);
+            Assert.Equal(sourceType, background.SourceType);
+            Assert.Equal(attribution, background.AttributionText);
         }
         finally
         {
@@ -134,7 +99,7 @@ public class MapPaneServiceTests
     internal void CreateGsiBackgroundUsesTheChosenTypeAndAttribution(MapTileSourceType sourceType, MapBackgroundKind kind)
     {
         var cacheRoot = CreateTempCacheRoot();
-        var service = CreateMapsuiService(cacheRoot);
+        var service = new MapPaneService(cacheRoot);
         try
         {
             using var background = service.CreateBackground(
@@ -142,15 +107,7 @@ public class MapPaneServiceTests
 
             Assert.Equal(sourceType, background.SourceType);
             Assert.Contains("Geospatial Information Authority of Japan", background.AttributionText, StringComparison.Ordinal);
-            var layer = Assert.Single(((IMapsuiBackground)background).Layers);
-            if (kind == MapBackgroundKind.Raster)
-            {
-                Assert.IsType<GsiRasterTileSource>(Assert.IsType<TileLayer>(layer).TileSource);
-            }
-            else
-            {
-                Assert.IsType<VectorMapBackground>(background);
-            }
+            Assert.IsType(kind == MapBackgroundKind.Raster ? typeof(SkiaRasterBackground) : typeof(SkiaVectorBackground), background);
         }
         finally
         {
@@ -165,21 +122,19 @@ public class MapPaneServiceTests
         MapTileSourceType sourceType, MapTileSourceType imagery, string? token)
     {
         var cacheRoot = CreateTempCacheRoot();
-        var service = CreateMapsuiService(cacheRoot);
+        var service = new MapPaneService(cacheRoot);
         try
         {
             using var background = service.CreateBackground(
                 new MapBackgroundRequest(sourceType, "PhotoGeoExplorer/Test", token, TryPostToUi: _ => true));
 
-            var composite = Assert.IsType<CompositeMapBackground>(background);
+            var composite = Assert.IsType<SkiaCompositeBackground>(background);
             Assert.Equal(sourceType, composite.SourceType);
-            Assert.Equal(imagery, Assert.IsType<RasterMapBackground>(composite.Imagery).SourceType);
-            Assert.IsType<VectorMapBackground>(composite.Overlay);
-            Assert.Equal(2, composite.Layers.Count);
-            Assert.IsType<TileLayer>(composite.Layers[0]);
+            Assert.Equal(imagery, Assert.IsType<SkiaRasterBackground>(composite.Imagery).SourceType);
+            Assert.IsType<SkiaVectorBackground>(composite.Overlay);
 
             // 合成の背景の名前の置き場は作らない（航空写真と道路は、単独の背景と同じ置き場を使う）
-            Assert.False(Directory.Exists(Path.Combine(cacheRoot, sourceType.ToString())));
+            Assert.False(Directory.Exists(SkiaRasterBackgroundFactory.GetCacheDirectory(cacheRoot, sourceType)));
         }
         finally
         {
@@ -422,10 +377,6 @@ public class MapPaneServiceTests
             DeleteTempCacheRoot(cacheRoot);
         }
     }
-
-    // Mapsui の内部（レイヤー・型）を確かめるテストは、既定ではないエンジンを指定する
-    private static MapPaneService CreateMapsuiService(string cacheRoot)
-        => new(cacheRoot, new CrashReportService(), new MapsuiMapEngine());
 
     private static string CreateTempCacheRoot()
     {

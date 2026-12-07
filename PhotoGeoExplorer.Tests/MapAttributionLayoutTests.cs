@@ -1,13 +1,6 @@
-using System;
-using System.IO;
 using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
-using Mapsui;
-using Mapsui.Widgets.ButtonWidgets;
 using PhotoGeoExplorer.Models;
 using PhotoGeoExplorer.Panes.Map;
-using PhotoGeoExplorer.Panes.Map.MapsuiAdapter;
 using Xunit;
 
 namespace PhotoGeoExplorer.Tests;
@@ -30,41 +23,17 @@ public sealed class MapAttributionLayoutTests
     }
 
     [Theory]
-    [InlineData(MapTileSourceType.OpenStreetMap)]
-    [InlineData(MapTileSourceType.EsriWorldImagery)]
-    [InlineData(MapTileSourceType.MapboxSatellite)]
-    [InlineData(MapTileSourceType.GsiStandard)]
-    [InlineData(MapTileSourceType.GsiPale)]
-    [InlineData(MapTileSourceType.GsiPhoto)]
-    internal void DrawnAttributionStaysWithinTheReservedHeight(MapTileSourceType sourceType)
+    [MemberData(nameof(AllBackgrounds))]
+    public void PlacedAttributionStaysWithinTheReservedHeight(int type)
     {
         const int height = 600;
-        var cacheDirectory = Directory.CreateTempSubdirectory("pge-attribution-layout-");
-        try
-        {
-            using var map = new Map();
-            map.Navigator.SetSize(800, height);
-            using var surface = new MapsuiMapSurface(map);
-            using var background = MapsuiMapFactory.CreateBackground(
-                new MapBackgroundRequest(sourceType, "PhotoGeoExplorer.Tests", MapboxAccessToken: "test-token"),
-                cacheDirectory.FullName);
-            surface.ReplaceBackground(background);
+        var descriptor = MapBackgroundCatalog.Get((MapTileSourceType)type);
 
-            using var stream = MapsuiMapImageRenderer.RenderPng(map, [.. map.Layers], map.Navigator.Viewport, 1f);
+        var top = MapAttributionLayout.PlaceLinks(descriptor)
+            .Min(placement => MapAttributionLayout.GetLinkRect(placement, 800, height).Top);
 
-            var drawn = map.GetWidgetsOfMapAndLayers()
-                .OfType<HyperlinkWidget>()
-                .Where(widget => widget.Envelope is not null && !string.IsNullOrEmpty(widget.Text))
-                .ToArray();
-            Assert.NotEmpty(drawn);
-
-            var top = drawn.Min(widget => widget.Envelope!.MinY);
-            var reserved = MapAttributionLayout.GetReservedHeight(MapBackgroundCatalog.Get(sourceType));
-            Assert.InRange(height - top, 0, reserved);
-        }
-        finally
-        {
-            cacheDirectory.Delete(recursive: true);
-        }
+        Assert.InRange(height - top, 0, MapAttributionLayout.GetReservedHeight(descriptor));
     }
+
+    public static TheoryData<int> AllBackgrounds => [.. MapBackgroundCatalog.All.Select(descriptor => (int)descriptor.Type)];
 }

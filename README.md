@@ -3,7 +3,7 @@
 [![Microsoft Store](https://get.microsoft.com/images/en-us%20dark.svg)](https://apps.microsoft.com/detail/9P0WNR54441B)
 
 PhotoGeoExplorer は、写真の位置情報を地図上に表示する Windows デスクトップアプリです。
-Windows 10/11 を対象とし、WinUI 3 と Mapsui で地図を描画します。
+Windows 10/11 を対象とし、WinUI 3 と SkiaSharp で地図を描画します。
 
 ## インストール
 
@@ -40,7 +40,7 @@ winget install --exact PhotoGeoExplorer --source msstore
 - 衛星地図タイル（Esri WorldImagery）と OpenStreetMap の切り替え
 - Mapbox Satellite（利用者自身のアクセストークンを設定した場合）
 - 画像プレビュー（ズーム/パン/最大化、前後ナビ）
-- Mapsui による地図表示とオフラインタイルキャッシュ
+- 地図表示とオフラインタイルキャッシュ
 - 設定の永続化、言語/テーマ切替、設定のエクスポート/インポート
 - アップデート通知（GitHub Release 参照）
 - `%LocalAppData%\\PhotoGeoExplorer\\Logs\\app.log` へのアプリログ出力（1 MB ごとに世代管理し、最大 5 ファイル）
@@ -54,7 +54,7 @@ winget install --exact PhotoGeoExplorer --source msstore
 ## 技術スタック
 
 - .NET 10 / C# (WinUI 3, Windows App SDK)
-- Mapsui による地図描画
+- 地図描画は SkiaSharp（ベクター地図は PhotoMapStudio.Rendering）
 - EXIF 抽出に MetadataExtractor
 - サムネイル/画像処理に SixLabors.ImageSharp
 - 字地名の判定（空間インデックス・Shapefile の読み込み）に NetTopologySuite

@@ -311,6 +311,15 @@ public sealed class SkiaMapImageExporterTests : IDisposable
             () => exporter.RenderPngAsync(Request(), CancellationToken.None)).ConfigureAwait(true);
     }
 
+    [Theory]
+    [InlineData(2.1e7, 0)]
+    [InlineData(0, -2.1e7)]
+    [InlineData(double.NaN, 0)]
+    public void ACenterOutsideTheWorldCannotBeExported(double centerX, double centerY)
+        => Assert.Equal(
+            MapImageExportProblem.CenterOutOfRange,
+            MapImageExportLimits.Validate(Request() with { CenterX = centerX, CenterY = centerY }));
+
     [Fact]
     public void ExporterRejectsANullBackgroundFactory()
         => Assert.Throws<ArgumentNullException>(() => new SkiaMapImageExporter(null!));

@@ -4,7 +4,7 @@ using Microsoft.UI.Xaml;
 namespace PhotoGeoExplorer.Panes.Map;
 
 /// <summary>
-/// 地図を画面に出す表示用のコントロールの契約。View（<c>MapPaneViewControl</c>）は、描画エンジン（Mapsui・自前）の型を知らず、
+/// 地図を画面に出す表示用のコントロールの契約。View（<c>MapPaneViewControl</c>）は、描画エンジンの型を知らず、
 /// この契約だけを見る（#389）。実装は <see cref="IMapEngine"/> が作る。
 /// </summary>
 internal interface IMapView
@@ -23,6 +23,6 @@ internal interface IMapView
     /// <summary>写真マーカーがクリックされたとき（UI スレッド）。</summary>
     event EventHandler<MapMarker>? MarkerClicked;
 
-    /// <summary>地図の表示状態（データ・視点・レイヤー）が変わったとき。アニメーション中などは UI 以外のスレッドから呼ばれる。</summary>
+    /// <summary>地図の表示状態（データ・視点・背景）が変わったとき。UI 以外のスレッドから呼ばれ得る。</summary>
     event EventHandler? MapStateChanged;
 }

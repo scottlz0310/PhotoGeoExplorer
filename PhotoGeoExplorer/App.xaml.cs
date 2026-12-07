@@ -6,6 +6,7 @@ using Microsoft.Windows.Globalization;
 using Microsoft.Windows.AppLifecycle;
 using Microsoft.UI.Xaml;
 using PhotoGeoExplorer.Services;
+using PhotoGeoExplorer.Services.MapRendering;
 using Windows.ApplicationModel.Activation;
 using Windows.Storage;
 
@@ -45,12 +46,10 @@ public partial class App : Application
 
     protected override void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
     {
-        if (Panes.Map.Benchmark.MapBenchmarkMode.TryStart())
-        {
-            return;
-        }
-
         AppLog.Info("App launched.");
+        _ = Task.Run(() => LegacyRasterTileCache.Delete(
+            Panes.Map.MapPaneService.DefaultTileCacheRootDirectory,
+            (directory, exception) => AppLog.Error($"Failed to delete the old map tile cache '{directory}'.", exception)));
         ApplyLanguageOverrideFromSettings();
         _startupFilePath = GetFileActivationPath();
         AppLog.Info($"Running as packaged app (App context): {IsPackaged()}");

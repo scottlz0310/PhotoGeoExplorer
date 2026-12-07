@@ -1,7 +1,7 @@
 namespace PhotoGeoExplorer.Services.MapRendering;
 
 /// <summary>
-/// Web メルカトル（EPSG:3857）と、緯度経度・連続ズームの変換。Mapsui の視点（m 単位の中心、m/論理ピクセルの解像度）を、
+/// Web メルカトル（EPSG:3857）と、緯度経度・連続ズームの変換。地図の視点（m 単位の中心、m/論理ピクセルの解像度）を、
 /// ベクター描画の入力（緯度経度、256px タイルの物理ピクセル基準の連続ズーム）へ変えるために使う。
 /// </summary>
 internal static class WebMercator

@@ -24,7 +24,7 @@ public sealed class FlingVelocityTrackerTests
         Assert.Equal(expectedY, vy, 1e-6);
     }
 
-    // 閾値ちょうどは滑らせない（Mapsui と同じく、超えたときだけ）
+    // 閾値ちょうどは滑らせない（超えたときだけ）
     [Fact]
     public void DoesNotSlideAtExactlyTheMinimumSpeed()
     {
@@ -87,6 +87,25 @@ public sealed class FlingVelocityTrackerTests
     [Fact]
     public void RejectsANullTimeProvider()
         => Assert.Throws<ArgumentNullException>(() => new FlingVelocityTracker(null!));
+
+    // 長い操作では古い記録を捨て、離す直前の速さを使う
+    [Fact]
+    public void UsesOnlyTheRecentMotionOfALongGesture()
+    {
+        var clock = new ManualTimestampProvider();
+        var tracker = new FlingVelocityTracker(clock);
+        var x = 0.0;
+        for (var step = 0; step < 100; step++)
+        {
+            x += step < 70 ? -30 : 20;
+            tracker.AddEvent(x, 0);
+            clock.Advance(Ten);
+        }
+
+        // 窓（0.2 秒）の端の区間は数えないので、右へ 20 ずつの 19 区間を 0.2 秒で割る。左へ動いた分は混ざらない
+        Assert.True(tracker.TryGetVelocity(out var velocityX, out _));
+        Assert.Equal(19 * 20 / 0.2, velocityX, 1e-6);
+    }
 
     private static (FlingVelocityTracker Tracker, ManualTimestampProvider Clock) Drag(double stepX, double stepY)
     {

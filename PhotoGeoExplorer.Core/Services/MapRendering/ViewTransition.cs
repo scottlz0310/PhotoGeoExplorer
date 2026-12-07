@@ -4,7 +4,7 @@ namespace PhotoGeoExplorer.Services.MapRendering;
 /// ホイールのズームの補間（#389 順序 6）。始まりの視点から終わりの視点まで、中心と解像度を同じ割合で動かす。時計を持たない。
 /// </summary>
 /// <remarks>
-/// 地図ライブラリ（Mapsui）の補間と同じく、中心と解像度を、<c>QuarticOut</c> で緩めた割合で線形に補間する。
+/// v1.x の地図ライブラリ（Mapsui）の補間と同じく、中心と解像度を、<c>QuarticOut</c> で緩めた割合で線形に補間する。
 /// 終わりの中心を「基準の下の地点が動かない」ように決めておけば、補間の途中でも、その地点は画面の同じ位置に留まる。
 /// </remarks>
 internal sealed class ViewTransition

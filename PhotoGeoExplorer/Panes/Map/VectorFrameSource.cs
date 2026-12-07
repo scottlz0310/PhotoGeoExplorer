@@ -8,7 +8,7 @@ using SkiaSharp;
 namespace PhotoGeoExplorer.Panes.Map;
 
 /// <summary>
-/// ベクタータイルを、表示範囲全体の 1 枚の画像として描く部分（OpenFreeMap）。描画エンジン（Mapsui・自前の Skia）に依存せず、
+/// ベクタータイルを、表示範囲全体の 1 枚の画像として描く部分（OpenFreeMap）。描画エンジンに依存せず、
 /// 視点の要求を受けて背景スレッドで描き、描けた画像を UI スレッドで <c>showFrame</c> へ渡す。画像をどう表示するかは呼び出し側が決める。
 /// </summary>
 internal sealed class VectorFrameSource : IDisposable

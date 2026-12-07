@@ -66,7 +66,7 @@ public sealed class FlingMotionTests
         Assert.Equal((0, 0), motion.OffsetAt(TimeSpan.FromSeconds(-1)));
     }
 
-    // Mapsui は、描画のたびに「速さ × (1 - SinIn(経過の割合)) × 16 ms」を足す。滑る時間が 16 ms の整数倍の速さ（大きさが 160 の倍数）なら、
+    // v1.x の地図ライブラリ（Mapsui）は、描画のたびに「速さ × (1 - SinIn(経過の割合)) × 16 ms」を足す。滑る時間が 16 ms の整数倍の速さ（大きさが 160 の倍数）なら、
     // 各ステップの真ん中の時刻で足した和が、閉じた式の移動量に一致する（刻みの端で足すと、半ステップ分の初速のぶんだけずれる）
     [Theory]
     [InlineData(960, 1280)]

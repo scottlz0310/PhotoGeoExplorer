@@ -4,7 +4,6 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using PhotoGeoExplorer.Models;
-using PhotoGeoExplorer.Panes.Map.MapsuiAdapter;
 using PhotoGeoExplorer.Services;
 using PhotoGeoExplorer.ViewModels;
 
@@ -22,7 +21,7 @@ internal sealed class MapPaneService : IMapPaneService
     private readonly IMapEngine _engine;
 
     public MapPaneService()
-        : this(GetDefaultTileCacheRootDirectory(), new CrashReportService())
+        : this(DefaultTileCacheRootDirectory, new CrashReportService())
     {
     }
 
@@ -169,12 +168,9 @@ internal sealed class MapPaneService : IMapPaneService
         }
     }
 
-    private static string GetDefaultTileCacheRootDirectory()
-    {
-        return Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "PhotoGeoExplorer",
-            "Cache",
-            "Tiles");
-    }
+    internal static string DefaultTileCacheRootDirectory => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "PhotoGeoExplorer",
+        "Cache",
+        "Tiles");
 }
