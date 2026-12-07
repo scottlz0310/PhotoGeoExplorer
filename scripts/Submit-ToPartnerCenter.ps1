@@ -36,6 +36,7 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+Import-Module (Join-Path $PSScriptRoot 'ListingData.psm1') -Force
 
 $API_BASE      = 'https://manage.devcenter.microsoft.com/v1.0/my'
 $AUTH_RESOURCE = 'https://manage.devcenter.microsoft.com'
@@ -199,27 +200,11 @@ function Update-ListingsFromCsv {
             }
         }
 
-        # features 配列（Feature1〜Feature10）
-        $features = [System.Collections.Generic.List[string]]::new()
-        for ($i = 1; $i -le 10; $i++) {
-            $key = "Feature$i"
-            if ($fieldMap.ContainsKey($key)) {
-                $val = ($fieldMap[$key].$csvLang ?? '').Trim()
-                if ($val) { $features.Add($val) }
-            }
-        }
-        if ($features.Count -gt 0) { $base.features = $features.ToArray() }
+        $features = @(Get-ListingSeries -Rows $rows -Prefix 'Feature' -Language $csvLang)
+        if ($features.Count -gt 0) { $base.features = $features }
 
-        # keywords 配列（SearchTerm1〜SearchTerm5）
-        $keywords = [System.Collections.Generic.List[string]]::new()
-        for ($i = 1; $i -le 5; $i++) {
-            $key = "SearchTerm$i"
-            if ($fieldMap.ContainsKey($key)) {
-                $val = ($fieldMap[$key].$csvLang ?? '').Trim()
-                if ($val) { $keywords.Add($val) }
-            }
-        }
-        if ($keywords.Count -gt 0) { $base.keywords = $keywords.ToArray() }
+        $keywords = @(Get-ListingSeries -Rows $rows -Prefix 'SearchTerm' -Language $csvLang)
+        if ($keywords.Count -gt 0) { $base.keywords = $keywords }
 
         $descPreview = ($base.description ?? '').Replace("`n", ' ')
         $descPreview = if ($descPreview.Length -gt 50) { $descPreview.Substring(0, 50) + '…' } else { $descPreview }
@@ -332,14 +317,8 @@ function Show-DryRunPreview {
                 Write-Info "  $f : $preview"
             }
         }
-        $ftCount = 0
-        for ($i = 1; $i -le 10; $i++) {
-            if ($fieldMap.ContainsKey("Feature$i") -and ($fieldMap["Feature$i"].$lang ?? '').Trim()) { $ftCount++ }
-        }
-        $kwCount = 0
-        for ($i = 1; $i -le 5; $i++) {
-            if ($fieldMap.ContainsKey("SearchTerm$i") -and ($fieldMap["SearchTerm$i"].$lang ?? '').Trim()) { $kwCount++ }
-        }
+        $ftCount = @(Get-ListingSeries -Rows $rows -Prefix 'Feature' -Language $lang).Count
+        $kwCount = @(Get-ListingSeries -Rows $rows -Prefix 'SearchTerm' -Language $lang).Count
         Write-Info "  features $ftCount 件 / keywords $kwCount 件"
     }
 
