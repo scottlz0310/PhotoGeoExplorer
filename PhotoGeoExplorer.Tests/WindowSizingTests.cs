@@ -46,6 +46,30 @@ public sealed class WindowSizingTests
             WindowSizing.ToScreenPosition(
                 100, 200, new RectInt32(0, 0, 1920, 1080), new RectInt32(workAreaX, workAreaY, 1860, 1032)));
 
+    [Theory]
+    // そのまま収まる。モニターの右端の小さい窓は、隣のモニターへ移さない
+    [InlineData(1400, 120, 500, 600, 1.0, 1400, 120, 500, 600)]
+    // 左へ大きくはみ出していても、200% の物理幅（1000）ならかかっている。論理幅（500）では見落とす
+    [InlineData(-700, 100, 500, 300, 2.0, 0, 100, 1000, 600)]
+    // 作業領域より大きい窓は縮めて収める
+    [InlineData(100, 100, 1600, 900, 1.5, 0, 0, 1920, 1040)]
+    public void ASavedPlacementIsFittedToTheTargetMonitor(
+        int x, int y, int logicalWidth, int logicalHeight, double scale, int expectedX, int expectedY, int expectedWidth, int expectedHeight)
+        => Assert.Equal(
+            new RectInt32(expectedX, expectedY, expectedWidth, expectedHeight),
+            WindowSizing.ToRestoreBounds(
+                new WindowPlacement(x, y, logicalWidth, logicalHeight, false), scale, new RectInt32(0, 0, 1920, 1080), FullHdWorkArea));
+
+    [Theory]
+    [InlineData(1920, 100)]
+    [InlineData(-500, 100)]
+    [InlineData(100, 1080)]
+    [InlineData(100, -300)]
+    [InlineData(int.MaxValue, int.MaxValue)]
+    public void APlacementOutsideTheMonitorIsNotRestored(int x, int y)
+        => Assert.Null(WindowSizing.ToRestoreBounds(
+            new WindowPlacement(x, y, 500, 300, false), 1.0, new RectInt32(0, 0, 1920, 1080), FullHdWorkArea));
+
     [Fact]
     public void ALargeWorkAreaDoesNotEnlargeTheWindow()
         => Assert.Equal(
