@@ -40,6 +40,8 @@ public partial class CoverageExclusionRatchetTests
         ["PhotoGeoExplorer.App"] = "アプリの起動処理。WinUI の実行環境が必要",
         ["PhotoGeoExplorer.MainWindow"] = "Shell のウィンドウ。WinUI の実行環境が必要",
         ["PhotoGeoExplorer.Program"] = "エントリーポイント",
+        ["PhotoGeoExplorer.Panes.Map.Benchmark.MapBenchmarkMode"] = "開発用の計測モードの窓を開く UI 配線。実ウィンドウが必要。指定の解釈は MapBenchmarkOptions に分けてテストしている（#389）",
+        ["PhotoGeoExplorer.Panes.Map.Benchmark.MapBenchmarkRunner"] = "実ウィンドウの描画周期と実際のタイル取得を測る台本。要約は FrameStatistics に分けてテストしている（#389）",
         ["PhotoGeoExplorer.Panes.Map.MapsuiAdapter.MapsuiMapView"] = "Mapsui の MapControl を包む UI 配線。実ウィンドウが必要。表示面の型の確認・状態の購読・マーカーの判定は MapsuiMapSurface.From・MapsuiMapStateSubscription・MapsuiMarkerHitTest に分けてテストしている（#362）",
         ["PhotoGeoExplorer.Panes.Map.SkiaAdapter.SkiaMapView"] = "SKXamlCanvas を包む UI 配線。実ウィンドウが必要。視点・マーカー・選択枠・背景の判断は SkiaMapSurface に置いてあり、単体テストしている（#389）",
         ["PhotoGeoExplorer.Services.ContentDialogHostExtensions"] = "ContentDialog の表示先とテーマの設定。実ウィンドウが必要（#420）",
