@@ -971,6 +971,36 @@ ext{index}.jpg", isFolder: false))
         return surface;
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CompleteMapInitializationShowsSelectPhotoStatusForSelectionPublishedBeforeTheMap(bool selectsFolder)
+    {
+        // Arrange: 起動時のフォルダー復元のように、地図が作られる前に選択が確定している
+        var workspaceState = new WorkspaceState();
+        var service = new MapImageMapPaneService();
+        var viewModel = new MapPaneViewModel(
+            service, workspaceState, new RecordingMapImageService(), static () => null, new InMemorySecretStore());
+        workspaceState.SelectedPhotos = selectsFolder
+            ? [new PhotoListItem(new PhotoItem(@"C:\Photos\folder", 0, DateTimeOffset.UtcNow, isFolder: true), thumbnail: null)]
+            : [];
+
+        try
+        {
+            // Act
+            viewModel.CompleteMapInitialization();
+
+            // Assert
+            Assert.True(viewModel.IsMapInitialized);
+            Assert.Equal(Microsoft.UI.Xaml.Visibility.Visible, viewModel.StatusVisibility);
+            Assert.Equal(LocalizationService.GetString("MapStatus.SelectPhotoTitle"), viewModel.StatusTitle);
+        }
+        finally
+        {
+            viewModel.Cleanup();
+        }
+    }
+
     private sealed record ReadyMapImage(
         MapPaneViewModel ViewModel,
         WorkspaceState WorkspaceState,
