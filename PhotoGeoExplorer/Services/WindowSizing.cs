@@ -98,7 +98,7 @@ internal static class WindowSizing
     }
 
     /// <summary>
-    /// 保存した配置に戻す。保存した位置のモニターが無くなっていれば、最寄りのモニターの作業領域に寄せる
+    /// 保存した配置に戻す。保存した位置がどのモニターにもかからないときは、位置は戻さず既定の位置で開く
     /// </summary>
     [ExcludeFromCodeCoverage]
     internal static void Restore(Window window, WindowPlacement placement)
@@ -107,7 +107,12 @@ internal static class WindowSizing
         ArgumentNullException.ThrowIfNull(placement);
 
         // 先に移動して、倍率と作業領域を移動先のモニターのものにする
-        window.AppWindow.Move(new PointInt32(placement.X, placement.Y));
+        var saved = new RectInt32(placement.X, placement.Y, placement.LogicalWidth, placement.LogicalHeight);
+        if (DisplayArea.GetFromRect(saved, DisplayAreaFallback.None) is not null)
+        {
+            window.AppWindow.Move(new PointInt32(placement.X, placement.Y));
+        }
+
         Resize(window, placement.LogicalWidth, placement.LogicalHeight);
         if (placement.IsMaximized && window.AppWindow.Presenter is OverlappedPresenter presenter)
         {
