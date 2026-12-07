@@ -242,7 +242,7 @@ public sealed class SkiaMapSurfaceTests
     public void ReplaceBackgroundAcceptsOnlySkiaBackgrounds()
     {
         using var surface = CreateSized();
-        using var background = new SkiaPlaceholderBackground(MapTileSourceType.OpenStreetMap, "OSM");
+        using var background = new RaisingBackground();
 
         surface.ReplaceBackground(background);
 

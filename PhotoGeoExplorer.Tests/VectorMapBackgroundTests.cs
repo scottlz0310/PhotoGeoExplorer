@@ -46,7 +46,7 @@ public sealed class VectorMapBackgroundTests
     {
         Assert.True(ViewExtentRequest.TryCreate(centerX, centerY, resolution, widthDip, heightDip, density, "test", out var request));
 
-        var view = VectorMapBackground.CreateViewRequest(request, allowIncompleteMaps: true);
+        var view = VectorFrameSource.CreateViewRequest(request, allowIncompleteMaps: true);
 
         Assert.Equal(expectedLatitude, view.CenterLatitude, 9);
         Assert.Equal(expectedLongitude, view.CenterLongitude, 9);
@@ -67,7 +67,7 @@ public sealed class VectorMapBackgroundTests
         var y = WebMercator.EarthRadius * Math.Log(Math.Tan((Math.PI / 4) + (latitude * Math.PI / 360)));
         Assert.True(ViewExtentRequest.TryCreate(x, y, 4.0, 800, 600, 1.0, "test", out var request));
 
-        var view = VectorMapBackground.CreateViewRequest(request, allowIncompleteMaps: true);
+        var view = VectorFrameSource.CreateViewRequest(request, allowIncompleteMaps: true);
 
         Assert.Equal(latitude, view.CenterLatitude, 9);
         Assert.Equal(longitude, view.CenterLongitude, 9);
@@ -81,7 +81,7 @@ public sealed class VectorMapBackgroundTests
     {
         Assert.True(ViewExtentRequest.TryCreate(0, 0, 1, 100, 80, 1.0, "test", out var request));
 
-        var view = VectorMapBackground.CreateViewRequest(request, allowIncompleteMaps: allow);
+        var view = VectorFrameSource.CreateViewRequest(request, allowIncompleteMaps: allow);
 
         Assert.Equal(allow, view.AllowIncompleteMaps);
         Assert.True(view.ParallelLabels);
@@ -127,7 +127,7 @@ public sealed class VectorMapBackgroundTests
 
         background.Attach(map, () => 1.0);
 
-        Assert.Equal(VectorMapBackground.MaxZoomLevel + 1, map.Navigator.Resolutions.Count);
+        Assert.Equal(VectorFrameSource.MaxZoomLevel + 1, map.Navigator.Resolutions.Count);
         map.Navigator.CenterOn(new MPoint(15860088, 5381690));
         map.Navigator.ZoomToLevel(18);
         Assert.Equal(WebMercator.ZoomZeroResolution / Math.Pow(2, 18), map.Navigator.Viewport.Resolution, 9);
@@ -392,7 +392,7 @@ public sealed class VectorMapBackgroundTests
     {
         Assert.True(ViewExtentRequest.TryCreate(centerX, centerY, resolution, 800, 600, density, "test", out var request));
 
-        var prefetch = VectorMapBackground.CreatePrefetchRequest(request);
+        var prefetch = VectorFrameSource.CreatePrefetchRequest(request);
 
         Assert.Equal(expectedLatitude, prefetch.CenterLatitude, 9);
         Assert.Equal(expectedLongitude, prefetch.CenterLongitude, 9);

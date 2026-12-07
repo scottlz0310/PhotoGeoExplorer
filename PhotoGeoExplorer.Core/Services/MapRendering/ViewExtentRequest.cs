@@ -104,5 +104,18 @@ internal sealed class ViewExtentRequest
         return string.Equals(SourceKey, other.SourceKey, StringComparison.Ordinal);
     }
 
+    /// <summary>描画元・視点（中心・解像度・画面サイズ）・画素密度がすべて同じか。同じなら、同じ画像になる要求。</summary>
+    public bool HasSameView(ViewExtentRequest other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        return CenterX == other.CenterX
+            && CenterY == other.CenterY
+            && Resolution == other.Resolution
+            && WidthDip == other.WidthDip
+            && HeightDip == other.HeightDip
+            && PixelDensity == other.PixelDensity
+            && IsCompatibleWith(other);
+    }
+
     private static bool IsPositive(double value) => double.IsFinite(value) && value > 0;
 }

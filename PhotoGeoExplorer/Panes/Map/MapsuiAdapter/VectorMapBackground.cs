@@ -24,22 +24,9 @@ namespace PhotoGeoExplorer.Panes.Map.MapsuiAdapter;
 /// </remarks>
 internal sealed class VectorMapBackground : IMapsuiBackground
 {
-    /// <summary>
-    /// 描画元とスタイルの識別子。値が違う画像どうしは互いの代わりに表示できない。スタイルの見た目を変えたら版を上げる。
-    /// </summary>
-    internal const string SourceKey = "openfreemap-vector:1";
-
-    /// <summary>
-    /// 地図で選べるズームレベルの上限。現行の既定（OpenStreetMap のラスタ）の上限と同じにして、操作の範囲を変えない。
-    /// </summary>
-    internal const int MaxZoomLevel = 19;
-
-    // 並列の帯の数。最良値はコア数に近く、多すぎると遅くなる（設計合意 #295）
-    private static readonly int DefaultBandCount = Math.Clamp(Environment.ProcessorCount, 1, 8);
-
     // Mapsui はズームの段階（解像度の一覧）をタイルレイヤーのスキーマから得る。ベクター背景のレイヤーにはスキーマが無く、
     // 一覧が空だとズームレベルでの移動（写真を選んだときの ZoomToLevel）が効かず、視点の解像度が 0 のまま何も描けない
-    private readonly double[] _zoomResolutions = WebMercator.ZoomLevelResolutions(MaxZoomLevel);
+    private readonly double[] _zoomResolutions = WebMercator.ZoomLevelResolutions(VectorFrameSource.MaxZoomLevel);
 
     // ズームの上下限も、レイヤーからは決まらない（ベクター背景のレイヤーの範囲は直前に描いた 1 枚で、描画の前は何も無い）。
     // 上下限が無いと、ホイールやピンチで際限なく拡大・縮小できる。Mapsui がタイルレイヤーのスキーマの解像度から導く値
@@ -56,10 +43,8 @@ internal sealed class VectorMapBackground : IMapsuiBackground
         WebMercator.HalfWorldExtent,
         WebMercator.HalfWorldExtent);
 
-    private readonly IVectorMapRenderer _renderer;
     private readonly ViewExtentImageLayer _layer;
-    private readonly ViewExtentRenderCoordinator<SKImage> _coordinator;
-    private readonly ViewExtentPrefetchScheduler? _prefetchScheduler;
+    private readonly VectorFrameSource _source;
     private readonly Lock _renderStateGate = new();
     private Mapsui.Map? _map;
     private Func<double>? _getPixelDensity;
@@ -67,7 +52,6 @@ internal sealed class VectorMapBackground : IMapsuiBackground
     private ViewExtentRequest? _shownLatestRequest;
     private long _shownLatestGeneration;
     private long _notifiedGeneration;
-    private bool _wasIncomplete;
     private bool _disposed;
 
     /// <param name="renderer">描画エンジン。この背景が所有し、破棄のときに（<see cref="IDisposable"/> なら）破棄する。</param>
@@ -89,28 +73,14 @@ internal sealed class VectorMapBackground : IMapsuiBackground
         ArgumentNullException.ThrowIfNull(renderer);
         ArgumentNullException.ThrowIfNull(tryPostToUi);
 
-        _renderer = renderer;
         _zoomBounds = new MMinMax(_zoomResolutions[^1] / 2, _zoomResolutions[0]);
         _layer = new ViewExtentImageLayer("VectorMapBackground");
         Layers = [_layer.Layer];
         SourceType = sourceType;
         AttributionText = string.Join(' ', MapBackgroundCatalog.Get(sourceType).AttributionLinks.Select(link => link.Text));
-        _coordinator = new ViewExtentRenderCoordinator<SKImage>(
-            RenderAsync,
-            tryPostToUi,
-            _layer.Show,
-            OnRenderFailed);
-        _coordinator.BusyChanged += OnCoordinatorBusyChanged;
-        _coordinator.LatestFrameShown += OnCoordinatorLatestFrameShown;
-        if (prefetcher is not null)
-        {
-            _prefetchScheduler = new ViewExtentPrefetchScheduler(
-                (request, cancellationToken) => prefetcher.PrefetchAsync(CreatePrefetchRequest(request), cancellationToken),
-                () => _coordinator.IsBusy,
-                OnPrefetchFailed,
-                ViewExtentPrefetchScheduler.DefaultIdleDelay,
-                timeProvider);
-        }
+        _source = new VectorFrameSource(renderer, tryPostToUi, _layer.Show, prefetcher, timeProvider);
+        _source.BusyChanged += OnSourceBusyChanged;
+        _source.LatestFrameShown += OnSourceLatestFrameShown;
     }
 
     public IReadOnlyList<ILayer> Layers { get; }
@@ -119,7 +89,7 @@ internal sealed class VectorMapBackground : IMapsuiBackground
 
     public string AttributionText { get; }
 
-    public bool IsBusy => _coordinator.IsBusy;
+    public bool IsBusy => _source.IsBusy;
 
     public event EventHandler? BusyChanged;
 
@@ -170,7 +140,7 @@ internal sealed class VectorMapBackground : IMapsuiBackground
                 viewport.Width,
                 viewport.Height,
                 getPixelDensity(),
-                SourceKey,
+                VectorFrameSource.SourceKey,
                 out var renderedRequest))
         {
             return null;
@@ -207,19 +177,16 @@ internal sealed class VectorMapBackground : IMapsuiBackground
                 viewport.Width,
                 viewport.Height,
                 pixelDensity,
-                SourceKey,
+                VectorFrameSource.SourceKey,
                 out var request))
         {
             throw new ArgumentException("The viewport cannot be rendered.", nameof(viewport));
         }
 
-        // 保存では欠けた地図を黙って書き出さない。欠落タイルがあれば描画側が例外にする
-        using var result = await _renderer
-            .RenderViewAsync(CreateViewRequest(request, allowIncompleteMaps: false), cancellationToken)
-            .ConfigureAwait(false);
+        var image = await _source.RenderCompleteAsync(request, cancellationToken).ConfigureAwait(false);
 
         var layer = new ViewExtentImageLayer("VectorMapBackgroundExport");
-        layer.Show(new ViewExtentFrame<SKImage>(request, 0, new SharedResource<SKImage>(result.TakeImage())));
+        layer.Show(new ViewExtentFrame<SKImage>(request, 0, new SharedResource<SKImage>(image)));
         return new ExportLayers(layer);
     }
 
@@ -252,83 +219,11 @@ internal sealed class VectorMapBackground : IMapsuiBackground
             }
         }
 
-        _coordinator.BusyChanged -= OnCoordinatorBusyChanged;
-        _coordinator.LatestFrameShown -= OnCoordinatorLatestFrameShown;
-        _prefetchScheduler?.Dispose();
-        _coordinator.Dispose();
+        _source.BusyChanged -= OnSourceBusyChanged;
+        _source.LatestFrameShown -= OnSourceLatestFrameShown;
+        _source.Dispose();
         _layer.Dispose();
-        (_renderer as IDisposable)?.Dispose();
     }
-
-    /// <summary>
-    /// 描画要求を、描画エンジンの入力（緯度経度・連続ズーム・物理ピクセル寸法）へ変換する。
-    /// </summary>
-    /// <param name="request">表示範囲の描画要求。</param>
-    /// <param name="allowIncompleteMaps">
-    /// 通信の失敗などで欠けたタイルを許して、取得できたタイルだけで描くか。表示では許し（結果で判別する）、保存では許さない。
-    /// </param>
-    internal static VectorViewRequest CreateViewRequest(ViewExtentRequest request, bool allowIncompleteMaps)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-
-        return new VectorViewRequest(
-            WebMercator.ToLatitude(request.CenterY),
-            WebMercator.ToLongitude(request.CenterX),
-            WebMercator.ZoomFromResolution(request.Resolution, request.PixelDensity),
-            request.ImageWidth,
-            request.ImageHeight)
-        {
-            // ズームと画像寸法は物理ピクセル。文字・線幅など、スタイルの大きさを画面上（論理ピクセル）で一定にするため、画素密度も伝える
-            PixelRatio = request.PixelDensity,
-            AllowIncompleteMaps = allowIncompleteMaps,
-            BandCount = DefaultBandCount,
-            ParallelLabels = true,
-        };
-    }
-
-    /// <summary>
-    /// 表示範囲の描画要求を、事前デコードの入力（中心の緯度経度と連続ズーム）へ変換する。
-    /// </summary>
-    internal static VectorPrefetchRequest CreatePrefetchRequest(ViewExtentRequest request)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-
-        return new VectorPrefetchRequest(
-            WebMercator.ToLatitude(request.CenterY),
-            WebMercator.ToLongitude(request.CenterX),
-            WebMercator.ZoomFromResolution(request.Resolution, request.PixelDensity));
-    }
-
-    private async Task<SKImage> RenderAsync(ViewExtentRequest request, CancellationToken cancellationToken)
-    {
-        using var result = await _renderer
-            .RenderViewAsync(CreateViewRequest(request, allowIncompleteMaps: true), cancellationToken)
-            .ConfigureAwait(false);
-        ReportCompleteness(result);
-        return result.TakeImage();
-    }
-
-    // 欠けたタイルは白地のまま表示される。気づけるよう、欠けた状態になったときと戻ったときだけ記録する
-    // （描画は 1 つずつ逐次に走るので、状態の更新に排他は要らない）
-    private void ReportCompleteness(VectorViewResult result)
-    {
-        if (result.IsComplete == !_wasIncomplete)
-        {
-            return;
-        }
-
-        _wasIncomplete = !result.IsComplete;
-        AppLog.Info(result.IsComplete
-            ? "The vector map is complete again."
-            : $"The vector map has missing tiles (unavailable: {result.UnavailableTileCount}, absent: {result.AbsentTileCount}).");
-    }
-
-    private static void OnRenderFailed(ViewExtentRequest request, Exception exception)
-        => AppLog.Error("Failed to render the vector map.", exception);
-
-    // 事前デコードは最適化で、失敗しても描画の中で取得・デコードされる。表示は損なわれないので、記録だけ残す
-    private static void OnPrefetchFailed(ViewExtentRequest request, Exception exception)
-        => AppLog.Error("Failed to prefetch the vector map tiles.", exception);
 
     private void OnViewportChanged(object? sender, EventArgs e) => SubmitCurrentViewport();
 
@@ -347,7 +242,7 @@ internal sealed class VectorMapBackground : IMapsuiBackground
                 viewport.Width,
                 viewport.Height,
                 getPixelDensity(),
-                SourceKey,
+                VectorFrameSource.SourceKey,
                 out var request))
         {
             lock (_renderStateGate)
@@ -355,15 +250,14 @@ internal sealed class VectorMapBackground : IMapsuiBackground
                 _latestSubmittedRequest = request;
             }
 
-            _coordinator.Submit(request);
-            _prefetchScheduler?.Notify(request);
+            _source.Submit(request);
         }
     }
 
-    private void OnCoordinatorBusyChanged(object? sender, EventArgs e)
+    private void OnSourceBusyChanged(object? sender, EventArgs e)
         => BusyChanged?.Invoke(this, EventArgs.Empty);
 
-    private void OnCoordinatorLatestFrameShown(object? sender, ViewExtentFrame<SKImage> frame)
+    private void OnSourceLatestFrameShown(object? sender, ViewExtentFrame<SKImage> frame)
     {
         lock (_renderStateGate)
         {
@@ -398,14 +292,7 @@ internal sealed class VectorMapBackground : IMapsuiBackground
     }
 
     private static bool MatchesRequest(ViewExtentRequest? candidate, ViewExtentRequest expected)
-        => candidate is not null
-            && candidate.CenterX == expected.CenterX
-            && candidate.CenterY == expected.CenterY
-            && candidate.Resolution == expected.Resolution
-            && candidate.WidthDip == expected.WidthDip
-            && candidate.HeightDip == expected.HeightDip
-            && candidate.PixelDensity == expected.PixelDensity
-            && string.Equals(candidate.SourceKey, expected.SourceKey, StringComparison.Ordinal);
+        => candidate is not null && candidate.HasSameView(expected);
 
     private static bool MatchesCurrentViewport(Mapsui.Map map, Viewport renderedViewport)
     {

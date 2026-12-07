@@ -195,7 +195,7 @@ public class MapPaneServiceTests
     [InlineData(MapTileSourceType.MapboxSatelliteRoads, MapTileSourceType.OpenFreeMapVector)]
     [InlineData(MapTileSourceType.OpenFreeMapRoadNames, MapTileSourceType.OpenFreeMapVector)]
     internal void VectorTilesOfACompositeOrRoadNamePriorityBackgroundComeFromOpenFreeMap(MapTileSourceType type, MapTileSourceType expected)
-        => Assert.Equal(expected, MapsuiMapFactory.GetVectorTileSource(type));
+        => Assert.Equal(expected, VectorTileRendererFactory.GetVectorTileSource(type));
 
     [Theory]
     [InlineData(MapTileSourceType.EsriWorldImageryRoads, false)]
