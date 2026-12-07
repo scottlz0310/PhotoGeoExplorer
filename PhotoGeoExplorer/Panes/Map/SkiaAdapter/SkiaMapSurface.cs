@@ -90,6 +90,8 @@ internal sealed class SkiaMapSurface : IMapSurface
         Invalidated?.Invoke(this, EventArgs.Empty);
         if (markers.Count == 0)
         {
+            // 空にした以上、大きさの確定を待っている前の範囲合わせは古い。確定時に、外した写真の位置へ動かさない
+            _viewport.CancelPendingFit();
             return;
         }
 
@@ -120,6 +122,7 @@ internal sealed class SkiaMapSurface : IMapSurface
     public void ClearMarkers()
     {
         _markers = [];
+        _viewport.CancelPendingFit();
         Invalidated?.Invoke(this, EventArgs.Empty);
     }
 

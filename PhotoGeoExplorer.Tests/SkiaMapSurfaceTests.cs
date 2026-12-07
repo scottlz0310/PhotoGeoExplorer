@@ -115,6 +115,31 @@ public sealed class SkiaMapSurfaceTests
         Assert.Empty(surface.Markers);
     }
 
+    // 大きさの確定前に複数写真を選んで外したら、確定時に外した写真の位置へ動かない
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ClearingMarkersBeforeTheSizeIsKnownCancelsThePendingFit(bool showEmptyList)
+    {
+        using var surface = new SkiaMapSurface();
+        surface.SetView(5, 6, 100);
+        surface.ShowMarkers([CreateMarker(35.681236, 139.767125), CreateMarker(34.702485, 135.495951)]);
+
+        if (showEmptyList)
+        {
+            surface.ShowMarkers(Array.Empty<MapMarker>());
+        }
+        else
+        {
+            surface.ClearMarkers();
+        }
+
+        surface.SetSize(800, 600);
+
+        Assert.Equal(5, surface.View.CenterX, Epsilon);
+        Assert.Equal(100, surface.View.Resolution, Epsilon);
+    }
+
     [Fact]
     public void TryGetGeoPositionConvertsTheScreenCenterBackToTheCenter()
     {

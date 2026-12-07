@@ -154,6 +154,11 @@ internal sealed class MapViewport
     }
 
     /// <summary>
+    /// 大きさの確定を待っている範囲への合わせを取り消す。待っていなければ何もしない。視点は動かさない。
+    /// </summary>
+    internal void CancelPendingFit() => _pendingFit = null;
+
+    /// <summary>
     /// 表示面上の位置（左上が原点、論理ピクセル）の、Web メルカトルの座標。
     /// </summary>
     internal (double X, double Y) ScreenToWorld(double screenX, double screenY)
