@@ -87,26 +87,15 @@ internal sealed class MapAttributionPresenter
             _linkWidgets[index].Enabled = false;
         }
 
-        // 下の行から、各行は右の項目から並べる
-        var bottomOffset = MapAttributionLayout.OuterMargin;
-        var linkIndex = _links.Count - 1;
-        foreach (var rowLength in descriptor.AttributionRows.Reverse())
+        foreach (var placement in MapAttributionLayout.PlaceLinks(descriptor))
         {
-            var rightOffset = MapAttributionLayout.OuterMargin;
-            for (var item = 0; item < rowLength; item++, linkIndex--)
-            {
-                var widget = _linkWidgets[linkIndex];
-                var link = _links[linkIndex];
-                var width = MeasureWidth(link.Text);
-                widget.Text = link.Text;
-                widget.Url = link.Url;
-                widget.Width = width;
-                widget.Margin = new MRect(MapAttributionLayout.OuterMargin, bottomOffset, rightOffset, bottomOffset);
-                widget.Enabled = true;
-                rightOffset += width;
-            }
-
-            bottomOffset += MapAttributionLayout.StackedLineHeight;
+            var widget = _linkWidgets[placement.LinkIndex];
+            var link = _links[placement.LinkIndex];
+            widget.Text = link.Text;
+            widget.Url = link.Url;
+            widget.Width = placement.Width;
+            widget.Margin = new MRect(MapAttributionLayout.OuterMargin, placement.BottomOffset, placement.RightOffset, placement.BottomOffset);
+            widget.Enabled = true;
         }
 
         _mapboxLogo.Enabled = descriptor.ShowsMapboxLogo;
@@ -130,7 +119,7 @@ internal sealed class MapAttributionPresenter
             var rowWidth = 2 * MapAttributionLayout.OuterMargin;
             for (var item = 0; item < rowLength; item++, linkIndex--)
             {
-                rowWidth += MeasureWidth(descriptor.AttributionLinks[linkIndex].Text);
+                rowWidth += MapAttributionLayout.MeasureWidth(descriptor.AttributionLinks[linkIndex].Text);
             }
 
             // 左下のロゴと同じ高さにある行は、ロゴの右側に収める必要がある
@@ -176,11 +165,5 @@ internal sealed class MapAttributionPresenter
             CornerRadius = 0,
             Enabled = false
         };
-    }
-
-    private static double MeasureWidth(string text)
-    {
-        using var font = new SKFont(SKTypeface.Default, (float)MapAttributionLayout.TextSize);
-        return Math.Ceiling(font.MeasureText(text)) + (MapAttributionLayout.HorizontalPadding * 2);
     }
 }

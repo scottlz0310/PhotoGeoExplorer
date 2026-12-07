@@ -1,13 +1,16 @@
 using System;
 using System.Diagnostics.CodeAnalysis;
+using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using PhotoGeoExplorer.Services;
 using PhotoGeoExplorer.Services.MapRendering;
 using PhotoGeoExplorer.Services.PanZoom;
 using SkiaSharp;
 using SkiaSharp.Views.Windows;
+using Windows.System;
 
 namespace PhotoGeoExplorer.Panes.Map.SkiaAdapter;
 
@@ -16,7 +19,7 @@ namespace PhotoGeoExplorer.Panes.Map.SkiaAdapter;
 /// 描く内容の判断は表示面と背景が持ち、ここは入力の中継・大きさと画素密度の伝達・描画の呼び出しだけを行う。
 /// </summary>
 /// <remarks>
-/// 移動・拡大の入力は、画像プレビューと同じ <see cref="PanZoomInputAdapter"/> で受ける。慣性は表示面が持つまで（順序 6）無い。マーカーは <see cref="SkiaMarkerRenderer"/> で描き、タップは表示面のヒット判定へ渡す。
+/// 移動・拡大の入力は、画像プレビューと同じ <see cref="PanZoomInputAdapter"/> で受ける。慣性は表示面が持つまで（順序 6）無い。マーカーは <see cref="SkiaMarkerRenderer"/>、帰属表示は <see cref="SkiaAttributionRenderer"/> で描き、タップは帰属表示・マーカーの順にヒット判定へ渡す。
 /// </remarks>
 [ExcludeFromCodeCoverage(Justification = "WinUI の SKXamlCanvas を包む UI 配線で、実ウィンドウが必要なため。テストできる判断は SkiaMapSurface に置いてある。")]
 [SuppressMessage(
@@ -32,6 +35,7 @@ internal sealed class SkiaMapView : UserControl, IMapView
     private readonly SKPaint _selectionFillPaint = new() { Color = SelectionFill, IsAntialias = true };
     private readonly SKPaint _selectionOutlinePaint = new() { Color = SelectionOutline, IsStroke = true, IsAntialias = true };
     private readonly SkiaMarkerRenderer _markerRenderer = new();
+    private readonly SkiaAttributionRenderer _attributionRenderer = new();
     private SkiaMapSurface? _surface;
 
     internal SkiaMapView()
@@ -110,10 +114,38 @@ internal sealed class SkiaMapView : UserControl, IMapView
 
     private void OnCanvasTapped(object sender, TappedRoutedEventArgs e)
     {
+        if (_surface is not { } surface)
+        {
+            return;
+        }
+
         var position = e.GetPosition(_canvas);
-        if (_surface?.FindMarkerAt(position.X, position.Y) is { } marker)
+
+        // 帰属表示は地図の最前面にあるので、マーカーより先に判定する
+        if (surface.Background is { } background
+            && MapAttributionHitTester.FindUrl(MapBackgroundCatalog.Get(background.SourceType), surface.View, position.X, position.Y) is { } url)
+        {
+            _ = LaunchAttributionLinkAsync(url);
+            return;
+        }
+
+        if (surface.FindMarkerAt(position.X, position.Y) is { } marker)
         {
             MarkerClicked?.Invoke(this, marker);
+        }
+    }
+
+    private static async Task LaunchAttributionLinkAsync(string url)
+    {
+        try
+        {
+            _ = await Launcher.LaunchUriAsync(new Uri(url));
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException
+            or System.Runtime.InteropServices.COMException
+            or UriFormatException)
+        {
+            AppLog.Error("Failed to launch the map attribution link.", ex);
         }
     }
 
@@ -147,6 +179,11 @@ internal sealed class SkiaMapView : UserControl, IMapView
 
         _markerRenderer.Draw(canvas, view, surface.Markers);
         DrawSelection(canvas, surface, view, density);
+        if (surface.Background is { } attributed && view.HasSize)
+        {
+            _attributionRenderer.Draw(canvas, view, MapBackgroundCatalog.Get(attributed.SourceType));
+        }
+
         canvas.Restore();
         surface.Background?.OnFramePainted();
     }
