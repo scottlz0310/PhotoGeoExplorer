@@ -20,6 +20,27 @@ public sealed class SkiaMapSurfaceTests
         return surface;
     }
 
+    [Theory]
+    [InlineData(470, 300)]
+    [InlineData(683, 266)]
+    [InlineData(1920, 900)]
+    public void InitialViewFitsTheWorldToTheSurfaceWidth(double width, double height)
+    {
+        using var surface = CreateSized(width: width, height: height);
+
+        Assert.Equal(2 * WebMercator.HalfWorldExtent, surface.View.Resolution * width, Epsilon);
+        Assert.Equal(0, surface.View.CenterX, Epsilon);
+        Assert.Equal(0, surface.View.CenterY, Epsilon);
+    }
+
+    [Fact]
+    public void InitialViewStopsAtTheMostZoomedOutLevelForANarrowSurface()
+    {
+        using var surface = CreateSized(width: 200, height: 200);
+
+        Assert.Equal(WebMercator.ZoomLevelResolutions(SkiaMapSurface.MaxLevel)[0], surface.View.Resolution, Epsilon);
+    }
+
     private static MapMarker CreateMarker(double latitude, double longitude, string? pinPath = null)
         => new(
             latitude,
