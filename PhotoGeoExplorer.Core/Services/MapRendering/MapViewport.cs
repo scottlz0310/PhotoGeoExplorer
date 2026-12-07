@@ -18,6 +18,7 @@ internal sealed class MapViewport
     private readonly double _maxResolution;
     private MapViewState _view;
     private (double MinX, double MinY, double MaxX, double MaxY)? _pendingFit;
+    private (double MinX, double MinY, double MaxX, double MaxY)? _initialFit;
 
     /// <param name="maxLevel">取得できる最大の階層。階層 0 から <paramref name="maxLevel"/> までの解像度が、段階ズームの段階になる</param>
     /// <param name="initialCenterX">最初の中心の X（Web メルカトル、メートル）</param>
@@ -61,10 +62,11 @@ internal sealed class MapViewport
 
         var hasSize = widthDip > 0 && heightDip > 0;
         var next = _view with { HasSize = hasSize, WidthDip = widthDip, HeightDip = heightDip };
-        if (hasSize && _pendingFit is { } fit)
+        if (hasSize && (_pendingFit ?? _initialFit) is { } fit)
         {
             // 大きさと保留中の範囲を合わせて確定し、最終の視点を 1 回だけ通知する（購読側の描画要求を重ねない）
             _pendingFit = null;
+            _initialFit = null;
             next = FitTo(next, fit.MinX, fit.MinY, fit.MaxX, fit.MaxY);
         }
 
@@ -81,6 +83,7 @@ internal sealed class MapViewport
 
         // 位置を指定された以上、大きさ確定前の範囲への合わせは古くなる
         _pendingFit = null;
+        _initialFit = null;
         Update(ClampCenter(_view with { CenterX = centerX, CenterY = centerY, Resolution = Math.Clamp(resolution, _minResolution, _maxResolution) }));
     }
 
@@ -121,12 +124,7 @@ internal sealed class MapViewport
     /// </remarks>
     internal void FitBounds(double minX, double minY, double maxX, double maxY)
     {
-        RequireFinite(minX, nameof(minX));
-        RequireFinite(minY, nameof(minY));
-        RequireFinite(maxX, nameof(maxX));
-        RequireFinite(maxY, nameof(maxY));
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(minX, maxX);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(minY, maxY);
+        RequireBounds(minX, minY, maxX, maxY);
 
         if (!_view.HasSize)
         {
@@ -135,6 +133,16 @@ internal sealed class MapViewport
         }
 
         Update(FitTo(_view, minX, minY, maxX, maxY));
+    }
+
+    /// <summary>
+    /// ほかに指定が無いまま大きさが決まったときに合わせる範囲（Web メルカトル、メートル）を決める。大きさの確定前に呼ぶ。
+    /// <see cref="CancelPendingFit"/> では取り消されず、<see cref="SetView"/> で位置を指定すると捨てる。
+    /// </summary>
+    internal void SetInitialBounds(double minX, double minY, double maxX, double maxY)
+    {
+        RequireBounds(minX, minY, maxX, maxY);
+        _initialFit = (minX, minY, maxX, maxY);
     }
 
     /// <summary>
@@ -149,6 +157,16 @@ internal sealed class MapViewport
         => (
             _view.CenterX + ((screenX - (_view.WidthDip / 2)) * _view.Resolution),
             _view.CenterY - ((screenY - (_view.HeightDip / 2)) * _view.Resolution));
+
+    private static void RequireBounds(double minX, double minY, double maxX, double maxY)
+    {
+        RequireFinite(minX, nameof(minX));
+        RequireFinite(minY, nameof(minY));
+        RequireFinite(maxX, nameof(maxX));
+        RequireFinite(maxY, nameof(maxY));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(minX, maxX);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(minY, maxY);
+    }
 
     private MapViewState FitTo(MapViewState view, double minX, double minY, double maxX, double maxY)
     {

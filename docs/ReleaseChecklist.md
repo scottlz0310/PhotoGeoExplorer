@@ -72,5 +72,5 @@ Release ワークフローは、リポジトリ内の `PhotoGeoExplorer/Assets/p
 
 - [ ] クリーン環境でインストール/起動を確認
 - [ ] ランタイム導線（Windows App SDK Runtime）が機能するか確認
-- [ ] tasks.md の進捗を更新
+- [ ] .NET の無い環境（Windows Sandbox など）で起動できることを確認
 - [ ] Microsoft Store の公開/更新を確認

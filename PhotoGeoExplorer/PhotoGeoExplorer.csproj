@@ -26,6 +26,10 @@
     <WindowsAppSDKSelfContained Condition="'$(WindowsAppSDKSelfContained)'=='' and '$(WindowsPackageType)'=='None'">true</WindowsAppSDKSelfContained>
     <WindowsAppSdkAutoInitialize Condition="'$(WindowsAppSDKSelfContained)'=='true' and '$(WindowsPackageType)'=='None'">true</WindowsAppSdkAutoInitialize>
     <WindowsAppSdkUndockedRegFreeWinRTInitialize Condition="'$(WindowsAppSDKSelfContained)'=='true' and '$(WindowsPackageType)'=='None'">true</WindowsAppSdkUndockedRegFreeWinRTInitialize>
+    <!-- Store の MSIX は .NET を同梱する。パッケージの依存で自動的に入るのは Windows App Runtime のような
+         MSIX のフレームワークだけで、.NET は入らないため、同梱しないと .NET の無い端末で起動できない。 -->
+    <SelfContained Condition="'$(WindowsPackageType)'=='MSIX'">true</SelfContained>
+    <RuntimeIdentifier Condition="'$(WindowsPackageType)'=='MSIX' and '$(RuntimeIdentifier)'==''">win-$(Platform.ToLowerInvariant())</RuntimeIdentifier>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationIcon>Assets\icon.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
