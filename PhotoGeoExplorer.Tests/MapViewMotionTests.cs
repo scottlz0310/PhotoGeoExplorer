@@ -121,6 +121,23 @@ public sealed class MapViewMotionTests
     }
 
     [Fact]
+    public void AReverseNotchRightAfterTheStartCancelsOutAndStopsTheTransition()
+    {
+        var harness = new Harness();
+        var anchor = new PanZoomPoint(400, 300);
+        var before = harness.Viewport.View;
+        Assert.True(harness.Motion.StartWheelZoom(120, anchor));
+
+        // まだ 1 度も進めていない（解像度は開始のまま）うちに、逆向きに 1 ノッチ
+        Assert.False(harness.Motion.StartWheelZoom(-120, anchor));
+
+        Assert.False(harness.Motion.IsRunning);
+        harness.Time.Advance(TimeSpan.FromSeconds(1));
+        Assert.False(harness.Motion.Advance());
+        Assert.Equal(before, harness.Viewport.View);
+    }
+
+    [Fact]
     public void CancelStopsInPlaceAndTheNextNotchCountsFromTheCurrentResolution()
     {
         var harness = new Harness();

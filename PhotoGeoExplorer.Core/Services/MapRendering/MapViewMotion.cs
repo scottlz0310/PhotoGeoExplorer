@@ -61,7 +61,7 @@ internal sealed class MapViewMotion
     /// </summary>
     /// <param name="wheelDelta">回転量。正で拡大、負で縮小。0 は何もしない</param>
     /// <param name="anchor">拡大の基準（表示面の左上が原点、論理ピクセル）</param>
-    /// <returns>補間を始めたとき true。大きさが未確定、量が 0、すでに上下限の解像度のときは false</returns>
+    /// <returns>補間を始めたとき true。大きさが未確定、量が 0、目標がいまの解像度と同じ（上下限、または逆向きのノッチで相殺された）ときは false。最後の場合、走っていた補間は止める</returns>
     internal bool StartWheelZoom(int wheelDelta, PanZoomPoint anchor)
     {
         var view = _viewport.View;
@@ -73,6 +73,8 @@ internal sealed class MapViewMotion
         var target = _wheel.NextResolution(wheelDelta, view.Resolution, _viewport.Levels, _viewport.MinResolution, _viewport.MaxResolution);
         if (target == view.Resolution)
         {
+            // 補間の開始直後に逆向きへ回して、目標がいまの解像度に戻った。相殺したので、走っている補間はここで止める
+            _transition = null;
             return false;
         }
 
