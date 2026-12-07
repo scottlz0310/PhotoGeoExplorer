@@ -94,6 +94,17 @@ public sealed class SkiaMarkerRendererTests
     }
 
     [Fact]
+    public void ADefaultCircleStraddlingTheTopEdgeIsStillDrawn()
+    {
+        using var renderer = CreateRenderer(_ => throw new InvalidOperationException("must not read"));
+        // 位置は表示面の上端の 5 px 上。円（半径 12.8）の下側は画面内に残る
+        using var bitmap = Paint(renderer, [CreateMarker(WebMercator.ToLatitude(55), 0, pinPath: null)]);
+
+        Assert.Equal(255, bitmap.GetPixel(50, 3).Blue);
+        Assert.Equal(SKColors.White, bitmap.GetPixel(50, 12));
+    }
+
+    [Fact]
     public void NothingIsDrawnBeforeTheSizeIsKnown()
     {
         var reads = 0;

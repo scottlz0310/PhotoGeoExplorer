@@ -13,6 +13,8 @@ namespace PhotoGeoExplorer.Panes.Map.SkiaAdapter;
 /// </summary>
 internal sealed class SkiaMarkerRenderer : IDisposable
 {
+    private const double FallbackExtent = (MarkerHitTester.FallbackDiameter / 2) + 1;
+
     private static readonly SKColor FallbackFill = new(32, 128, 255, 255);
 
     private readonly Dictionary<string, SKImage?> _pinImages = new(StringComparer.OrdinalIgnoreCase);
@@ -66,7 +68,8 @@ internal sealed class SkiaMarkerRenderer : IDisposable
         foreach (var marker in markers)
         {
             var (x, y) = MapViewProjection.ToScreen(view, new GeoPoint(marker.Latitude, marker.Longitude));
-            if (x < -MarkerHitTester.PinSize || y < 0 || x > view.WidthDip + MarkerHitTester.PinSize || y > view.HeightDip + MarkerHitTester.PinSize)
+            // ピンは位置の上に伸びるが、既定の円は位置を中心にするため、上端は円の半径（と枠線の半幅）まで残す
+            if (x < -MarkerHitTester.PinSize || y < -FallbackExtent || x > view.WidthDip + MarkerHitTester.PinSize || y > view.HeightDip + MarkerHitTester.PinSize)
             {
                 continue;
             }
