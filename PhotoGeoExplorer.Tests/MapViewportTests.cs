@@ -143,45 +143,6 @@ public sealed class MapViewportTests
         => Assert.Throws<ArgumentOutOfRangeException>(() => CreateSized().Apply(new PanZoomPoint(pivotX, 10), scale, translationX, translationY));
 
     [Theory]
-    // 階層の番号が大きいほど細かい（拡大）。正の量で拡大、負の量で縮小
-    [InlineData(120, 11)]
-    [InlineData(-120, 9)]
-    public void WheelMovesOneLevelAndKeepsThePointUnderTheAnchor(int delta, int expectedLevel)
-    {
-        var viewport = CreateSized();
-        var anchor = new PanZoomPoint(600, 150);
-        var before = viewport.ScreenToWorld(anchor.X, anchor.Y);
-
-        var changed = viewport.ZoomByWheel(delta, anchor);
-
-        Assert.True(changed);
-        Assert.Equal(viewport.Levels[expectedLevel], viewport.View.Resolution, Epsilon);
-        AssertSameWorldPoint(before, viewport.ScreenToWorld(anchor.X, anchor.Y));
-    }
-
-    [Fact]
-    public void WheelDoesNothingForAZeroDeltaOrBeforeTheSizeIsKnown()
-    {
-        var sized = CreateSized();
-        var unsized = new MapViewport(MaxLevel, 0, 0, Level10);
-
-        Assert.False(sized.ZoomByWheel(0, new PanZoomPoint(10, 10)));
-        Assert.False(unsized.ZoomByWheel(120, new PanZoomPoint(10, 10)));
-        Assert.Equal(Level10, sized.View.Resolution);
-    }
-
-    [Fact]
-    public void WheelStopsAtTheMostZoomedOutLevel()
-    {
-        var viewport = CreateSized(resolution: WebMercator.ZoomZeroResolution);
-
-        var changed = viewport.ZoomByWheel(-120, new PanZoomPoint(10, 10));
-
-        Assert.False(changed);
-        Assert.Equal(WebMercator.ZoomZeroResolution, viewport.View.Resolution);
-    }
-
-    [Theory]
     [InlineData(0, 0)]
     [InlineData(7, 7)]
     [InlineData(19, 19)]

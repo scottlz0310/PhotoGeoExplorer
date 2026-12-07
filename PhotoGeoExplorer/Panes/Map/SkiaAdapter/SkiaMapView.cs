@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using PhotoGeoExplorer.Services;
 using PhotoGeoExplorer.Services.MapRendering;
 using PhotoGeoExplorer.Services.PanZoom;
@@ -19,7 +20,7 @@ namespace PhotoGeoExplorer.Panes.Map.SkiaAdapter;
 /// 描く内容の判断は表示面と背景が持ち、ここは入力の中継・大きさと画素密度の伝達・描画の呼び出しだけを行う。
 /// </summary>
 /// <remarks>
-/// 移動・拡大の入力は、画像プレビューと同じ <see cref="PanZoomInputAdapter"/> で受ける。慣性は表示面が持つまで（順序 6）無い。マーカーは <see cref="SkiaMarkerRenderer"/>、帰属表示は <see cref="SkiaAttributionRenderer"/> で描き、タップは帰属表示・マーカーの順にヒット判定へ渡す。
+/// 移動・拡大の入力は、画像プレビューと同じ <see cref="PanZoomInputAdapter"/> で受ける。慣性とホイールの補間は表示面が持ち、動いている間は描画の周期ごとに表示面へ時刻を進めさせる。マーカーは <see cref="SkiaMarkerRenderer"/>、帰属表示は <see cref="SkiaAttributionRenderer"/> で描き、タップは帰属表示・マーカーの順にヒット判定へ渡す。
 /// </remarks>
 [ExcludeFromCodeCoverage(Justification = "WinUI の SKXamlCanvas を包む UI 配線で、実ウィンドウが必要なため。テストできる判断は SkiaMapSurface に置いてある。")]
 [SuppressMessage(
@@ -37,6 +38,7 @@ internal sealed class SkiaMapView : UserControl, IMapView
     private readonly SkiaMarkerRenderer _markerRenderer = new();
     private readonly SkiaAttributionRenderer _attributionRenderer = new();
     private SkiaMapSurface? _surface;
+    private bool _animating;
 
     internal SkiaMapView()
     {
@@ -72,6 +74,8 @@ internal sealed class SkiaMapView : UserControl, IMapView
             {
                 old.ViewChanged -= OnSurfaceViewChanged;
                 old.Invalidated -= OnSurfaceInvalidated;
+                old.AnimationStarted -= OnSurfaceAnimationStarted;
+                StopAnimating();
             }
 
             _surface = surface;
@@ -79,6 +83,7 @@ internal sealed class SkiaMapView : UserControl, IMapView
             {
                 surface.ViewChanged += OnSurfaceViewChanged;
                 surface.Invalidated += OnSurfaceInvalidated;
+                surface.AnimationStarted += OnSurfaceAnimationStarted;
                 surface.SetSize(_canvas.ActualWidth, _canvas.ActualHeight);
             }
 
@@ -91,6 +96,37 @@ internal sealed class SkiaMapView : UserControl, IMapView
     {
         _canvas.Invalidate();
         MapStateChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    // 慣性・補間の間は、描画の周期（画面の更新）ごとに、表示面の視点を進める。終わったら周期の購読をやめる
+    private void OnSurfaceAnimationStarted(object? sender, EventArgs e)
+    {
+        if (_animating)
+        {
+            return;
+        }
+
+        _animating = true;
+        CompositionTarget.Rendering += OnRendering;
+    }
+
+    private void OnRendering(object? sender, object e)
+    {
+        if (_surface?.AdvanceAnimation() != true)
+        {
+            StopAnimating();
+        }
+    }
+
+    private void StopAnimating()
+    {
+        if (!_animating)
+        {
+            return;
+        }
+
+        _animating = false;
+        CompositionTarget.Rendering -= OnRendering;
     }
 
     // 背景の取得したタイルが加わった通知は、取得したスレッドから届く。描画の要求は UI スレッドで行う

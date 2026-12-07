@@ -13,9 +13,9 @@ public sealed class SkiaMapSurfaceTests
 {
     private const double Epsilon = 1e-6;
 
-    private static SkiaMapSurface CreateSized(double width = 800, double height = 600)
+    private static SkiaMapSurface CreateSized(TimeProvider? time = null, double width = 800, double height = 600)
     {
-        var surface = new SkiaMapSurface();
+        var surface = new SkiaMapSurface(time);
         surface.SetSize(width, height);
         return surface;
     }
@@ -31,7 +31,7 @@ public sealed class SkiaMapSurfaceTests
     [Fact]
     public void FindMarkerAtReturnsTheMarkerUnderTheTapAndTheTopmostWhenTheyOverlap()
     {
-        using var surface = CreateSized(800, 600);
+        using var surface = CreateSized(width: 800, height: 600);
         var below = CreateMarker(35.681236, 139.767125, "a.png");
         var above = CreateMarker(35.681236, 139.767125, "b.png");
         surface.ShowMarkers([below, above]);
@@ -193,12 +193,17 @@ public sealed class SkiaMapSurfaceTests
     [Fact]
     public void WhilePanIsLockedAGestureZoomsAroundTheCenterWithoutMoving()
     {
-        using var surface = CreateSized();
+        var time = new ManualTimestampProvider();
+        using var surface = CreateSized(time);
         surface.SetView(1_000, 2_000, 100);
         surface.LockPan();
 
         surface.ApplyGesture(new PanZoomPoint(10, 10), 2, 50, 50);
         surface.ZoomByWheel(120, new PanZoomPoint(10, 10));
+        while (surface.AdvanceAnimation())
+        {
+            time.Advance(TimeSpan.FromMilliseconds(50));
+        }
 
         Assert.Equal(1_000, surface.View.CenterX, Epsilon);
         Assert.Equal(2_000, surface.View.CenterY, Epsilon);
@@ -207,6 +212,163 @@ public sealed class SkiaMapSurfaceTests
         surface.RestorePan();
         surface.ApplyGesture(new PanZoomPoint(10, 10), 1, 50, 0);
         Assert.NotEqual(1_000, surface.View.CenterX);
+    }
+
+    // 速いドラッグ: 10 ミリ秒ごとに 20 論理ピクセル（2,000／秒）動かして離す
+    private static void DragFast(SkiaMapSurface surface, ManualTimestampProvider time, double startX = 100)
+    {
+        for (var i = 0; i < 8; i++)
+        {
+            surface.ApplyGesture(new PanZoomPoint(startX + (i * 20), 300), 1, 0, 0);
+            time.Advance(TimeSpan.FromMilliseconds(10));
+        }
+    }
+
+    [Fact]
+    public void ReleasingAFastDragSlidesTheMapAndRaisesAnimationStarted()
+    {
+        var time = new ManualTimestampProvider();
+        using var surface = CreateSized(time);
+        surface.SetView(1_000, 2_000, 10);
+        var started = 0;
+        surface.AnimationStarted += (_, _) => started++;
+        DragFast(surface, time);
+        var afterDrag = surface.View;
+
+        surface.CompleteGesture();
+
+        Assert.Equal(1, started);
+        time.Advance(TimeSpan.FromMilliseconds(100));
+        Assert.True(surface.AdvanceAnimation());
+        Assert.NotEqual(afterDrag.CenterX, surface.View.CenterX);
+        time.Advance(TimeSpan.FromSeconds(2));
+        Assert.False(surface.AdvanceAnimation());
+    }
+
+    [Fact]
+    public void ReleasingASlowDragDoesNotSlide()
+    {
+        var time = new ManualTimestampProvider();
+        using var surface = CreateSized(time);
+        var started = 0;
+        surface.AnimationStarted += (_, _) => started++;
+        for (var i = 0; i < 8; i++)
+        {
+            surface.ApplyGesture(new PanZoomPoint(100 + (i * 2), 300), 1, 0, 0);
+            time.Advance(TimeSpan.FromMilliseconds(10));
+        }
+
+        surface.CompleteGesture();
+
+        Assert.Equal(0, started);
+        Assert.False(surface.AdvanceAnimation());
+    }
+
+    [Fact]
+    public void ADragWhilePanIsLockedDoesNotSlideEvenAfterThePanIsRestored()
+    {
+        var time = new ManualTimestampProvider();
+        using var surface = CreateSized(time);
+        var started = 0;
+        surface.AnimationStarted += (_, _) => started++;
+        surface.LockPan();
+        DragFast(surface, time);
+
+        // 矩形選択は、ボタンを離すとパンの停止を解いてから操作の終了が届く
+        surface.RestorePan();
+        surface.CompleteGesture();
+
+        Assert.Equal(0, started);
+    }
+
+    [Fact]
+    public void AFastDragAfterALockedOneSlidesAgain()
+    {
+        var time = new ManualTimestampProvider();
+        using var surface = CreateSized(time);
+        var started = 0;
+        surface.AnimationStarted += (_, _) => started++;
+        surface.LockPan();
+        DragFast(surface, time);
+        surface.RestorePan();
+        surface.CompleteGesture();
+
+        DragFast(surface, time);
+        surface.CompleteGesture();
+
+        Assert.Equal(1, started);
+    }
+
+    [Fact]
+    public void ATouchDuringASlideStopsItInPlace()
+    {
+        var time = new ManualTimestampProvider();
+        using var surface = CreateSized(time);
+        surface.SetView(1_000, 2_000, 10);
+        DragFast(surface, time);
+        surface.CompleteGesture();
+        time.Advance(TimeSpan.FromMilliseconds(50));
+        _ = surface.AdvanceAnimation();
+
+        surface.ApplyGesture(new PanZoomPoint(300, 300), 1, 0, 0);
+        var stopped = surface.View;
+        time.Advance(TimeSpan.FromSeconds(1));
+
+        Assert.False(surface.AdvanceAnimation());
+        Assert.Equal(stopped, surface.View);
+    }
+
+    [Fact]
+    public void SettingTheViewStopsARunningMotion()
+    {
+        var time = new ManualTimestampProvider();
+        using var surface = CreateSized(time);
+        surface.SetView(1_000, 2_000, 10);
+        surface.ZoomByWheel(120, new PanZoomPoint(400, 300));
+
+        surface.SetView(5_000, 6_000, 20);
+        time.Advance(TimeSpan.FromSeconds(1));
+
+        Assert.False(surface.AdvanceAnimation());
+        Assert.Equal(5_000, surface.View.CenterX, Epsilon);
+        Assert.Equal(20, surface.View.Resolution, Epsilon);
+    }
+
+    [Fact]
+    public void TheWheelZoomsOverTimeAndRaisesAnimationStarted()
+    {
+        var time = new ManualTimestampProvider();
+        using var surface = CreateSized(time);
+        surface.SetView(1_000, 2_000, WebMercator.ZoomZeroResolution / 1024);
+        var started = 0;
+        surface.AnimationStarted += (_, _) => started++;
+        var viewChanged = 0;
+        surface.ViewChanged += (_, _) => viewChanged++;
+        var before = surface.View.Resolution;
+
+        surface.ZoomByWheel(120, new PanZoomPoint(100, 100));
+
+        Assert.Equal(1, started);
+        Assert.Equal(before, surface.View.Resolution);
+        time.Advance(TimeSpan.FromMilliseconds(100));
+        Assert.True(surface.AdvanceAnimation());
+        Assert.InRange(surface.View.Resolution, before / 2, before);
+        time.Advance(TimeSpan.FromSeconds(1));
+        Assert.False(surface.AdvanceAnimation());
+        Assert.Equal(before / 2, surface.View.Resolution, Epsilon);
+        Assert.True(viewChanged >= 2);
+    }
+
+    [Fact]
+    public void DisposingStopsARunningMotion()
+    {
+        var time = new ManualTimestampProvider();
+        var surface = CreateSized(time);
+        surface.ZoomByWheel(120, new PanZoomPoint(100, 100));
+
+        surface.Dispose();
+
+        Assert.False(surface.AdvanceAnimation());
     }
 
     [Fact]
