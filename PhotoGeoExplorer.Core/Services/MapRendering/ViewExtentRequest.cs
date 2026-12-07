@@ -62,7 +62,7 @@ internal sealed class ViewExtentRequest
 
     /// <summary>
     /// 描画可能な要求を作る。視点のサイズが未確定（0 や非数）のときは作らず false を返す。
-    /// Mapsui はサイズ確定前にも視点変更を通知するため、通知側で例外にしないよう作成の失敗を戻り値で表す。
+    /// 表示面はサイズ確定前にも視点変更を通知し得るため、通知側で例外にしないよう作成の失敗を戻り値で表す。
     /// </summary>
     public static bool TryCreate(
         double centerX,

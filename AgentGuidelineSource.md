@@ -16,7 +16,7 @@
 
 ## プロジェクト概要
 - PhotoGeoExplorer は、写真の位置情報（GPS/EXIF）を地図上に表示する Windows デスクトップアプリです。
-- 地図描画は Mapsui を使用します。
+- 地図は SkiaSharp を使う自前の表示面（`PhotoGeoExplorer/Panes/Map/SkiaAdapter`）で描画します。ベクター地図の描画は PhotoMapStudio.Rendering を使います。
 - WebView2 は主にヘルプ表示などの補助用途で使用します。
 - 配布は Microsoft Store（MSIX）を基準とし、MSI インストーラー配布は廃止済みです。
 

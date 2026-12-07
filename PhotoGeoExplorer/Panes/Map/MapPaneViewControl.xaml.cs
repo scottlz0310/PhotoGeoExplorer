@@ -210,8 +210,8 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
         }
     }
 
-    // Mapsui の MapControl.GetPixelDensity() は「描画面の画素幅 ÷ 表示幅」で、表示倍率の変更の直後は 2 つの値の更新が
-    // 追いつかず、古い値や中途半端な比になる（XamlRoot.Changed で読むと、その後も訂正されない）。
+    // 「描画面の画素幅 ÷ 表示幅」は、表示倍率の変更の直後は 2 つの値の更新が追いつかず、古い値や中途半端な比になる
+    // （XamlRoot.Changed で読むと、その後も訂正されない）。
     // 表示倍率の変更の時点で更新済みの XamlRoot.RasterizationScale を、画素密度の唯一の取得元にする
     private double? GetPixelDensity() => XamlRoot?.RasterizationScale;
 

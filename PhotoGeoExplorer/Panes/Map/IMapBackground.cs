@@ -5,7 +5,7 @@ namespace PhotoGeoExplorer.Panes.Map;
 
 /// <summary>
 /// 地図の背景。ラスタ・ベクターなど描き方の違いを隠し、<see cref="MapPaneViewModel"/> は背景の種類を知らずに扱う。
-/// 地図ライブラリ（Mapsui）の型は出さない。表示面（<see cref="IMapSurface"/>）が背景を地図へ載せる。
+/// 描画の型は出さない。表示面（<see cref="IMapSurface"/>）が背景を地図へ載せる。
 /// </summary>
 internal interface IMapBackground : IDisposable
 {

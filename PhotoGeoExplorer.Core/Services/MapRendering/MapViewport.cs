@@ -117,7 +117,7 @@ internal sealed class MapViewport
     /// </summary>
     /// <remarks>
     /// ズームの上下限を優先する。範囲が階層 0 の解像度でも表示面に収まらない（狭い表示面に世界規模の範囲を指定した）ときは、
-    /// 階層 0 で止めて中心だけを範囲の中心へ合わせるので、範囲の端は画面の外に残る（現行の Mapsui の <c>ZoomToBox</c> と同じ）。
+    /// 階層 0 で止めて中心だけを範囲の中心へ合わせるので、範囲の端は画面の外に残る（v1.x の Mapsui の <c>ZoomToBox</c> と同じ）。
     /// </remarks>
     internal void FitBounds(double minX, double minY, double maxX, double maxY)
     {

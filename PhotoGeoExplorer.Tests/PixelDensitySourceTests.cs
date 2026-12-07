@@ -9,7 +9,7 @@ namespace PhotoGeoExplorer.Tests;
 
 /// <summary>
 /// 実行中に表示倍率を変えたときにだけ起きる、画素密度の取得元の誤りを防ぐ。
-/// Mapsui の <c>MapControl.GetPixelDensity()</c> は「描画面の画素幅 ÷ 表示幅」で、表示倍率の変更の直後は
+/// 地図のコントロールから取る画素密度（v1.x の <c>GetPixelDensity()</c>）は「描画面の画素幅 ÷ 表示幅」で、表示倍率の変更の直後は
 /// 2 つの値の更新が追いつかない。<c>XamlRoot.Changed</c> で読むと古い値や中途半端な比になり、ベクター地図が
 /// 古い密度で描かれたままになる（#358）。画素密度は <c>XamlRoot.RasterizationScale</c> から取る
 /// </summary>
@@ -30,7 +30,7 @@ public static partial class PixelDensitySourceTests
         Assert.NotEmpty(sources);
         Assert.True(
             violations.Count == 0,
-            "GetPixelDensity() を他のオブジェクトから呼んでいます（Mapsui の MapControl の値は、表示倍率の変更の直後は古い値を返します。"
+            "GetPixelDensity() を他のオブジェクトから呼んでいます（コントロール側の値は、表示倍率の変更の直後は古い値になり得ます。"
             + "XamlRoot.RasterizationScale を使ってください）: " + string.Join(", ", violations));
     }
 
@@ -61,7 +61,7 @@ public static partial class PixelDensitySourceTests
     [InlineData("newBackground.Attach(_map, GetPixelDensity);")]
     [InlineData("_getPixelDensity = getPixelDensity;")]
     [InlineData("var density = XamlRoot.RasterizationScale;")]
-    [InlineData("// Mapsui の MapControl.GetPixelDensity() は更新が追いつかない")]
+    [InlineData("// MapControl.GetPixelDensity() は更新が追いつかない")]
     [InlineData("/* mapControl.GetPixelDensity() は使わない */ var density = GetPixelDensity();")]
     [InlineData("/*\n * control.GetPixelDensity() の説明\n */\nvar density = GetPixelDensity();")]
     [InlineData("var density = GetPixelDensity(); // MapControl.GetPixelDensity() は使わない")]
@@ -71,7 +71,7 @@ public static partial class PixelDensitySourceTests
     /// <summary>
     /// ソースが、他のオブジェクトに対する <c>GetPixelDensity()</c> の呼び出しを含むか。
     /// コメントは対象にしない（理由を説明するコメントが API 名に触れるため）。自前のメソッド（View・ViewModel の private な
-    /// <c>GetPixelDensity</c>）は、レシーバーなしか <c>this</c> / <c>base</c> で呼ぶので許容し、Mapsui の MapControl / IMapControl の値は、
+    /// <c>GetPixelDensity</c>）は、レシーバーなしか <c>this</c> / <c>base</c> で呼ぶので許容し、コントロール側の値は、
     /// 名前に依らず（フィールド名・ローカル変数名が何であっても）、<c>.</c>・<c>?.</c>、キャスト・インデクサー・<c>!</c> の後、
     /// 複数行にまたがる呼び出しも検出する
     /// </summary>

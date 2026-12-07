@@ -5,7 +5,7 @@ namespace PhotoGeoExplorer.Services.MapRendering;
 /// 画面にも保管にも依存しない純粋な計算で、タイルがあるかどうかは呼び出し側が渡す。
 /// </summary>
 /// <remarks>
-/// 階層の選び方は、現行の Mapsui（BruTile の <c>GetNearestLevel</c>）と同じにしてある。解像度の線形な距離が近い階層で、
+/// 階層の選び方は、v1.x の Mapsui（BruTile の <c>GetNearestLevel</c>）と同じにしてある。解像度の線形な距離が近い階層で、
 /// 同じ距離なら粗い側を取る。タイルの列挙は、表示範囲と正の面積で重なるものだけ。代替は、まず祖先（粗いタイルの一部を拡大）、無ければ子（細かいタイルを縮小）の順。
 /// 世界の外は描かず、端のタイルへ丸める。
 /// </remarks>

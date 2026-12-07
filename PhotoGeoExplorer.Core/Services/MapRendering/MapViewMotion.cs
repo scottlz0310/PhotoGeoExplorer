@@ -7,7 +7,7 @@ namespace PhotoGeoExplorer.Services.MapRendering;
 /// 描画の周期のたびに <see cref="Advance"/> を呼ぶと、その時刻の視点を反映する。
 /// </summary>
 /// <remarks>
-/// 地図ライブラリ（Mapsui）と同じく、同時に動くのは 1 つだけ。新しい慣性やホイールの補間は、動いているものを置き換える（補間は、途中の視点から始める）。
+/// v1.x の地図ライブラリ（Mapsui）と同じく、同時に動くのは 1 つだけ。新しい慣性やホイールの補間は、動いているものを置き換える（補間は、途中の視点から始める）。
 /// ドラッグなどで視点を直接動かすときは、先に <see cref="Cancel"/> で止める。UI スレッドから使う。
 /// </remarks>
 internal sealed class MapViewMotion

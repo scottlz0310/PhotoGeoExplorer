@@ -14,7 +14,7 @@ namespace PhotoGeoExplorer.Panes.Map;
 /// <summary>
 /// 地図ヘッダーに表示する現在の論理ズームレベルと詳細ツールチップの ViewModel（#364）。
 /// 状態の出所は #363 の <see cref="IMapViewController"/> / <see cref="MapViewStatus"/> と共有し、
-/// Mapsui の型に依存しない。任意スレッドからの高頻度な状態通知を UI スレッドへ移して間引く。
+/// 描画の型に依存しない。任意スレッドからの高頻度な状態通知を UI スレッドへ移して間引く。
 /// </summary>
 internal sealed class MapZoomIndicatorViewModel : BindableBase, IDisposable
 {

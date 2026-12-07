@@ -53,17 +53,12 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.0" />
-    <PackageReference Include="Mapsui" Version="5.2.0" />
-    <PackageReference Include="Mapsui.WinUI" Version="5.2.0" />
-    <PackageReference Include="Mapsui.Nts" Version="5.2.0" />
-    <PackageReference Include="Mapsui.Rendering.Skia" Version="5.2.0" />
-    <PackageReference Include="NetTopologySuite" Version="2.6.0" />
     <PackageReference Include="PhotoMapStudio.Rendering" Version="0.6.0" />
-    <!-- Mapbox のロゴ（SVG）を自前の表示面で描く。いまは Mapsui.Rendering.Skia が同じ版を引くが、Mapsui を外した後も残すため直接参照する -->
+    <!-- Mapbox のロゴ（SVG）を地図の上に描く -->
     <PackageReference Include="Svg.Skia" Version="5.2.5" />
   </ItemGroup>
 
-  <!-- Mapsui が引く Skia 系の版と PhotoMapStudio.Rendering が依存する版が食い違うと、実行時に失敗し得る。
+  <!-- 地図の表示面が使う Skia 系の版と、PhotoMapStudio.Rendering が依存する版が食い違うと、実行時に失敗し得る。
        そのため Skia 系 5 本は同じ版にそろえて明示する。Renovate は C# の依存関係として一括で更新するので、
        Rendering の依存（下限）より新しい版へ先に上がることがある。NuGet の依存は下限指定のため解決でき、
        食い違いは CI・E2E で検出する（許容する判断と根拠は #369） -->

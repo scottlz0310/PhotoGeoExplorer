@@ -1,7 +1,7 @@
 namespace PhotoGeoExplorer.Services.MapRendering;
 
 /// <summary>
-/// 表示範囲画像の描画を、背景スレッドで 1 つずつ実行する。Mapsui にも WinUI にも依存しない。
+/// 表示範囲画像の描画を、背景スレッドで 1 つずつ実行する。描画エンジンにも WinUI にも依存しない。
 /// <list type="bullet">
 /// <item>未着手の要求は最新の 1 件で置き換える（待ち行列は持たない）。</item>
 /// <item>実行中の描画は原則として完走させる。要求のたびにキャンセルすると、連続したパン・ズームの間は確定描画が
@@ -11,8 +11,8 @@ namespace PhotoGeoExplorer.Services.MapRendering;
 /// <item>描画は 1 つずつ逐次に走るので、結果は世代の昇順に届く。最新の要求と互換でない・範囲が重ならない古い結果は
 /// 破棄し、古い画像への巻き戻りを防ぐ。</item>
 /// </list>
-/// <see cref="Submit"/> は任意のスレッドから呼べ、破棄後も例外を投げない。Mapsui はアニメーション中の視点変更を
-/// UI スレッド以外で通知するため、通知ハンドラから呼べることが要件になる。
+/// <see cref="Submit"/> は任意のスレッドから呼べ、破棄後も例外を投げない。視点変更の通知ハンドラから
+/// 直接呼べるように、呼び出すスレッドを限定しない。
 /// </summary>
 internal sealed class ViewExtentRenderCoordinator<T> : IDisposable
     where T : class, IDisposable

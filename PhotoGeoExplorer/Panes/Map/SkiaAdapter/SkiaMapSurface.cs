@@ -18,7 +18,7 @@ namespace PhotoGeoExplorer.Panes.Map.SkiaAdapter;
 /// </remarks>
 internal sealed class SkiaMapSurface : IMapSurface
 {
-    // Mapsui の既定のズーム段階（階層 0〜19）に合わせる
+    // Web メルカトルの一般的な配信の階層（0〜19）に合わせる
     internal const int MaxLevel = 19;
 
     private readonly MapViewport _viewport = new(MaxLevel);
@@ -156,7 +156,7 @@ internal sealed class SkiaMapSurface : IMapSurface
             maxY = Math.Max(maxY, y);
         }
 
-        // 端のマーカーが縁に張り付かないよう、範囲の 1 割の余白を足す。1 点だけなら、一定の余白で寄る（Mapsui の表示面と同じ）
+        // 端のマーカーが縁に張り付かないよう、範囲の 1 割の余白を足す。1 点だけなら、一定の余白で寄る
         var padding = Math.Max(maxX - minX, maxY - minY) * 0.1;
         if (padding <= 0)
         {

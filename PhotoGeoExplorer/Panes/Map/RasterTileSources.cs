@@ -54,7 +54,7 @@ internal static class RasterTileSources
 
     /// <summary>
     /// 画面の表示で使う配信元。同時取得数の上限は保ち、要求の間隔は空けない（#389 順序 7）。
-    /// 同時取得数は、現行の表示（Mapsui。同時 4 件・間隔なし）を超えない。要求の総数は、ズーム操作の途中の階層も要求する分、現行より多い。
+    /// 同時取得数は、v1.x の表示（同時 4 件・間隔なし）を超えない。拡大・縮小の途中の階層は要求しないので、要求の総数も同程度。
     /// 地図画像の保存は、間隔を空ける元の配信元を使う。
     /// </summary>
     internal static TileSource WithoutRequestInterval(TileSource source)

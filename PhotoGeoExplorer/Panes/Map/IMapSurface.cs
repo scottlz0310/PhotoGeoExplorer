@@ -9,15 +9,15 @@ using PhotoGeoExplorer.Services.PanZoom;
 namespace PhotoGeoExplorer.Panes.Map;
 
 /// <summary>
-/// 地図の表示面。View と ViewModel はこの契約だけを見て、地図ライブラリ（Mapsui）の型を知らない（#362）。
-/// 実装は <c>MapsuiAdapter</c> に置く。UI スレッドから使う（<see cref="View"/> の読み取りと <see cref="ViewChanged"/> を除く）。
+/// 地図の表示面。View と ViewModel はこの契約だけを見て、描画の型を知らない（#362）。
+/// 実装は <c>SkiaAdapter</c> に置く。UI スレッドから使う（<see cref="View"/> の読み取りを除く）。
 /// </summary>
 internal interface IMapSurface : IDisposable
 {
     /// <summary>現在の視点。任意のスレッドから読める。</summary>
     MapViewState View { get; }
 
-    /// <summary>視点が変わったとき。アニメーション中は UI 以外のスレッドから呼ばれる。</summary>
+    /// <summary>視点が変わったとき。</summary>
     event EventHandler? ViewChanged;
 
     /// <summary>

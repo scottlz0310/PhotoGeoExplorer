@@ -1,5 +1,4 @@
 using System;
-using Mapsui.Utilities;
 using PhotoGeoExplorer.Services.MapRendering;
 using Xunit;
 
@@ -19,7 +18,7 @@ public sealed class WheelZoomPlannerTests
     [InlineData(120, 3.0, 1.5)]
     // 縮小の目標 5 は、最も近い大きい段階 8 から半段階以上離れる（0.678）ので、そのまま
     [InlineData(-120, 2.5, 5.0)]
-    // 縮小の目標 6 は、段階 8 に半段階以内（0.415）なので、段階へ寄せる。Mapsui は式の誤りで、ここでは寄せない
+    // 縮小の目標 6 は、段階 8 に半段階以内（0.415）なので、段階へ寄せる（v1.x の地図ライブラリは式の誤りで寄せなかった）
     [InlineData(-120, 3.0, 8.0)]
     // 段階の外（最も拡大した段階より先）は、そのまま
     [InlineData(120, 0.5, 0.25)]
@@ -63,21 +62,6 @@ public sealed class WheelZoomPlannerTests
         var planner = new WheelZoomPlanner(new ManualTimestampProvider(), Animation);
 
         Assert.Equal(expected, planner.NextResolution(delta, current, [], null, null), 1e-12);
-    }
-
-    // 拡大は、Mapsui の ZoomHelper と同じ結果になる（縮小は Mapsui の式の誤りのため、ここでは比べない）
-    [Fact]
-    public void ZoomingInMatchesTheMapLibrarysSteps()
-    {
-        for (var current = 0.3; current < 20; current *= 1.07)
-        {
-            var planner = new WheelZoomPlanner(new ManualTimestampProvider(), Animation);
-
-            Assert.Equal(
-                ZoomHelper.GetResolutionToZoomIn(Levels, current),
-                planner.NextResolution(120, current, Levels, null, null),
-                1e-12);
-        }
     }
 
     [Fact]

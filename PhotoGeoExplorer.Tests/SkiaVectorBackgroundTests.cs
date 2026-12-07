@@ -208,6 +208,64 @@ public sealed class SkiaVectorBackgroundTests
         Assert.True(Volatile.Read(ref notifications) >= 2);
     }
 
+    // 描画に失敗した視点は、反映の完了を通知しない。次の視点の描画は続く
+    [Fact]
+    public async Task AFailedRenderIsNotReportedAsRenderedAndLaterViewsAreStillDrawn()
+    {
+        using var renderer = new FakeRenderer { Failure = new InvalidOperationException("boom") };
+        using var background = Create(renderer);
+        var invalidated = new SemaphoreSlim(0);
+        background.Invalidated += (_, _) => invalidated.Release();
+        var rendered = 0;
+        background.FrameRendered += (_, _) => rendered++;
+
+        using (Render(background, View()))
+        {
+        }
+
+        await renderer.NextRequestAsync().ConfigureAwait(true);
+        await WaitForAsync(() => !background.IsBusy).ConfigureAwait(true);
+        background.OnFramePainted();
+        Assert.Equal(0, rendered);
+
+        renderer.Failure = null;
+        using (Render(background, View(centerX: 50)))
+        {
+        }
+
+        Assert.True(await invalidated.WaitAsync(Timeout).ConfigureAwait(true));
+        using var bitmap = Render(background, View(centerX: 50));
+        Assert.Equal(Drawn, bitmap.GetPixel(50, 50));
+    }
+
+    // タイルが欠けた画像も表示し、欠けがなくなった後の画像へ置き換わる
+    [Fact]
+    public async Task AnImageWithMissingTilesIsShownAndLaterViewsAreStillDrawn()
+    {
+        using var renderer = new FakeRenderer { UnavailableTileCount = 1 };
+        using var background = Create(renderer);
+        var invalidated = new SemaphoreSlim(0);
+        background.Invalidated += (_, _) => invalidated.Release();
+
+        using (Render(background, View()))
+        {
+        }
+
+        Assert.True(await invalidated.WaitAsync(Timeout).ConfigureAwait(true));
+        using (var incomplete = Render(background, View()))
+        {
+            Assert.Equal(Drawn, incomplete.GetPixel(50, 50));
+        }
+
+        renderer.UnavailableTileCount = 0;
+        using (Render(background, View(centerX: 50)))
+        {
+        }
+
+        Assert.True(await invalidated.WaitAsync(Timeout).ConfigureAwait(true));
+        Assert.Equal(2, renderer.CallCount);
+    }
+
     [Fact]
     public void AnEmptyViewRequestsNothing()
     {
@@ -290,6 +348,10 @@ public sealed class SkiaVectorBackgroundTests
 
         public Task? BlockNextCall { get; set; }
 
+        public Exception? Failure { get; set; }
+
+        public int UnavailableTileCount { get; set; }
+
         public async Task<VectorViewResult> RenderViewAsync(VectorViewRequest request, CancellationToken cancellationToken = default)
         {
             Interlocked.Increment(ref _callCount);
@@ -305,9 +367,14 @@ public sealed class SkiaVectorBackgroundTests
                 await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
             }
 
+            if (Failure is { } failure)
+            {
+                throw failure;
+            }
+
             using var bitmap = new SKBitmap(request.PixelWidth, request.PixelHeight);
             bitmap.Erase(Drawn);
-            return new VectorViewResult(SKImage.FromBitmap(bitmap), requestedTileCount: 1, unavailableTileCount: 0);
+            return new VectorViewResult(SKImage.FromBitmap(bitmap), requestedTileCount: 1, UnavailableTileCount);
         }
 
         public Task<VectorViewRequest> NextRequestAsync()

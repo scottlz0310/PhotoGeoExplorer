@@ -82,7 +82,7 @@ internal static class MapAttributionLayout
     internal const double LinkHeight = TextSize + (2 * VerticalPadding);
 
     /// <summary>
-    /// 項目を、下の行から、各行は右の項目から並べた位置。画面（Mapsui のウィジェット・自前の描画）が同じ配置を使う。
+    /// 項目を、下の行から、各行は右の項目から並べた位置。画面の描画と、押せる範囲の判定が同じ配置を使う。
     /// </summary>
     /// <param name="descriptor">背景の定義</param>
     /// <param name="measureWidth">文言から項目の幅（余白を含む）を求める。既定は <see cref="MeasureWidth"/></param>

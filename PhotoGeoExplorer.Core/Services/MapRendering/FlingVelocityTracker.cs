@@ -5,7 +5,7 @@ namespace PhotoGeoExplorer.Services.MapRendering;
 /// 直近 <see cref="WindowSeconds"/> 秒の位置の履歴から速さ（論理ピクセル／秒）を求める。
 /// </summary>
 /// <remarks>
-/// 地図ライブラリの追跡（Mapsui の <c>FlingTracker</c>）と同じ閾値・窓で、地図ライブラリに依存しない形へ移したもの。
+/// v1.x の地図ライブラリの追跡（Mapsui の <c>FlingTracker</c>）と同じ閾値・窓で、地図ライブラリに依存しない形へ移したもの。
 /// 時刻は <see cref="TimeProvider"/> の単調な時計から取るため、時計の調整や夏時間の影響を受けない。
 /// </remarks>
 internal sealed class FlingVelocityTracker

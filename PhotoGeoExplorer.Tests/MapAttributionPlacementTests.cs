@@ -1,10 +1,6 @@
-using System;
 using System.Linq;
-using Mapsui;
-using Mapsui.Widgets.ButtonWidgets;
 using PhotoGeoExplorer.Models;
 using PhotoGeoExplorer.Panes.Map;
-using PhotoGeoExplorer.Panes.Map.MapsuiAdapter;
 using Xunit;
 
 namespace PhotoGeoExplorer.Tests;
@@ -72,34 +68,58 @@ public sealed class MapAttributionPlacementTests
         Assert.Equal(MapAttributionLayout.LogoHeight, bottom - top, 1e-9);
     }
 
-    // 自前の描画と、現行の Mapsui のウィジェットが、同じ位置に項目を置くことを、すべての背景で確かめる
+    // 示した最小の大きさで、文言とロゴが画像の中に収まり、互いに重ならないことを、すべての背景で確かめる
     [Theory]
     [MemberData(nameof(AllBackgrounds))]
-    public void PlacementMatchesTheMapsuiWidgets(int type)
+    public void AttributionFitsTheRequiredSizeWithoutOverlap(int type)
     {
-        var sourceType = (MapTileSourceType)type;
-        var descriptor = MapBackgroundCatalog.Get(sourceType);
+        var descriptor = MapBackgroundCatalog.Get((MapTileSourceType)type);
         var (width, height) = MapAttributionLayout.GetRequiredSize(descriptor);
-        width = Math.Max(width, 400);
-        using var map = new Map();
-        map.Navigator.SetSize(width, height);
-        new MapAttributionPresenter().Attach(map, sourceType);
-        using var stream = MapsuiMapImageRenderer.RenderPng(map, [.. map.Layers], map.Navigator.Viewport, 1f);
 
-        var drawn = map.GetWidgetsOfMapAndLayers()
-            .OfType<HyperlinkWidget>()
-            .Where(widget => widget.Envelope is not null && !string.IsNullOrEmpty(widget.Text))
+        var boxes = MapAttributionLayout.PlaceLinks(descriptor)
+            .Select(placement => MapAttributionLayout.GetLinkRect(placement, width, height))
+            .ToList();
+
+        Assert.Equal(descriptor.AttributionLinks.Count, boxes.Count);
+        if (descriptor.ShowsMapboxLogo)
+        {
+            boxes.Add(MapAttributionLayout.GetLogoRect(height));
+        }
+
+        Assert.All(boxes, box =>
+        {
+            Assert.True(box.Left >= 0 && box.Right <= width, $"x: {box.Left}-{box.Right} / {width}");
+            Assert.True(box.Top >= 0 && box.Bottom <= height, $"y: {box.Top}-{box.Bottom} / {height}");
+        });
+        for (var first = 0; first < boxes.Count; first++)
+        {
+            for (var second = first + 1; second < boxes.Count; second++)
+            {
+                var a = boxes[first];
+                var b = boxes[second];
+                Assert.False(
+                    a.Left < b.Right - 1e-6 && b.Left < a.Right - 1e-6 && a.Top < b.Bottom - 1e-6 && b.Top < a.Bottom - 1e-6,
+                    $"{a} / {b}");
+            }
+        }
+    }
+
+    // 合成の背景は、航空写真の出典の行の下に、道路データの出典の行を置く
+    [Theory]
+    [InlineData(MapTileSourceType.EsriWorldImageryRoads)]
+    [InlineData(MapTileSourceType.MapboxSatelliteRoads)]
+    internal void CompositeBackgroundShowsImageryAndRoadCreditsOnSeparateRows(MapTileSourceType sourceType)
+    {
+        var descriptor = MapBackgroundCatalog.Get(sourceType);
+
+        var bottoms = MapAttributionLayout.PlaceLinks(descriptor)
+            .OrderBy(placement => placement.LinkIndex)
+            .Select(placement => placement.BottomOffset)
             .ToArray();
 
-        foreach (var placement in MapAttributionLayout.PlaceLinks(descriptor))
-        {
-            var (left, top, right, bottom) = MapAttributionLayout.GetLinkRect(placement, width, height);
-            var widget = drawn.Single(w => w.Text == descriptor.AttributionLinks[placement.LinkIndex].Text);
-            var box = widget.Envelope!;
-            Assert.Equal(left, box.MinX, 1.0);
-            Assert.Equal(right, box.MaxX, 1.0);
-            Assert.Equal(bottom, box.MaxY, 1.0);
-            Assert.Equal(top, box.MinY, 1.0);
-        }
+        var imageryCount = descriptor.AttributionRows[0];
+        var imagery = Assert.Single(bottoms.Take(imageryCount).Distinct());
+        var roads = Assert.Single(bottoms.Skip(imageryCount).Distinct());
+        Assert.True(imagery > roads);
     }
 }

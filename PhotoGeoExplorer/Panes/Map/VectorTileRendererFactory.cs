@@ -6,7 +6,7 @@ using PhotoGeoExplorer.Services;
 namespace PhotoGeoExplorer.Panes.Map;
 
 /// <summary>
-/// ベクターで描く背景（OpenFreeMap の通常・道路名優先・航空写真に重ねる道路）の描画器を作る。描画エンジン（Mapsui・自前の Skia）に共通。
+/// ベクターで描く背景（OpenFreeMap の通常・道路名優先・航空写真に重ねる道路）の描画器を作る。
 /// </summary>
 internal static class VectorTileRendererFactory
 {

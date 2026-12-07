@@ -9,7 +9,7 @@ internal sealed record MapViewCommandResult(
     string? Error = null);
 
 /// <summary>
-/// Mapsui の型を公開せずに地図の表示状態を取得・変更する契約（#362 / #363 / #364）。
+/// 描画の型を公開せずに地図の表示状態を取得・変更する契約（#362 / #363 / #364）。
 /// </summary>
 internal interface IMapViewController
 {

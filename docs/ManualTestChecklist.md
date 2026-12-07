@@ -20,6 +20,11 @@
 - 画像プレビューで、タッチ画面・タッチパッドのピンチ操作で拡大・縮小できる
 - 地図が表示され、ピンが表示される
 
+## 以前の版からの更新（#389）
+
+- v1.x で OpenStreetMap などのラスタ地図を表示した環境で起動すると、`%LocalAppData%\PhotoGeoExplorer\Cache\Tiles` の直下の `OpenStreetMap`・`EsriWorldImagery`・`GsiStandard`・`GsiPale`・`GsiPhoto` が削除される
+- `Raster`・`OpenFreeMapVector`・`GsiVector` は残り、地図は表示される
+
 ## フォルダー選択の履歴（#235・#262）
 
 実写真を使わず、検証用の JPEG 複数枚と移動・コピー先フォルダーを用意する。

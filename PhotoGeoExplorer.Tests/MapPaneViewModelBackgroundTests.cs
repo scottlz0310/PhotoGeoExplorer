@@ -5,12 +5,9 @@ using System.Linq;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
-using Mapsui;
-using Mapsui.Layers;
-using Mapsui.Rendering;
 using PhotoGeoExplorer.Models;
 using PhotoGeoExplorer.Panes.Map;
-using PhotoGeoExplorer.Panes.Map.MapsuiAdapter;
+using PhotoGeoExplorer.Panes.Map.SkiaAdapter;
 using PhotoGeoExplorer.Services;
 using PhotoGeoExplorer.Services.MapRendering;
 using PhotoGeoExplorer.State;
@@ -24,49 +21,23 @@ namespace PhotoGeoExplorer.Tests;
 public sealed class MapPaneViewModelBackgroundTests
 {
     [Fact]
-    public void SwitchTileSourceReplacesBackgroundLayersBelowTheMarkerLayer()
+    public void SwitchTileSourceShowsTheNewBackgroundAndDisposesThePreviousOne()
     {
         var service = new FakeBackgroundMapPaneService();
-        var viewModel = CreateInitializedViewModel(service, new RecordingImageService(), out var map, out var marker);
+        var viewModel = CreateInitializedViewModel(service, new RecordingImageService(), out var surface);
 
         try
         {
             viewModel.SwitchTileSource(MapTileSourceType.OpenStreetMap);
             var first = Assert.Single(service.Created);
-            Assert.Equal<ILayer>([.. first.Layers, marker], map.Layers.ToArray());
+            Assert.Same(first, surface.Background);
 
             viewModel.SwitchTileSource(MapTileSourceType.EsriWorldImagery);
             var second = service.Created[1];
 
-            Assert.Equal<ILayer>([.. second.Layers, marker], map.Layers.ToArray());
+            Assert.Same(second, surface.Background);
             Assert.Equal(1, first.DisposeCount);
             Assert.Equal(0, second.DisposeCount);
-        }
-        finally
-        {
-            viewModel.Cleanup();
-        }
-    }
-
-    [Fact]
-    public void SwitchTileSourceAttachesTheNewBackgroundToTheMapWithTheLatestPixelDensity()
-    {
-        var service = new FakeBackgroundMapPaneService();
-        var viewModel = CreateInitializedViewModel(service, new RecordingImageService(), out var map, out _);
-
-        try
-        {
-            viewModel.UpdatePixelDensity(1.5);
-            viewModel.SwitchTileSource(MapTileSourceType.OpenFreeMapVector);
-
-            var background = Assert.Single(service.Created);
-            Assert.Equal(1, background.AttachCount);
-            Assert.Same(map, background.AttachedMap);
-            Assert.Equal(1.5, background.GetPixelDensity!());
-
-            // 密度の取得関数は、あとから更新された値を返す（背景が毎回の描画要求で読む）
-            viewModel.UpdatePixelDensity(2.0);
-            Assert.Equal(2.0, background.GetPixelDensity());
         }
         finally
         {
@@ -120,7 +91,7 @@ public sealed class MapPaneViewModelBackgroundTests
     public void SwitchTileSourceRequestsTheSelectedSourceAndProvidesAWayToReachTheUiThread()
     {
         var service = new FakeBackgroundMapPaneService();
-        var viewModel = CreateInitializedViewModel(service, new RecordingImageService(), out _, out _);
+        var viewModel = CreateInitializedViewModel(service, new RecordingImageService(), out _);
 
         try
         {
@@ -139,24 +110,18 @@ public sealed class MapPaneViewModelBackgroundTests
     }
 
     [Fact]
-    public void PixelDensityChangeIsForwardedOnlyToTheCurrentBackgroundAndOnlyWhenTheValueChanges()
+    public void PixelDensityChangeIsForwardedToTheSurface()
     {
         var service = new FakeBackgroundMapPaneService();
-        var viewModel = CreateInitializedViewModel(service, new RecordingImageService(), out _, out _);
+        var viewModel = CreateInitializedViewModel(service, new RecordingImageService(), out var surface);
 
         try
         {
-            viewModel.SwitchTileSource(MapTileSourceType.OpenStreetMap);
-            viewModel.SwitchTileSource(MapTileSourceType.OpenFreeMapVector);
-            var replaced = service.Created[0];
-            var current = service.Created[1];
+            viewModel.UpdatePixelDensity(1.75);
+            Assert.Equal(1.75, surface.PixelDensity);
 
-            viewModel.UpdatePixelDensity(1.5);
-            viewModel.UpdatePixelDensity(1.5);
             viewModel.UpdatePixelDensity(2.0);
-
-            Assert.Equal(2, current.PixelDensityChangedCount);
-            Assert.Equal(0, replaced.PixelDensityChangedCount);
+            Assert.Equal(2.0, surface.PixelDensity);
         }
         finally
         {
@@ -172,37 +137,14 @@ public sealed class MapPaneViewModelBackgroundTests
     public void InvalidPixelDensityIsIgnored(double invalid)
     {
         var service = new FakeBackgroundMapPaneService();
-        var viewModel = CreateInitializedViewModel(service, new RecordingImageService(), out _, out _);
+        var viewModel = CreateInitializedViewModel(service, new RecordingImageService(), out var surface);
 
         try
         {
-            viewModel.SwitchTileSource(MapTileSourceType.OpenFreeMapVector);
-            var background = Assert.Single(service.Created);
-
             viewModel.UpdatePixelDensity(invalid);
 
-            Assert.Equal(0, background.PixelDensityChangedCount);
             // 既定の 1.0 のまま
-            Assert.Equal(1.0, background.GetPixelDensity!());
-        }
-        finally
-        {
-            viewModel.Cleanup();
-        }
-    }
-
-    [Fact]
-    public void PixelDensityUpdateBeforeAnyBackgroundExistsIsKeptForTheFirstBackground()
-    {
-        var service = new FakeBackgroundMapPaneService();
-        var viewModel = CreateInitializedViewModel(service, new RecordingImageService(), out _, out _);
-
-        try
-        {
-            viewModel.UpdatePixelDensity(1.75);
-            viewModel.SwitchTileSource(MapTileSourceType.OpenFreeMapVector);
-
-            Assert.Equal(1.75, Assert.Single(service.Created).GetPixelDensity!());
+            Assert.Equal(1.0, surface.PixelDensity);
         }
         finally
         {
@@ -214,7 +156,7 @@ public sealed class MapPaneViewModelBackgroundTests
     public void BackgroundBusyChangesAreForwardedOnlyFromTheCurrentBackground()
     {
         var service = new FakeBackgroundMapPaneService();
-        var viewModel = CreateInitializedViewModel(service, new RecordingImageService(), out _, out _);
+        var viewModel = CreateInitializedViewModel(service, new RecordingImageService(), out _);
         var raised = 0;
         viewModel.BackgroundBusyChanged += (_, _) => raised++;
 
@@ -243,7 +185,7 @@ public sealed class MapPaneViewModelBackgroundTests
     public void CleanupDisposesTheBackground()
     {
         var service = new FakeBackgroundMapPaneService();
-        var viewModel = CreateInitializedViewModel(service, new RecordingImageService(), out _, out _);
+        var viewModel = CreateInitializedViewModel(service, new RecordingImageService(), out _);
         viewModel.SwitchTileSource(MapTileSourceType.OpenStreetMap);
         var background = Assert.Single(service.Created);
 
@@ -271,8 +213,8 @@ public sealed class MapPaneViewModelBackgroundTests
         {
             typeof(MapPaneViewModel).GetMethod("InitializeMapCore", flags)!.Invoke(viewModel, null);
             typeof(MapPaneViewModel).GetField("_isMapInitialized", flags)!.SetValue(viewModel, true);
-            var map = ((MapsuiMapSurface)viewModel.Surface!).Map;
-            map.Navigator.SetSize(800, 600);
+            var surface = (SkiaMapSurface)viewModel.Surface!;
+            surface.SetSize(800, 600);
             var initialBackground = Assert.Single(service.Created);
 
             // Busy → 非Busy だけでは RenderedSeq は増えない
@@ -282,11 +224,8 @@ public sealed class MapPaneViewModelBackgroundTests
             Assert.False(viewModel.ViewController.CurrentStatus.IsBusy);
             Assert.Equal(0, viewModel.ViewController.CurrentStatus.RenderedSeq);
 
-            // FrameRendered は BeginMapRender → 描画完了経由で採番される
-            var initialCompleted = ((MapsuiMapSurface)viewModel.Surface!).BeginMapRender(map.Navigator.Viewport, map.Layers.ToArray(), map.RenderService);
-            Assert.NotNull(initialCompleted);
-            Assert.Equal(0, viewModel.ViewController.CurrentStatus.RenderedSeq);
-            initialCompleted!();
+            // 表示用のコントロールは、描いた結果が画面へ出ると背景へ知らせる。そこで採番される
+            surface.Background!.OnFramePainted();
             Assert.Equal(1, viewModel.ViewController.CurrentStatus.RenderedSeq);
 
             // SetViewAsync は注入した IUiDispatcher 経由で UI スレッド実行される
@@ -307,12 +246,10 @@ public sealed class MapPaneViewModelBackgroundTests
             Assert.Equal("z17.5", viewModel.ZoomIndicator.ZoomText);
             Assert.NotNull(viewModel.ZoomIndicator.ZoomToolTip);
             var nextBackground = service.Created[1];
-            var nextCompleted = ((MapsuiMapSurface)viewModel.Surface!).BeginMapRender(map.Navigator.Viewport, map.Layers.ToArray(), map.RenderService);
-            Assert.NotNull(nextCompleted);
-            nextCompleted!();
+            surface.Background!.OnFramePainted();
             Assert.Equal(2, viewModel.ViewController.CurrentStatus.RenderedSeq);
-            Assert.Equal(1, initialBackground.BeginMapRenderCount);
-            Assert.Equal(1, nextBackground.BeginMapRenderCount);
+            Assert.Equal(1, initialBackground.FramePaintedCount);
+            Assert.Equal(1, nextBackground.FramePaintedCount);
 
             // 旧背景からの通知は無視される
             initialBackground.RaiseFrameRendered();
@@ -329,14 +266,11 @@ public sealed class MapPaneViewModelBackgroundTests
     private static MapPaneViewModel CreateInitializedViewModel(
         FakeBackgroundMapPaneService service,
         RecordingImageService imageService,
-        out Mapsui.Map map,
-        out MemoryLayer marker)
+        out SkiaMapSurface surface)
     {
         var viewModel = new MapPaneViewModel(service, new WorkspaceState(), imageService, static () => null, new InMemorySecretStore());
         var flags = BindingFlags.Instance | BindingFlags.NonPublic;
-        var surface = MapsuiMapSurface.Create();
-        map = surface.Map;
-        marker = map.Layers.OfType<MemoryLayer>().Single(layer => layer.Name == MapsuiMapSurface.MarkerLayerName);
+        surface = new SkiaMapSurface();
         typeof(MapPaneViewModel).GetField("_surface", flags)!.SetValue(viewModel, surface);
         typeof(MapPaneViewModel).GetField("_isMapInitialized", flags)!.SetValue(viewModel, true);
         return viewModel;
@@ -344,18 +278,17 @@ public sealed class MapPaneViewModelBackgroundTests
 
     private sealed class FakeBackgroundMapPaneService : IMapPaneService
     {
-        public List<FakeMapsuiBackground> Created { get; } = [];
+        public List<FakeSkiaBackground> Created { get; } = [];
 
         public List<MapBackgroundRequest> Requests { get; } = [];
 
         public (IMapBackground Background, IMapSurface Surface) InitializeMap(MapBackgroundRequest background)
         {
             Requests.Add(background);
-            var created = new FakeMapsuiBackground();
+            var created = new FakeSkiaBackground();
             Created.Add(created);
 
-            var surface = MapsuiMapSurface.Create();
-            return (created, surface);
+            return (created, new SkiaMapSurface());
         }
 
         public IMapImageExporter CreateImageExporter() => throw new NotSupportedException();
@@ -363,7 +296,7 @@ public sealed class MapPaneViewModelBackgroundTests
         public IMapBackground CreateBackground(MapBackgroundRequest background)
         {
             Requests.Add(background);
-            var created = new FakeMapsuiBackground();
+            var created = new FakeSkiaBackground();
             Created.Add(created);
             return created;
         }

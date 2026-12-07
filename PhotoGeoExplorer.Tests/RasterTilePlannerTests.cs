@@ -73,11 +73,10 @@ public sealed class RasterTilePlannerTests
         Assert.Equal(expectedLevel, planner.LevelFor(ZoomZero / Math.Pow(2, baseLevel) * factor));
     }
 
-    // 現行の Mapsui が使う BruTile の階層の選び方と、細かく刻んだ解像度のすべてで同じになる
+    // 細かく刻んだ解像度のすべてで、解像度の線形な距離が最も近い階層になる
     [Fact]
-    public void MatchesTheLevelBruTileChoosesForTheSameResolutions()
+    public void PicksTheLevelWithTheNearestResolution()
     {
-        var schema = new BruTile.Predefined.GlobalSphericalMercator(BruTile.YAxis.OSM, 0, 19);
         var planner = new RasterTilePlanner(0, 19);
 
         for (var step = 0; step <= 2000; step++)
@@ -85,7 +84,7 @@ public sealed class RasterTilePlannerTests
             // 階層 0 の解像度の 2 倍から、階層 19 の 1/4 までを、対数で等間隔に刻む
             var resolution = ZoomZero * Math.Pow(2, 1 - (step * (21.0 / 2000)));
 
-            var expected = BruTile.Utilities.GetNearestLevel(schema.Resolutions, resolution);
+            var expected = Enumerable.Range(0, 20).MinBy(level => Math.Abs((ZoomZero / Math.Pow(2, level)) - resolution));
 
             Assert.Equal(expected, planner.LevelFor(resolution));
         }
@@ -157,7 +156,7 @@ public sealed class RasterTilePlannerTests
         Assert.Equal(0, draw.Destination.Top, Epsilon);
     }
 
-    // 階層ちょうどの中間（解像度の線形な距離が同じ）は、浮動小数点の丸めによらず粗い階層になる。BruTile の選択とも一致する
+    // 階層ちょうどの中間（解像度の線形な距離が同じ）は、浮動小数点の丸めによらず粗い階層になる
     [Theory]
     [InlineData(0)]
     [InlineData(1)]
@@ -168,11 +167,9 @@ public sealed class RasterTilePlannerTests
     public void PicksTheCoarserLevelAtTheExactMidpoint(int coarseLevel)
     {
         var planner = new RasterTilePlanner(0, 19);
-        var schema = new BruTile.Predefined.GlobalSphericalMercator(BruTile.YAxis.OSM, 0, 19);
         var resolution = ZoomZero / Math.Pow(2, coarseLevel) * 0.75;
 
         Assert.Equal(coarseLevel, planner.LevelFor(resolution));
-        Assert.Equal(BruTile.Utilities.GetNearestLevel(schema.Resolutions, resolution), planner.LevelFor(resolution));
     }
 
     [Fact]

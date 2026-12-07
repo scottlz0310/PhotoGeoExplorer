@@ -1084,7 +1084,7 @@ ext{index}.jpg", isFolder: false))
         }
 
         public IMapBackground CreateBackground(MapBackgroundRequest background)
-            => new FakeMapsuiBackground { SourceType = background.SourceType };
+            => new FakeSkiaBackground { SourceType = background.SourceType };
 
         public Task<IReadOnlyList<(PhotoListItem Item, PhotoMetadata? Metadata)>> LoadPhotoMetadataAsync(
             IReadOnlyList<PhotoListItem> items,

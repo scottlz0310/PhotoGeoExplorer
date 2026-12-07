@@ -1,9 +1,9 @@
 ﻿Field,ID,Type (種類),default,en-us,ja-jp
 Description,2,テキスト,,"PhotoGeoExplorer is a Windows desktop application that displays geotagged photos on a map, allowing you to organize and explore your pictures by shooting location.
 This app requires the .NET Desktop Runtime to run. It is automatically provided when installing from the Microsoft Store.
-It targets Windows 10/11 and renders maps using WinUI 3 and Mapsui.","PhotoGeoExplorer は、GPS 情報（ジオタグ）を含む写真を地図上に表示し、撮影場所から写真を整理・探索できる Windows デスクトップアプリです。
+It targets Windows 10/11 and is built with WinUI 3.","PhotoGeoExplorer は、GPS 情報（ジオタグ）を含む写真を地図上に表示し、撮影場所から写真を整理・探索できる Windows デスクトップアプリです。
 このアプリを実行するには .NET Desktop Runtime が必要です。Microsoft Store からのインストール時に自動的に提供されます。
-Windows 10/11 を対象とし、WinUI 3 と Mapsui で地図を描画します。"
+Windows 10/11 を対象とし、WinUI 3 で作られています。"
 ReleaseNotes,3,テキスト,,"Release Notes (v1.13.0)
 - New: Image preview zoom and pan have been reworked. Drag to pan with inertia, pinch to zoom on touch screens and touchpads, and zoom with the mouse wheel around the cursor. Zooming out stops at the fit-to-window size
 - New: The map header now shows the current zoom level (it can be turned off in Settings)
@@ -321,7 +321,7 @@ Feature3,702,テキスト,,"- EXIF/GPS extraction, multi-selection map markers, 
 Feature4,703,テキスト,,"- Tooltip on map marker click (capture date/time, camera, filename, resolution, Google Maps link)",- 地図マーカークリック時のツールチップ（撮影日時、カメラ、ファイル名、解像度、Google Maps リンク）
 Feature5,704,テキスト,,- Switch between satellite tiles (Esri WorldImagery) and OpenStreetMap,- 衛星地図タイル（Esri WorldImagery）と OpenStreetMap の切り替え
 Feature6,705,テキスト,,"- Image preview (zoom/pan/maximize, previous/next navigation)",- 画像プレビュー（ズーム/パン/最大化、前後ナビ）
-Feature7,706,テキスト,,- Mapsui-based map rendering and offline tile cache,- Mapsui による地図表示とオフラインタイルキャッシュ
+Feature7,706,テキスト,,- Map display with an offline tile cache,- 地図表示とオフラインタイルキャッシュ
 Feature8,707,テキスト,,"- Settings persistence, language/theme switching, settings export/import",- 設定の永続化、言語/テーマ切替、設定のエクスポート/インポート
 Feature9,708,テキスト,,- File associations for .jpg/.jpeg/.png/.heic and launch with preview/map sync,- .jpg/.jpeg/.png/.heic のファイル関連付けと起動時のプレビュー/地図同期
 Feature10,709,テキスト,,- App log output to `%LocalAppData%\\PhotoGeoExplorer\\Logs\\app.log`,- `%LocalAppData%\\PhotoGeoExplorer\\Logs\\app.log` へのアプリログ出力
