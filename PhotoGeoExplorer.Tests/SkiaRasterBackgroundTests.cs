@@ -94,6 +94,58 @@ public sealed class SkiaRasterBackgroundTests
     }
 
     [Fact]
+    public void DoesNotRequestTilesWhilePinchingAndRequestsThemAfterwards()
+    {
+        var fetched = new List<TileKey>();
+        using var background = CreateImmediate(_ => SolidPng(SKColors.Red), fetched);
+        var raised = 0;
+        background.FrameRendered += (_, _) => raised++;
+        using var bitmap = new SKBitmap(256, 256);
+        using var canvas = new SKCanvas(bitmap);
+
+        background.Draw(canvas, WholeWorld, 1.0, new MapZooming(Destination: null));
+        background.OnFramePainted();
+
+        Assert.Empty(fetched);
+        Assert.False(background.IsBusy);
+        Assert.Equal(0, raised);
+
+        background.Draw(canvas, WholeWorld, 1.0);
+
+        Assert.Equal([new TileKey(0, 0, 0)], fetched);
+    }
+
+    [Fact]
+    public void DrawsTheTilesAtHandWhileZooming()
+    {
+        using var background = CreateImmediate(_ => SolidPng(SKColors.Red));
+        using var first = Render(background, WholeWorld, 1.0);
+        using var bitmap = new SKBitmap(256, 256);
+        using var canvas = new SKCanvas(bitmap);
+
+        background.Draw(canvas, WholeWorld with { Resolution = WholeWorld.Resolution / 2 }, 1.0, new MapZooming(Destination: null));
+
+        Assert.Equal(SKColors.Red, bitmap.GetPixel(128, 128));
+    }
+
+    [Fact]
+    public void RequestsOnlyTheDestinationTilesWhileTheWheelZooms()
+    {
+        var fetched = new List<TileKey>();
+        using var background = CreateImmediate(_ => SolidPng(SKColors.Red), fetched);
+        var halfway = WholeWorld with { Resolution = WholeWorld.Resolution / 2 };
+        using var bitmap = new SKBitmap(256, 256);
+        using var canvas = new SKCanvas(bitmap);
+
+        // 途中の視点は階層 1、行き先は階層 0。要求するのは行き先のタイルだけで、届いたものは途中の描画の代わりになる
+        background.Draw(canvas, halfway, 1.0, new MapZooming(WholeWorld));
+        background.Draw(canvas, halfway, 1.0, new MapZooming(WholeWorld));
+
+        Assert.Equal([new TileKey(0, 0, 0)], fetched);
+        Assert.Equal(SKColors.Red, bitmap.GetPixel(128, 128));
+    }
+
+    [Fact]
     public void RaisesFrameRenderedOnlyForTheFirstCompletePaintOfAView()
     {
         using var background = CreateImmediate(_ => SolidPng(SKColors.Red));

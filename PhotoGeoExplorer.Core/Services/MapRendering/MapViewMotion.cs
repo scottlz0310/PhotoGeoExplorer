@@ -35,6 +35,9 @@ internal sealed class MapViewMotion
     /// <summary>慣性またはホイールの補間が動いているか。</summary>
     internal bool IsRunning => _fling is not null || _transition is not null;
 
+    /// <summary>ホイールのズームの補間の行き先。補間していなければ <see langword="null"/>（慣性は、拡大・縮小しない）。</summary>
+    internal MapViewPose? ZoomTarget => _transition?.End;
+
     /// <summary>
     /// 慣性で滑らせる。速さが小さければ何もしない。動いていたものは止める。
     /// </summary>

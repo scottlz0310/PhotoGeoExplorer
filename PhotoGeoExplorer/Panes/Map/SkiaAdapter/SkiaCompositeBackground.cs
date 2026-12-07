@@ -67,7 +67,7 @@ internal sealed class SkiaCompositeBackground : ISkiaMapBackground
 
     public event EventHandler? FrameRendered;
 
-    public void Draw(SKCanvas canvas, MapViewState view, double pixelDensity)
+    public void Draw(SKCanvas canvas, MapViewState view, double pixelDensity, MapZooming? zooming = null)
     {
         ArgumentNullException.ThrowIfNull(canvas);
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -90,8 +90,8 @@ internal sealed class SkiaCompositeBackground : ISkiaMapBackground
             _lastPixelDensity = pixelDensity;
         }
 
-        _imagery.Draw(canvas, view, pixelDensity);
-        _overlay.Draw(canvas, view, pixelDensity);
+        _imagery.Draw(canvas, view, pixelDensity, zooming);
+        _overlay.Draw(canvas, view, pixelDensity, zooming);
     }
 
     public void OnFramePainted()

@@ -32,6 +32,7 @@ internal sealed class SkiaMapSurface : IMapSurface
     private double _pixelDensity = 1.0;
     private bool _panSuspended;
     private bool _flingBlocked;
+    private bool _pinching;
 
     /// <param name="timeProvider">慣性・補間の時刻を測る時計。<see langword="null"/> なら実際の時計</param>
     internal SkiaMapSurface(TimeProvider? timeProvider = null)
@@ -59,10 +60,28 @@ internal sealed class SkiaMapSurface : IMapSurface
     /// <summary>慣性またはホイールの補間が始まったとき。UI スレッドから呼ばれる。</summary>
     internal event EventHandler? AnimationStarted;
 
-    /// <summary>描き直しが要るとき（視点以外の、背景・選択枠の変化）。</summary>
+    /// <summary>描き直しが要るとき（視点以外の、背景・選択枠の変化と、拡大・縮小の終わり）。</summary>
     internal event EventHandler? Invalidated;
 
     public IReadOnlyList<MapMarker> Markers => _markers;
+
+    /// <summary>
+    /// 拡大・縮小の操作の途中なら、その状態。ホイールの補間中と、拡大を含むジェスチャーの指を離すまで。途中でなければ <see langword="null"/>。
+    /// </summary>
+    internal MapZooming? Zooming
+    {
+        get
+        {
+            if (_pinching)
+            {
+                return new MapZooming(Destination: null);
+            }
+
+            return _motion.ZoomTarget is { } target
+                ? new MapZooming(View with { CenterX = target.CenterX, CenterY = target.CenterY, Resolution = target.Resolution })
+                : null;
+        }
+    }
 
     /// <summary>表示中の背景。まだ無いときは <see langword="null"/>。</summary>
     internal ISkiaMapBackground? Background => Volatile.Read(ref _background);
@@ -83,11 +102,17 @@ internal sealed class SkiaMapSurface : IMapSurface
     /// 描画の周期ごとに呼ぶ。いまの時刻の視点を反映する。
     /// </summary>
     /// <returns>まだ動いていて、次の周期でも呼ぶべきとき true</returns>
-    internal bool AdvanceAnimation() => _motion.Advance();
+    internal bool AdvanceAnimation()
+    {
+        var wasZooming = Zooming is not null;
+        var running = _motion.Advance();
+        NotifyIfZoomEnded(wasZooming);
+        return running;
+    }
 
     public void SetView(double centerX, double centerY, double resolution)
     {
-        _motion.Cancel();
+        StopMotionAndPinch();
         _viewport.SetView(centerX, centerY, resolution);
     }
 
@@ -96,7 +121,7 @@ internal sealed class SkiaMapSurface : IMapSurface
         ArgumentNullException.ThrowIfNull(marker);
 
         _markers = [marker];
-        _motion.Cancel();
+        StopMotionAndPinch();
         _viewport.SetView(
             WebMercator.FromLongitude(marker.Longitude),
             WebMercator.FromLatitude(marker.Latitude),
@@ -138,7 +163,7 @@ internal sealed class SkiaMapSurface : IMapSurface
             padding = 500;
         }
 
-        _motion.Cancel();
+        StopMotionAndPinch();
         _viewport.FitBounds(minX - padding, minY - padding, maxX + padding, maxY + padding);
     }
 
@@ -179,7 +204,8 @@ internal sealed class SkiaMapSurface : IMapSurface
         }
 
         // 手で動かし始めたら、滑っている途中の慣性や補間は止める
-        _motion.Cancel();
+        StopMotion();
+        _pinching |= scaleFactor != 1;
 
         // パンを止めている間は、中心を基準に拡大し、動かさない。その間の動きは、慣性の速さに数えない
         if (_panSuspended)
@@ -199,6 +225,9 @@ internal sealed class SkiaMapSurface : IMapSurface
 
     public void CompleteGesture()
     {
+        var wasZooming = Zooming is not null;
+        _pinching = false;
+
         // 矩形選択は、ボタンを離すとパンの停止を解いてからここへ来るため、操作の途中で止めたことを覚えておく
         if (!_flingBlocked && !_panSuspended && _fling.TryGetVelocity(out var velocityX, out var velocityY)
             && _motion.StartFling(velocityX, velocityY))
@@ -208,6 +237,7 @@ internal sealed class SkiaMapSurface : IMapSurface
 
         _fling.Restart();
         _flingBlocked = false;
+        NotifyIfZoomEnded(wasZooming);
     }
 
     public void ZoomByWheel(int wheelDelta, PanZoomPoint anchor)
@@ -218,12 +248,17 @@ internal sealed class SkiaMapSurface : IMapSurface
             return;
         }
 
+        var wasZooming = Zooming is not null;
+        _pinching = false;
         if (_motion.StartWheelZoom(
             wheelDelta,
             _panSuspended ? new PanZoomPoint(view.WidthDip / 2, view.HeightDip / 2) : anchor))
         {
             AnimationStarted?.Invoke(this, EventArgs.Empty);
         }
+
+        // 逆向きのノッチで相殺すると、補間はここで終わり、視点は動かない
+        NotifyIfZoomEnded(wasZooming);
     }
 
     public void ShowSelectionRectangle(GeoPoint corner1, GeoPoint corner2)
@@ -282,6 +317,36 @@ internal sealed class SkiaMapSurface : IMapSurface
     }
 
     private void OnBackgroundInvalidated(object? sender, EventArgs e) => Invalidated?.Invoke(this, EventArgs.Empty);
+
+    /// <summary>
+    /// 続いているピンチを忘れる。表示を取り外すと指を離した通知が届かないので、タイルの取得が止まったままにならないようにする。
+    /// </summary>
+    internal void AbandonPinch() => _pinching = false;
+
+    // アプリが視点を指定するときは、ピンチの途中の扱いもやめる（指がまだ触れていれば、次の拡大で戻る）
+    private void StopMotionAndPinch()
+    {
+        var wasZooming = Zooming is not null;
+        _pinching = false;
+        _motion.Cancel();
+        NotifyIfZoomEnded(wasZooming);
+    }
+
+    private void StopMotion()
+    {
+        var wasZooming = Zooming is not null;
+        _motion.Cancel();
+        NotifyIfZoomEnded(wasZooming);
+    }
+
+    // 控えていたタイルを要求するために描き直す。視点が変わらずに終わる場合があるので、視点の通知には頼らない
+    private void NotifyIfZoomEnded(bool wasZooming)
+    {
+        if (wasZooming && Zooming is null)
+        {
+            Invalidated?.Invoke(this, EventArgs.Empty);
+        }
+    }
 
     private void OnViewportChanged(object? sender, EventArgs e)
     {
