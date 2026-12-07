@@ -300,6 +300,12 @@ internal sealed class MapsuiMapSurface : IMapSurface
         _flingBlocked = false;
     }
 
+    /// <summary>
+    /// 操作の終了時に表示コントロール（<c>MapControl</c>）が行う、データの取り直し。
+    /// 計測モードは入力を表示面へ直接与えるため、これも呼ぶ（#389 順序 7）。
+    /// </summary>
+    internal void RefreshAfterGesture() => _map.RefreshData();
+
     public void ZoomByWheel(int wheelDelta, PanZoomPoint anchor)
     {
         // 段階の目標は Core の計画で決め、補間だけを Mapsui に任せる。パンを止めている間は、中心を基準にして動かさない。

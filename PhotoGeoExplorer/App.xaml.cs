@@ -45,6 +45,11 @@ public partial class App : Application
 
     protected override void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
     {
+        if (Panes.Map.Benchmark.MapBenchmarkMode.TryStart())
+        {
+            return;
+        }
+
         AppLog.Info("App launched.");
         ApplyLanguageOverrideFromSettings();
         _startupFilePath = GetFileActivationPath();
