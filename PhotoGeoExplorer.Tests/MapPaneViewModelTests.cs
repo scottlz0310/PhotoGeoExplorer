@@ -6,13 +6,10 @@ using System.Linq;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
-using Mapsui;
-using Mapsui.Layers;
-using Mapsui.Tiling.Layers;
 using Microsoft.UI.Xaml.Controls;
 using PhotoGeoExplorer.Models;
 using PhotoGeoExplorer.Panes.Map;
-using PhotoGeoExplorer.Panes.Map.MapsuiAdapter;
+using PhotoGeoExplorer.Panes.Map.SkiaAdapter;
 using PhotoGeoExplorer.Services;
 using PhotoGeoExplorer.Services.MapRendering;
 using PhotoGeoExplorer.Services.AreaNames;
@@ -705,18 +702,22 @@ public class MapPaneViewModelTests
     }
 
     [Fact]
-    public async Task SwitchTileSourceUsesMapboxWhenTokenIsStoredAndReportsAuthenticationFailure()
+    public void SwitchTileSourceUsesMapboxWhenTokenIsStoredAndReportsAuthenticationFailure()
     {
         // Arrange
         var secretStore = new InMemorySecretStore();
         secretStore.Set(SecretKeys.MapboxAccessToken, "pk.stored-token");
-        var viewModel = CreateViewModelWithSecretStore(secretStore);
+        var engine = new RecordingMapEngine();
+        var cacheRoot = Path.Combine(Path.GetTempPath(), "pge-map-vm-" + Guid.NewGuid().ToString("N"));
+        var viewModel = new MapPaneViewModel(
+            new MapPaneService(cacheRoot, new CrashReportService(), engine),
+            new WorkspaceState(),
+            new MapImageService(),
+            static () => null,
+            secretStore);
 #pragma warning disable CA2000 // ownership is transferred to viewModel and disposed via viewModel.Cleanup.
         SetMapInitializedForTest(viewModel);
 #pragma warning restore CA2000 // ownership is transferred to viewModel and disposed via viewModel.Cleanup.
-        using var handler = new StubHttpMessageHandler(System.Net.HttpStatusCode.Unauthorized);
-        using var client = new System.Net.Http.HttpClient(handler);
-        var tile = new BruTile.TileInfo { Index = new BruTile.TileIndex(0, 0, 0) };
 
         try
         {
@@ -724,24 +725,24 @@ public class MapPaneViewModelTests
             viewModel.SwitchTileSource(MapTileSourceType.MapboxSatellite);
 
             // Assert
-            var mapboxSource = Assert.IsType<MapboxSatelliteTileSource>(GetBaseTileLayer(viewModel).TileSource);
+            var mapbox = Assert.Single(engine.Requests);
+            Assert.Equal(MapTileSourceType.MapboxSatellite, mapbox.SourceType);
+            Assert.Equal("pk.stored-token", mapbox.MapboxAccessToken);
             Assert.Equal(MapTileSourceType.MapboxSatellite, viewModel.CurrentTileSource);
             Assert.Equal(MapAttribution.MapboxText, viewModel.AttributionText);
             Assert.Equal(string.Empty, viewModel.BackgroundNotice);
             Assert.Equal(Microsoft.UI.Xaml.Visibility.Collapsed, viewModel.BackgroundNoticeVisibility);
 
             // Act: 認証エラー
-            await Assert.ThrowsAsync<System.Net.Http.HttpRequestException>(
-                () => mapboxSource.GetTileAsync(client, tile, CancellationToken.None)).ConfigureAwait(true);
+            mapbox.AuthenticationFailed!();
 
             // Assert: 自動で他の背景へ切り替えず、注意書きだけ出す
             Assert.Equal(LocalizationService.GetString("MapStatus.MapboxAuthFailed"), viewModel.BackgroundNotice);
-            Assert.IsType<MapboxSatelliteTileSource>(GetBaseTileLayer(viewModel).TileSource);
+            Assert.Single(engine.Requests);
 
             // Act: 別の背景へ切り替えた後に、古い背景から遅れて届いた通知
             viewModel.SwitchTileSource(MapTileSourceType.OpenStreetMap);
-            await Assert.ThrowsAsync<System.Net.Http.HttpRequestException>(
-                () => mapboxSource.GetTileAsync(client, tile, CancellationToken.None)).ConfigureAwait(true);
+            mapbox.AuthenticationFailed!();
 
             // Assert
             Assert.Equal(string.Empty, viewModel.BackgroundNotice);
@@ -750,6 +751,10 @@ public class MapPaneViewModelTests
         finally
         {
             viewModel.Cleanup();
+            if (Directory.Exists(cacheRoot))
+            {
+                Directory.Delete(cacheRoot, recursive: true);
+            }
         }
     }
 
@@ -949,14 +954,7 @@ ext{index}.jpg", isFolder: false))
     private static MapPaneViewModel CreateViewModelWithSecretStore(ISecretStore secretStore)
         => new(new MapPaneService(), new WorkspaceState(), new MapImageService(), static () => null, secretStore);
 
-    private static TileLayer GetBaseTileLayer(MapPaneViewModel viewModel)
-    {
-        var surface = Assert.IsType<MapsuiMapSurface>(viewModel.Surface);
-        var map = surface.Map;
-        return Assert.IsType<TileLayer>(map.Layers.First());
-    }
-
-    private static MapsuiMapSurface SetMapInitializedForTest(MapPaneViewModel viewModel)
+    private static SkiaMapSurface SetMapInitializedForTest(MapPaneViewModel viewModel)
     {
         var surfaceField = typeof(MapPaneViewModel).GetField("_surface", BindingFlags.Instance | BindingFlags.NonPublic);
         var isMapInitializedField = typeof(MapPaneViewModel).GetField("_isMapInitialized", BindingFlags.Instance | BindingFlags.NonPublic);
@@ -965,7 +963,7 @@ ext{index}.jpg", isFolder: false))
         Assert.NotNull(isMapInitializedField);
 
 #pragma warning disable CA2000 // ownership is transferred to viewModel and disposed via viewModel.Cleanup.
-        var surface = MapsuiMapSurface.Create();
+        var surface = new SkiaMapSurface();
 #pragma warning restore CA2000 // ownership is transferred to viewModel and disposed via viewModel.Cleanup.
 
         surfaceField!.SetValue(viewModel, surface);
@@ -999,6 +997,26 @@ ext{index}.jpg", isFolder: false))
 
     private static MapPaneViewModel CreateViewModelWithoutDispatcher()
         => new(new MapPaneService(), new WorkspaceState(), new MapImageService(), static () => null);
+
+    // 実際のエンジンで背景を作りつつ、ViewModel が渡した生成要求を控える
+    private sealed class RecordingMapEngine : IMapEngine
+    {
+        private readonly SkiaMapEngine _inner = new();
+
+        public List<MapBackgroundRequest> Requests { get; } = [];
+
+        public IMapSurface CreateSurface() => _inner.CreateSurface();
+
+        public IMapBackground CreateBackground(MapBackgroundRequest background, string tileCacheRootDirectory)
+        {
+            Requests.Add(background);
+            return _inner.CreateBackground(background, tileCacheRootDirectory);
+        }
+
+        public IMapImageExporter CreateImageExporter(string tileCacheRootDirectory) => _inner.CreateImageExporter(tileCacheRootDirectory);
+
+        public IMapView CreateView() => _inner.CreateView();
+    }
 
     private sealed class WorkspaceSelectionMapPaneService : IMapPaneService
     {

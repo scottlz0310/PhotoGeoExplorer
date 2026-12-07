@@ -128,6 +128,45 @@ public sealed class SkiaRasterBackgroundTests
         Assert.Equal(SKColors.Red, bitmap.GetPixel(128, 128));
     }
 
+    // 中心が画素の途中でも、等倍のタイルは補間されない（1 px の縞が、白と黒のまま描かれる）
+    [Theory]
+    [InlineData(0.0)]
+    [InlineData(0.3)]
+    [InlineData(0.5)]
+    [InlineData(0.77)]
+    public void DrawsTilesAtTheirOwnPixelsWhenTheCenterIsBetweenPixels(double offsetPixels)
+    {
+        using var background = CreateImmediate(_ => StripedPng(), []);
+        var view = WholeWorld with
+        {
+            CenterX = offsetPixels * WholeWorld.Resolution,
+            CenterY = offsetPixels * WholeWorld.Resolution
+        };
+        using var bitmap = new SKBitmap(256, 256);
+        using var canvas = new SKCanvas(bitmap);
+
+        background.Draw(canvas, view, 1.0);
+        background.Draw(canvas, view, 1.0);
+
+        var colors = Enumerable.Range(64, 128).Select(x => bitmap.GetPixel(x, 128)).Distinct().Order(Comparer<SKColor>.Create((a, b) => a.Red.CompareTo(b.Red)));
+        Assert.Equal([SKColors.Black, SKColors.White], colors);
+    }
+
+    private static byte[] StripedPng()
+    {
+        using var bitmap = new SKBitmap(256, 256);
+        for (var x = 0; x < 256; x++)
+        {
+            for (var y = 0; y < 256; y++)
+            {
+                bitmap.SetPixel(x, y, x % 2 == 0 ? SKColors.Black : SKColors.White);
+            }
+        }
+
+        using var data = bitmap.Encode(SKEncodedImageFormat.Png, 100);
+        return data.ToArray();
+    }
+
     [Fact]
     public void RequestsOnlyTheDestinationTilesWhileTheWheelZooms()
     {

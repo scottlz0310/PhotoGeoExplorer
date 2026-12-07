@@ -4,7 +4,7 @@ using PhotoGeoExplorer.Models;
 namespace PhotoGeoExplorer.Panes.Map.SkiaAdapter;
 
 /// <summary>
-/// 自前（Skia）の描画エンジン（#389）。開発用の環境変数で選んだときだけ使う（<see cref="MapEngines"/>）。
+/// 自前（Skia）の描画エンジン（#389）。既定のエンジン（<see cref="MapEngines"/>）。
 /// </summary>
 internal sealed class SkiaMapEngine : IMapEngine
 {

@@ -108,7 +108,7 @@ public sealed class MapsuiMapSurfaceTests
             using var map = new Map();
             map.Navigator.SetSize(800, 600);
             using var surface = new MapsuiMapSurface(map);
-            using var background = new MapPaneService(cache.FullName).CreateBackground(
+            using var background = new MapPaneService(cache.FullName, new PhotoGeoExplorer.Services.CrashReportService(), new MapsuiMapEngine()).CreateBackground(
                 new MapBackgroundRequest(sourceType, "PhotoGeoExplorer.Tests"));
             surface.ReplaceBackground(background);
 

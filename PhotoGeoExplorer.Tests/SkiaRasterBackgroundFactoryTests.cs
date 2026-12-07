@@ -29,6 +29,12 @@ public sealed class SkiaRasterBackgroundFactoryTests : IDisposable
             => Task.FromResult(new HttpResponseMessage(HttpStatusCode.InternalServerError));
     }
 
+    private sealed class UnauthorizedHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(new HttpResponseMessage(HttpStatusCode.Unauthorized));
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_root))
@@ -139,6 +145,25 @@ public sealed class SkiaRasterBackgroundFactoryTests : IDisposable
         Assert.True(SpinWait.SpinUntil(() => !background.IsBusy, TimeSpan.FromSeconds(10)));
         background.Draw(canvas, view, 1.0);
         Assert.False(background.IsBusy);
+    }
+
+    // 認証エラーは、生成要求の通知先（ViewModel の注意書き）まで届く
+    [Fact]
+    public void ReportsAnAuthenticationFailureToTheRequest()
+    {
+        using var handler = new UnauthorizedHandler();
+        var failures = 0;
+        using var background = SkiaRasterBackgroundFactory.Create(
+            new MapBackgroundRequest(
+                MapTileSourceType.MapboxSatellite, "UA/1.0", MapboxAccessToken: "pk.test", AuthenticationFailed: () => Interlocked.Increment(ref failures)),
+            _root,
+            handler);
+        using var bitmap = new SKBitmap(256, 256);
+        using var canvas = new SKCanvas(bitmap);
+
+        background.Draw(canvas, new MapViewState(true, 0, 0, WebMercator.ZoomZeroResolution, 256, 256), 1.0);
+
+        Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref failures) > 0, TimeSpan.FromSeconds(10)));
     }
 
     // 取得（通信・キャッシュ）から描画までを通す。通信は差し替え、最初のタイルは待たされないので、実時間の待ちは短い
