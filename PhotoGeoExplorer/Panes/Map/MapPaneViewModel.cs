@@ -300,8 +300,7 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
             {
                 try
                 {
-                    InitializeMapCore();
-                    IsMapInitialized = true;
+                    CompleteMapInitialization();
                     tcs.TrySetResult(true);
                 }
 #pragma warning disable CA1031 // This callback must complete the TaskCompletionSource on any failure.
@@ -709,15 +708,31 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
         _workspaceState.RequestNotification(message, severity);
     }
 
-    private async void OnWorkspaceStatePropertyChanged(object? sender, PropertyChangedEventArgs e)
+    private void OnWorkspaceStatePropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is not nameof(WorkspaceState.SelectedPhotos))
+        if (e.PropertyName is nameof(WorkspaceState.SelectedPhotos))
         {
-            return;
+            ApplyWorkspaceSelection();
         }
+    }
 
+    private async void ApplyWorkspaceSelection()
+    {
         var selectedPhotos = _workspaceState.SelectedPhotos ?? Array.Empty<PhotoListItem>();
         await UpdateMarkersFromSelectionAsync(selectedPhotos).ConfigureAwait(true);
+    }
+
+    /// <summary>
+    /// 地図を作り、それまでに確定した選択を反映する
+    /// </summary>
+    internal void CompleteMapInitialization()
+    {
+        InitializeMapCore();
+        IsMapInitialized = true;
+
+        // 起動時のフォルダー復元は地図の作成より先に終わる。その時点の選択の通知は
+        // 地図が無いため反映されないので、ここで反映し直す
+        ApplyWorkspaceSelection();
     }
 
     private void InitializeMapCore()
