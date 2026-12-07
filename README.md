@@ -28,7 +28,7 @@ winget install --exact PhotoGeoExplorer --source msstore
 ## ステータス
 
 - Microsoft Store で公開済み: https://apps.microsoft.com/detail/9P0WNR54441B
-- GitHub リリース: v1.5.1
+- GitHub リリース: https://github.com/scottlz0310/PhotoGeoExplorer/releases/latest
 
 ## 現在の機能
 
@@ -37,7 +37,10 @@ winget install --exact PhotoGeoExplorer --source msstore
 - EXIF/GPS 抽出、複数選択の地図マーカー表示と自動フィット
 - **地図上での矩形選択**: Ctrl + ドラッグで複数の写真を一括選択
 - 地図マーカークリック時のツールチップ（撮影日時、カメラ、ファイル名、解像度、Google Maps リンク）
-- 衛星地図タイル（Esri WorldImagery）と OpenStreetMap の切り替え
+- 背景地図の切り替え（OpenStreetMap、Esri 航空写真、航空写真＋道路名）
+- OpenFreeMap ベクター地図（道路名を優先した表示が新規インストールの初期設定）
+- 国土地理院の地図（標準・淡色・航空写真・ベクター）
+- 背景・サイズ・ズーム・文字の大きさを選んで地図を画像として保存
 - Mapbox Satellite（利用者自身のアクセストークンを設定した場合）
 - 画像プレビュー（ズーム/パン/最大化、前後ナビ）
 - 地図表示とオフラインタイルキャッシュ

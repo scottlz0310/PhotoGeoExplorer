@@ -2,15 +2,25 @@
 Description,2,テキスト,,"PhotoGeoExplorer is a Windows desktop application that displays geotagged photos on a map, allowing you to organize and explore your pictures by shooting location.
 It targets Windows 10/11 and is built with WinUI 3.","PhotoGeoExplorer は、GPS 情報（ジオタグ）を含む写真を地図上に表示し、撮影場所から写真を整理・探索できる Windows デスクトップアプリです。
 Windows 10/11 を対象とし、WinUI 3 で作られています。"
-ReleaseNotes,3,テキスト,,"Release Notes (v1.13.0)
-- New: Image preview zoom and pan have been reworked. Drag to pan with inertia, pinch to zoom on touch screens and touchpads, and zoom with the mouse wheel around the cursor. Zooming out stops at the fit-to-window size
-- New: The map header now shows the current zoom level (it can be turned off in Settings)
-- Improved: With OpenFreeMap (vector map), forest roads are drawn as brown dashed lines and rivers and streams are drawn with different widths (the default remains OpenStreetMap)
-- Fixed: In the image preview, the zoom buttons zoomed around the top-left corner instead of the center, and the mouse wheel could apply the same zoom twice","リリースノート（v1.13.0）
-- 新機能: 画像プレビューのズーム・パンを作り直しました。ドラッグでのパンに慣性が付き、タッチ・タッチパッドのピンチでも拡大・縮小でき、ホイールはカーソル位置を基準に拡大・縮小します。縮小はウィンドウに合わせた大きさで止まります
-- 新機能: 地図ヘッダーに現在のズームレベルを表示します（設定で非表示にできます）
-- 改善: ベクター地図（OpenFreeMap）で、林道を茶色の破線で、川と沢を太さを変えて描くようにしました（既定は OpenStreetMap のままです）
-- 修正: 画像プレビューで、拡大・縮小ボタンが表示の中心ではなく左上を基準にズームする不具合と、ホイールで同じ拡大・縮小が二重に適用される不具合を修正しました"
+ReleaseNotes,3,テキスト,,"Release Notes (v2.0.0)
+- Rebuilt: The map view has been rebuilt. You use it the same way as before
+- New: Backgrounds added: a vector map that gives priority to road names, satellite imagery with road names (Esri, or Mapbox with your own token), and maps from the Geospatial Information Authority of Japan (standard, pale, aerial photo, vector; turn on the Japan map sources in Settings if they are not listed)
+- New: When saving a map image, choose the background, size, zoom and text size, and check the preview first
+- New: The window position and size are restored at the next start
+- Changed: New installations start with the road-name priority vector map. A background you already chose is kept
+- Changed: Raster map tiles cached by earlier versions are removed and downloaded again when shown
+- Fixed: The app now starts on PCs without .NET installed
+- Fixed: A small startup window at high display scaling, pinch zoom around the wrong point, dark dialogs while using the light theme, and other issues
+- Improved: New app icon and splash screen","リリースノート（v2.0.0）
+- 刷新: 地図の表示を作り直しました。操作方法はこれまでと同じです
+- 新機能: 背景地図に、道路名を優先したベクター地図、航空写真＋道路名（Esri、ご自身のトークンを使う Mapbox）、国土地理院の地図（標準・淡色・航空写真・ベクター。一覧に出ない場合は設定で日本国内向け地図ソースを有効にしてください）を追加しました
+- 新機能: 地図画像の保存で、背景・サイズ・ズーム・文字の大きさを選び、プレビューを確認してから保存できます
+- 新機能: ウィンドウの位置と大きさを、次の起動で戻します
+- 変更: 新しくインストールした場合の背景地図は、道路名を優先したベクター地図です。これまでに選んだ背景は変わりません
+- 変更: 以前の版が保存したラスタ地図のキャッシュは削除し、表示するときに取得し直します
+- 修正: .NET が入っていない PC でも起動できるようにしました
+- 修正: 表示倍率が高いと起動時のウィンドウが小さい、ピンチの拡大の中心がずれる、ライトテーマでもダイアログがダークになる、などの不具合を直しました
+- 改善: アプリのアイコンと起動画面を新しくしました"
 Title,4,テキスト,,PhotoGeoExplorer,PhotoGeoExplorer
 ShortTitle,5,テキスト,,Explore Photos on a Map,写真を地図で整理・探索
 SortTitle,6,テキスト,,,
@@ -317,7 +327,7 @@ Feature1,700,テキスト,,"- File browser (folder selection, search/image filte
 Feature2,701,テキスト,,"- File operations (create new folder/move/rename/delete, drag & drop)",- ファイル操作（新規フォルダ/移動/リネーム/削除、ドラッグ&ドロップ）
 Feature3,702,テキスト,,"- EXIF/GPS extraction, multi-selection map markers, and auto fit",- EXIF/GPS 抽出、複数選択の地図マーカー表示と自動フィット
 Feature4,703,テキスト,,"- Tooltip on map marker click (capture date/time, camera, filename, resolution, Google Maps link)",- 地図マーカークリック時のツールチップ（撮影日時、カメラ、ファイル名、解像度、Google Maps リンク）
-Feature5,704,テキスト,,- Switch between satellite tiles (Esri WorldImagery) and OpenStreetMap,- 衛星地図タイル（Esri WorldImagery）と OpenStreetMap の切り替え
+Feature5,704,テキスト,,"- Switch map backgrounds: OpenStreetMap, Esri satellite imagery, or imagery with road names",- 背景地図の切り替え（OpenStreetMap、Esri 航空写真、航空写真＋道路名）
 Feature6,705,テキスト,,"- Image preview (zoom/pan/maximize, previous/next navigation)",- 画像プレビュー（ズーム/パン/最大化、前後ナビ）
 Feature7,706,テキスト,,- Map display with an offline tile cache,- 地図表示とオフラインタイルキャッシュ
 Feature8,707,テキスト,,"- Settings persistence, language/theme switching, settings export/import",- 設定の永続化、言語/テーマ切替、設定のエクスポート/インポート
@@ -328,9 +338,9 @@ Feature12,711,テキスト,,- Places pane: browse photos by city > town (virtual
 Feature13,712,テキスト,,"- Export with location data: CSV, copy to town-name folders, copy with date/town/road names","- 位置情報つきの書き出し: CSV、字地名別フォルダーへコピー、日付・字名・道路名でリネームしてコピー"
 Feature14,713,テキスト,,- Mapbox Satellite background (bring your own public token),- Mapbox 航空写真の背景（ご自身の公開トークンを使用）
 Feature15,714,テキスト,,- Download area (town name) data in the app (asks first; no photos or locations are sent),- 字地名の地域データをアプリ内でダウンロード（確認のうえ取得。写真や撮影位置は送信しません）
-Feature16,715,テキスト,,- OpenFreeMap vector map background (selectable in Settings),- OpenFreeMap ベクター地図の背景（設定から選択可能）
-Feature17,716,テキスト,,,
-Feature18,717,テキスト,,,
+Feature16,715,テキスト,,"- OpenFreeMap vector maps, including a road-name priority style (default for new installations)",- OpenFreeMap ベクター地図（道路名を優先した表示が新規インストールの初期設定）
+Feature17,716,テキスト,,"- Maps from the Geospatial Information Authority of Japan (standard, pale, aerial, vector)",- 国土地理院の地図（標準・淡色・航空写真・ベクター）
+Feature18,717,テキスト,,"- Save the map as an image with a chosen background, size, zoom and text size",- 背景・サイズ・ズーム・文字の大きさを選んで地図を画像として保存
 Feature19,718,テキスト,,,
 Feature20,719,テキスト,,,
 MinimumHardwareReq1,800,テキスト,,,
