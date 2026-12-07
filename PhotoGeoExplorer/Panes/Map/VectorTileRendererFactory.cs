@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using PhotoGeoExplorer.Models;
 using PhotoGeoExplorer.Services;
+using PhotoMapStudio.Rendering;
 
 namespace PhotoGeoExplorer.Panes.Map;
 
@@ -39,6 +40,16 @@ internal static class VectorTileRendererFactory
             background.UserAgent,
             sourceType: tileSource,
             roadOverlay: descriptor.Kind == MapBackgroundKind.Composite,
-            roadNamePriority: descriptor.RoadNamePriority);
+            roadNamePriority: descriptor.RoadNamePriority,
+            labelLanguage: ResolveLabelLanguage(LocalizationService.GetString("MapLabelLanguage")));
     }
+
+    /// <summary>
+    /// 地名・道路名の言語。表示中の UI の文字列（<c>MapLabelLanguage</c>）から決めるので、言語の設定や
+    /// 対応していない OS の言語でのフォールバックを含めて、画面の言語と一致する。日本語の UI 以外は英語にする
+    /// </summary>
+    internal static OpenMapTilesLabelLanguage ResolveLabelLanguage(string resourceValue)
+        => string.Equals(resourceValue, "ja", StringComparison.Ordinal)
+            ? OpenMapTilesLabelLanguage.Japanese
+            : OpenMapTilesLabelLanguage.English;
 }

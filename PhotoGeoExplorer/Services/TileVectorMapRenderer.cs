@@ -49,13 +49,15 @@ internal sealed class TileVectorMapRenderer : IVectorMapRenderer, IVectorMapPref
     /// <param name="sourceType">ベクタータイルの配信元</param>
     /// <param name="roadOverlay">航空写真などへ重ねるために、背景を透明にして道路だけを描く（OpenFreeMap のみ）</param>
     /// <param name="roadNamePriority">施設名より道路名を優先する描き方にする（OpenFreeMap の通常の描画のみ。<paramref name="roadOverlay"/> とは併用しない）</param>
+    /// <param name="labelLanguage">地名・道路名の言語（OpenFreeMap のみ。地理院タイルは日本語だけ。<see langword="null"/> なら日本語）</param>
     public TileVectorMapRenderer(
         string cacheDirectory,
         string userAgent,
         HttpMessageHandler? handler = null,
         MapTileSourceType sourceType = MapTileSourceType.OpenFreeMapVector,
         bool roadOverlay = false,
-        bool roadNamePriority = false)
+        bool roadNamePriority = false,
+        OpenMapTilesLabelLanguage? labelLanguage = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(cacheDirectory);
         ArgumentException.ThrowIfNullOrWhiteSpace(userAgent);
@@ -76,15 +78,19 @@ internal sealed class TileVectorMapRenderer : IVectorMapRenderer, IVectorMapPref
         else
         {
             _tileSource = new OpenFreeMapTileSource(_httpClient, urlTemplateStore: _cache);
+            var language = labelLanguage ?? OpenMapTilesLabelLanguage.Japanese;
             _style = roadOverlay
-                ? new OpenMapTilesRoadOverlayStyle()
-                : new OpenMapTilesStyle(roadNamePriority ? OpenMapTilesStyleProfile.RoadNamePriority : OpenMapTilesStyleProfile.Default);
+                ? new OpenMapTilesRoadOverlayStyle(language)
+                : new OpenMapTilesStyle(roadNamePriority ? OpenMapTilesStyleProfile.RoadNamePriority : OpenMapTilesStyleProfile.Default, language);
         }
         _renderer = new VectorMapRenderer(
             new CachedVectorTileSource(_tileSource, _cache),
             _style,
             new DecodedTileCache(DecodedTileCacheBytes));
     }
+
+    /// <summary>使っている描き方の識別子（配信元・重ね表示・道路名優先・言語で変わる）</summary>
+    internal string StyleId => _style.StyleId;
 
     public async Task<VectorViewResult> RenderViewAsync(VectorViewRequest request, CancellationToken cancellationToken = default)
     {
