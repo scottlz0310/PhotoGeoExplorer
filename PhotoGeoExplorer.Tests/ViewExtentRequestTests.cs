@@ -68,6 +68,31 @@ public sealed class ViewExtentRequestTests
     }
 
     [Theory]
+    [InlineData(1, 2, 3, 100, 200, 1.5, "a", true)]
+    [InlineData(9, 2, 3, 100, 200, 1.5, "a", false)]
+    [InlineData(1, 9, 3, 100, 200, 1.5, "a", false)]
+    [InlineData(1, 2, 9, 100, 200, 1.5, "a", false)]
+    [InlineData(1, 2, 3, 999, 200, 1.5, "a", false)]
+    [InlineData(1, 2, 3, 100, 999, 1.5, "a", false)]
+    [InlineData(1, 2, 3, 100, 200, 2.0, "a", false)]
+    [InlineData(1, 2, 3, 100, 200, 1.5, "b", false)]
+    internal void HasSameViewRequiresEveryComponentToMatch(
+        double centerX,
+        double centerY,
+        double resolution,
+        double widthDip,
+        double heightDip,
+        double density,
+        string sourceKey,
+        bool expected)
+    {
+        Assert.True(ViewExtentRequest.TryCreate(1, 2, 3, 100, 200, 1.5, "a", out var baseline));
+        Assert.True(ViewExtentRequest.TryCreate(centerX, centerY, resolution, widthDip, heightDip, density, sourceKey, out var other));
+
+        Assert.Equal(expected, baseline.HasSameView(other));
+    }
+
+    [Theory]
     [InlineData(0, 0, 10, 10, 5, 5, 15, 15, true)]
     [InlineData(0, 0, 10, 10, 10, 0, 20, 10, false)]
     [InlineData(0, 0, 10, 10, 0, 10, 10, 20, false)]

@@ -86,11 +86,11 @@ public sealed class SkiaRasterBackgroundFactoryTests : IDisposable
     [Theory]
     [InlineData(MapTileSourceType.OpenStreetMap, typeof(SkiaRasterBackground))]
     [InlineData(MapTileSourceType.GsiPhoto, typeof(SkiaRasterBackground))]
-    [InlineData(MapTileSourceType.OpenFreeMapVector, typeof(SkiaPlaceholderBackground))]
-    [InlineData(MapTileSourceType.EsriWorldImageryRoads, typeof(SkiaPlaceholderBackground))]
-    internal void TheEngineUsesTheRasterBackgroundOnlyForRasterBackgrounds(MapTileSourceType type, Type expected)
+    [InlineData(MapTileSourceType.OpenFreeMapVector, typeof(SkiaVectorBackground))]
+    [InlineData(MapTileSourceType.EsriWorldImageryRoads, typeof(SkiaCompositeBackground))]
+    internal void TheEngineChoosesTheBackgroundByItsKind(MapTileSourceType type, Type expected)
     {
-        using var background = (IDisposable)new SkiaMapEngine().CreateBackground(new MapBackgroundRequest(type, "UA/1.0"), _root);
+        using var background = (IDisposable)new SkiaMapEngine().CreateBackground(new MapBackgroundRequest(type, "UA/1.0", TryPostToUi: static _ => false), _root);
 
         Assert.IsType(expected, background);
     }
