@@ -242,6 +242,30 @@ public sealed class MapViewportTests
         Assert.Equal(Level10, viewport.View.Resolution);
     }
 
+    [Theory]
+    // ほかに指定が無ければ初期の範囲、範囲合わせがあればそちら、位置の指定があればどちらも使わない
+    [InlineData(false, false, 0)]
+    [InlineData(true, false, 140_000)]
+    [InlineData(false, true, 7)]
+    public void InitialBoundsApplyOnlyWhenNothingElseWasRequested(bool fitBounds, bool setView, double expectedCenterX)
+    {
+        var viewport = new MapViewport(MaxLevel);
+        viewport.SetInitialBounds(-1_000_000, 0, 1_000_000, 0);
+        if (fitBounds)
+        {
+            viewport.FitBounds(100_000, 200_000, 180_000, 230_000);
+        }
+
+        if (setView)
+        {
+            viewport.SetView(7, 8, Level10);
+        }
+
+        viewport.SetSize(800, 600);
+
+        Assert.Equal(expectedCenterX, viewport.View.CenterX, Epsilon);
+    }
+
     [Fact]
     public void SetViewDiscardsAFitThatWasWaitingForTheSize()
     {
