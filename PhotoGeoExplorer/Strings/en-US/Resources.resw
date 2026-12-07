@@ -1504,4 +1504,8 @@
   <data name="MapBackground.GsiVector" xml:space="preserve">
     <value>GSI Vector Map</value>
   </data>
+  <data name="MapLabelLanguage" xml:space="preserve">
+    <value>en</value>
+    <comment>ベクター地図の地名・道路名の言語（ja または en）。画面の文言ではないので翻訳しない</comment>
+  </data>
 </root>
