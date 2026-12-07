@@ -8,7 +8,7 @@ namespace PhotoGeoExplorer.Panes.Map.SkiaAdapter;
 /// 自前（Skia）の描画エンジン（#389）。開発用の環境変数で選んだときだけ使う（<see cref="MapEngines"/>）。
 /// </summary>
 /// <remarks>
-/// 背景はまだ仮の描画（<see cref="SkiaPlaceholderBackground"/>）で、種類によらず同じものを返す。ラスタ・ベクター・合成の背景は後続の PR で足す。
+/// ラスタの背景は <see cref="SkiaRasterBackground"/>。ベクター・合成の背景はまだ仮の描画（<see cref="SkiaPlaceholderBackground"/>）で、後続の PR で足す。
 /// </remarks>
 internal sealed class SkiaMapEngine : IMapEngine
 {
@@ -19,6 +19,11 @@ internal sealed class SkiaMapEngine : IMapEngine
         ArgumentNullException.ThrowIfNull(background);
 
         var descriptor = MapBackgroundCatalog.Get(background.SourceType);
+        if (descriptor.Kind == MapBackgroundKind.Raster)
+        {
+            return SkiaRasterBackgroundFactory.Create(background, tileCacheRootDirectory);
+        }
+
         return new SkiaPlaceholderBackground(
             background.SourceType,
             string.Join(' ', descriptor.AttributionLinks.Select(link => link.Text)));

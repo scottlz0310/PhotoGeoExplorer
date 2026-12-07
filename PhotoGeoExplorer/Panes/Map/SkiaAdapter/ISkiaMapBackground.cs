@@ -1,3 +1,4 @@
+using System;
 using PhotoGeoExplorer.Services.MapRendering;
 using SkiaSharp;
 
@@ -8,6 +9,11 @@ namespace PhotoGeoExplorer.Panes.Map.SkiaAdapter;
 /// </summary>
 internal interface ISkiaMapBackground : IMapBackground
 {
+    /// <summary>
+    /// 視点が同じでも、描き直しが要るとき（取得したタイルが加わったなど）。任意のスレッドから呼ばれる。
+    /// </summary>
+    event EventHandler? Invalidated;
+
     /// <summary>
     /// 背景を描く。キャンバスは、論理ピクセル（左上が原点）の座標系に拡大済み。
     /// </summary>

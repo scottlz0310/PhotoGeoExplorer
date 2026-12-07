@@ -100,21 +100,12 @@ internal static class MapsuiMapFactory
                 CreatePersistentCache(tileCacheRootDirectory, background.SourceType)),
             MapTileSourceType.GsiStandard => CreateGsiLayer(background, tileCacheRootDirectory, TileSources.GsiStandard),
             MapTileSourceType.GsiPale => CreateGsiLayer(background, tileCacheRootDirectory, TileSources.GsiPale),
-            MapTileSourceType.GsiPhoto => CreateGsiLayer(background, tileCacheRootDirectory, GsiPhoto),
+            MapTileSourceType.GsiPhoto => CreateGsiLayer(background, tileCacheRootDirectory, RasterTileSources.GsiPhoto),
             _ => CreateOpenStreetMapLayer(
                 background.UserAgent,
                 CreatePersistentCache(tileCacheRootDirectory, background.SourceType))
         };
     }
-
-    private static readonly TileSource GsiPhoto = new(
-        "GSI Aerial Imagery",
-        "https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg",
-        minZoom: 2,
-        maxZoom: 18,
-        "Geospatial Information Authority of Japan",
-        TileRateLimit.Relaxed,
-        new Uri(MapBackgroundCatalog.GsiAttributionUrl));
 
     private static TileLayer CreateGsiLayer(MapBackgroundRequest background, string cacheRoot, TileSource source)
     {
@@ -147,7 +138,7 @@ internal static class MapsuiMapFactory
     {
         var tileSource = new BruTile.Web.HttpTileSource(
             new BruTile.Predefined.GlobalSphericalMercator(),
-            "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+            RasterTileSources.OpenStreetMap.UrlTemplate,
             name: "OpenStreetMap",
             attribution: new BruTile.Attribution(MapAttribution.OpenStreetMapText, MapAttribution.OpenStreetMapUrl),
             configureHttpRequestMessage: (r) => r.Headers.TryAddWithoutValidation("User-Agent", userAgent),
@@ -160,7 +151,7 @@ internal static class MapsuiMapFactory
     {
         var tileSource = new BruTile.Web.HttpTileSource(
             new BruTile.Predefined.GlobalSphericalMercator(),
-            "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+            RasterTileSources.EsriWorldImagery.UrlTemplate,
             name: "Esri WorldImagery",
             attribution: new BruTile.Attribution(MapAttribution.EsriText, MapAttribution.EsriUrl),
             configureHttpRequestMessage: (r) => r.Headers.TryAddWithoutValidation("User-Agent", userAgent),

@@ -228,6 +228,32 @@ public sealed class SkiaMapSurfaceTests
     }
 
     [Fact]
+    public void RelaysTheBackgroundsInvalidationUntilItIsReplacedOrTheSurfaceIsDisposed()
+    {
+        var surface = CreateSized();
+        using var first = new RaisingBackground();
+        using var second = new RaisingBackground();
+        var invalidated = 0;
+        surface.Invalidated += (_, _) => invalidated++;
+
+        surface.ReplaceBackground(first);
+        invalidated = 0;
+        first.RaiseInvalidated();
+        Assert.Equal(1, invalidated);
+
+        surface.ReplaceBackground(second);
+        invalidated = 0;
+        first.RaiseInvalidated();
+        Assert.Equal(0, invalidated);
+        second.RaiseInvalidated();
+        Assert.Equal(1, invalidated);
+
+        surface.Dispose();
+        second.RaiseInvalidated();
+        Assert.Equal(1, invalidated);
+    }
+
+    [Fact]
     public void FromRejectsASurfaceOfAnotherEngine()
     {
         using var skia = new SkiaMapSurface();
@@ -245,6 +271,43 @@ public sealed class SkiaMapSurfaceTests
         surface.PixelDensity = 1.5;
 
         Assert.Equal(1.5, surface.PixelDensity);
+    }
+
+    private sealed class RaisingBackground : ISkiaMapBackground
+    {
+        public MapTileSourceType SourceType => MapTileSourceType.OpenStreetMap;
+
+        public string AttributionText => string.Empty;
+
+        public bool IsBusy => false;
+
+        public event EventHandler? BusyChanged
+        {
+            add { }
+            remove { }
+        }
+
+        public event EventHandler? Invalidated;
+
+        public event EventHandler? FrameRendered
+        {
+            add { }
+            remove { }
+        }
+
+        internal void RaiseInvalidated() => Invalidated?.Invoke(this, EventArgs.Empty);
+
+        public void Draw(SkiaSharp.SKCanvas canvas, MapViewState view, double pixelDensity)
+        {
+        }
+
+        public void OnFramePainted()
+        {
+        }
+
+        public void Dispose()
+        {
+        }
     }
 
     private sealed class ForeignBackground : IMapBackground

@@ -85,6 +85,12 @@ internal sealed class TileImageStore<TImage> : IDisposable
     /// <summary>タイルが 1 枚、手元に加わった（または提供範囲外と分かった）とき。任意のスレッドから呼ばれる。</summary>
     internal event EventHandler? TileLoaded;
 
+    /// <summary>
+    /// 取得が 1 件終わったとき（手元に加わった・提供範囲外と分かった・失敗・取り消しのどれでも）。<see cref="IsBusy"/> の変化を追うために使う。
+    /// 任意のスレッドから呼ばれる。
+    /// </summary>
+    internal event EventHandler? FetchCompleted;
+
     /// <summary>取得中、または取得を待っているタイルがあるか。</summary>
     internal bool IsBusy
     {
@@ -359,6 +365,8 @@ internal sealed class TileImageStore<TImage> : IDisposable
         {
             TileLoaded?.Invoke(this, EventArgs.Empty);
         }
+
+        FetchCompleted?.Invoke(this, EventArgs.Empty);
     }
 
     // 取得の結果を反映して、空いた枠で次の取得を始める。TileLoaded を知らせるべきなら true

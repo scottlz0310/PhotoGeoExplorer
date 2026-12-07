@@ -298,20 +298,8 @@ internal sealed class RasterMapBackground : IMapsuiBackground
     /// </summary>
     internal static bool VerifyFullPixelDecode(byte[] data)
     {
-        using var stream = new MemoryStream(data, writable: false);
-        using var codec = SKCodec.Create(stream, out var codecResult);
-        if (codecResult != SKCodecResult.Success || codec.Info.Width <= 0 || codec.Info.Height <= 0)
-        {
-            return false;
-        }
-
-        var decodeInfo = new SKImageInfo(
-            codec.Info.Width,
-            codec.Info.Height,
-            SKColorType.Rgba8888,
-            SKAlphaType.Premul);
-        using var bitmap = new SKBitmap(decodeInfo);
-        return codec.GetPixels(decodeInfo, bitmap.GetPixels()) == SKCodecResult.Success;
+        using var bitmap = TileImageDecoder.Decode(data);
+        return bitmap is not null;
     }
 
     private static bool MatchesTileExtent(MRect actual, Extent expected)
