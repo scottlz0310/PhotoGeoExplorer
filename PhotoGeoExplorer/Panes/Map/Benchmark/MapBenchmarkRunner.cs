@@ -37,7 +37,7 @@ internal sealed record MapBenchmarkResult(
 /// 操作は、利用者の入力と同じ表示面の経路（<see cref="IMapSurface.ApplyGesture"/>・<see cref="IMapSurface.CompleteGesture"/>・
 /// <see cref="IMapSurface.ZoomByWheel"/>）で与える。UI スレッドで実行する。
 /// </summary>
-[ExcludeFromCodeCoverage(Justification = "実ウィンドウの描画周期と、実際のタイルの取得を測る台本。Mapsui を削除するときに削除する。")]
+[ExcludeFromCodeCoverage(Justification = "実ウィンドウの描画周期と、実際のタイルの取得を測る台本。エンジンの切り替えを終えたら削除する。")]
 internal sealed class MapBenchmarkRunner : IDisposable
 {
     private const int ContinuousFrames = 150;

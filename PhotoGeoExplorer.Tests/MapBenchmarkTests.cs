@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net.Http;
+using System.Threading.Tasks;
 using PhotoGeoExplorer.Models;
 using PhotoGeoExplorer.Panes.Map.Benchmark;
 using Xunit;
@@ -84,6 +86,25 @@ public sealed class MapBenchmarkTests
     [InlineData(MapBenchmarkOptions.SizeVariable, "800x600x1")]
     public void InvalidOptionsAreRejectedInsteadOfFallingBack(string name, string value)
         => Assert.Throws<ArgumentException>(() => Read((MapBenchmarkOptions.OutputVariable, "out"), (name, value)));
+
+    [Fact]
+    public async Task TheCounterCountsRequestsStartedByAnyHttpClient()
+    {
+        using var counter = new HttpRequestCounter();
+
+        // 接続の段階で失敗させ、通信はしない。リクエストの開始は、それより前に数えられる
+        using var handler = new SocketsHttpHandler
+        {
+            ConnectCallback = (_, _) => ValueTask.FromException<Stream>(new IOException("no network"))
+        };
+        using var client = new HttpClient(handler);
+        var before = counter.Count;
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => client.GetAsync(new Uri("http://example.invalid/")));
+
+        // 並行する他のテストの通信も数えるので、増えたことだけを確かめる
+        Assert.True(counter.Count > before);
+    }
 
     private static MapBenchmarkOptions? Read(params (string Name, string? Value)[] variables)
     {

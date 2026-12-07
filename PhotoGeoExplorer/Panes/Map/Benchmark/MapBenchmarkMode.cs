@@ -15,7 +15,7 @@ namespace PhotoGeoExplorer.Panes.Map.Benchmark;
 /// 計測モードの起動（#389 順序 7）。<see cref="MapBenchmarkOptions.OutputVariable"/> があるときは、通常の画面の代わりに
 /// 地図だけの窓を開き、<see cref="MapEngines.Current"/> のエンジンを測って、結果を書いて終了する。
 /// </summary>
-[ExcludeFromCodeCoverage(Justification = "実ウィンドウを開いて測る UI 配線。指定の解釈は MapBenchmarkOptions で確かめる。Mapsui を削除するときに削除する。")]
+[ExcludeFromCodeCoverage(Justification = "実ウィンドウを開いて測る UI 配線。指定の解釈は MapBenchmarkOptions で確かめる。エンジンの切り替えを終えたら削除する。")]
 internal static class MapBenchmarkMode
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
