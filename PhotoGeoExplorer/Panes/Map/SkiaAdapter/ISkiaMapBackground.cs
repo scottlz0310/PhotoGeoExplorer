@@ -20,7 +20,8 @@ internal interface ISkiaMapBackground : IMapBackground
     /// <param name="canvas">描画先</param>
     /// <param name="view">描く視点。大きさが確定していないときは呼ばれない</param>
     /// <param name="pixelDensity">画素密度（物理ピクセル／論理ピクセル）</param>
-    void Draw(SKCanvas canvas, MapViewState view, double pixelDensity);
+    /// <param name="zooming">拡大・縮小の操作の途中なら、その状態。タイル単位で取得する背景は、途中の階層を取得しない</param>
+    void Draw(SKCanvas canvas, MapViewState view, double pixelDensity, MapZooming? zooming = null);
 
     /// <summary>
     /// 直前の <see cref="Draw"/> の結果が画面へ出た。<see cref="IMapBackground.FrameRendered"/> の通知などに使う。

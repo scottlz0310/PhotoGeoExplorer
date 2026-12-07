@@ -73,7 +73,8 @@ internal sealed class SkiaVectorBackground : ISkiaMapBackground
 
     public event EventHandler? FrameRendered;
 
-    public void Draw(SKCanvas canvas, MapViewState view, double pixelDensity)
+    // 拡大・縮小の途中も描き直す。ベクターは粗い階層のタイルを拡大して描くので、途中で増える取得が少ない
+    public void Draw(SKCanvas canvas, MapViewState view, double pixelDensity, MapZooming? zooming = null)
     {
         ArgumentNullException.ThrowIfNull(canvas);
         ObjectDisposedException.ThrowIf(_disposed, this);

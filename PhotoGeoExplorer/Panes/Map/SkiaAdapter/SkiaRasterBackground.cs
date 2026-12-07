@@ -92,7 +92,7 @@ internal sealed class SkiaRasterBackground : ISkiaMapBackground
 
     public event EventHandler? FrameRendered;
 
-    public void Draw(SKCanvas canvas, MapViewState view, double pixelDensity)
+    public void Draw(SKCanvas canvas, MapViewState view, double pixelDensity, MapZooming? zooming = null)
     {
         ArgumentNullException.ThrowIfNull(canvas);
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -105,8 +105,21 @@ internal sealed class SkiaRasterBackground : ISkiaMapBackground
 
         _store.BeginFrame();
         canvas.Clear(MissingTileColor);
-        var plan = _planner.Plan(view, key => _store.TryGet(key, out _));
-        _store.Request(plan.Requests);
+        var plan = _planner.Plan(view, HasTile);
+
+        // 拡大・縮小の途中は、描く視点（途中の階層）のタイルを要求しない。行き先が分かれば、その視点のタイルだけを要求する。
+        // 届いたものは、途中の描画の代わりにもなる。行き先が分からない間は要る一覧を変えず（始まる前の視点の取得は続く）、止まった後の描画で要求する
+        var requests = zooming switch
+        {
+            null => plan.Requests,
+            { Destination: { } destination } => _planner.Plan(destination, HasTile).Requests,
+            _ => null
+        };
+        if (requests is not null)
+        {
+            _store.Request(requests);
+        }
+
         NotifyBusyIfChanged();
 
         foreach (var draw in plan.Draws)
@@ -143,6 +156,8 @@ internal sealed class SkiaRasterBackground : ISkiaMapBackground
         _owned?.Dispose();
         _paint.Dispose();
     }
+
+    private bool HasTile(TileKey key) => _store.TryGet(key, out _);
 
     private static SKImage? DecodeImage(byte[] data)
     {

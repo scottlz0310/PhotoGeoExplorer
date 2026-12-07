@@ -214,7 +214,7 @@ internal sealed class SkiaMapView : UserControl, IMapView
         canvas.Scale((float)density);
         if (surface.Background is { } background && view.HasSize)
         {
-            background.Draw(canvas, view, density);
+            background.Draw(canvas, view, density, surface.Zooming);
         }
         else
         {

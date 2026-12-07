@@ -30,6 +30,24 @@ public sealed class SkiaCompositeBackgroundTests
     }
 
     [Fact]
+    public void TheZoomingStateReachesBothBackgrounds()
+    {
+        var (composite, imagery, overlay, _) = Create();
+        using (composite)
+        {
+            using var bitmap = new SKBitmap(100, 100);
+            using var canvas = new SKCanvas(bitmap);
+
+            var zooming = new MapZooming(Destination: null);
+
+            composite.Draw(canvas, ViewA, 1, zooming);
+
+            Assert.Equal(zooming, imagery.LastZooming);
+            Assert.Equal(zooming, overlay.LastZooming);
+        }
+    }
+
+    [Fact]
     public void TheImageryIsDrawnBeforeTheOverlayAndBothAreNotifiedWhenPainted()
     {
         var (composite, _, _, log) = Create();
@@ -208,7 +226,13 @@ public sealed class SkiaCompositeBackgroundTests
 
         public void RaiseFrameRendered() => FrameRendered?.Invoke(this, EventArgs.Empty);
 
-        public void Draw(SKCanvas canvas, MapViewState view, double pixelDensity) => log.Add($"draw:{name}");
+        public MapZooming? LastZooming { get; private set; }
+
+        public void Draw(SKCanvas canvas, MapViewState view, double pixelDensity, MapZooming? zooming = null)
+        {
+            LastZooming = zooming;
+            log.Add($"draw:{name}");
+        }
 
         public void OnFramePainted() => log.Add($"painted:{name}");
 
