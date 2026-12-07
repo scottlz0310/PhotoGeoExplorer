@@ -1001,6 +1001,41 @@ ext{index}.jpg", isFolder: false))
         }
     }
 
+    [Theory]
+    [InlineData(nameof(WorkspaceState.CurrentFolderPath), 0)]
+    [InlineData(nameof(WorkspaceState.SelectedPhotos), 1)]
+    public void MarkersAreUpdatedOnlyWhenTheSelectionChanges(string changedProperty, int expectedUpdates)
+    {
+        // Arrange
+        var workspaceState = new WorkspaceState();
+        var service = new MapImageMapPaneService();
+        var viewModel = new MapPaneViewModel(
+            service, workspaceState, new RecordingMapImageService(), static () => null, new InMemorySecretStore());
+
+        try
+        {
+            viewModel.CompleteMapInitialization();
+            var before = service.Surface.ClearMarkersCount;
+
+            // Act
+            if (changedProperty == nameof(WorkspaceState.CurrentFolderPath))
+            {
+                workspaceState.CurrentFolderPath = @"C:\Photos";
+            }
+            else
+            {
+                workspaceState.SelectedPhotos = [];
+            }
+
+            // Assert: 選択が空のときの更新は、マーカーの消去として現れる
+            Assert.Equal(expectedUpdates, service.Surface.ClearMarkersCount - before);
+        }
+        finally
+        {
+            viewModel.Cleanup();
+        }
+    }
+
     private sealed record ReadyMapImage(
         MapPaneViewModel ViewModel,
         WorkspaceState WorkspaceState,
