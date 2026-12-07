@@ -218,8 +218,8 @@ Store提出用のパッケージをローカルでサイドローディングし
 - [x] アプリの説明（短い説明、詳細な説明）
   - [x] 日本語
   - [x] 英語
-- [ ] 依存関係の説明文を追記
-  - このアプリを実行するには .NET Desktop Runtime が必要です。Microsoft Store からのインストール時に自動的に提供されます。
+- [x] 依存関係の説明（説明文への記載は不要）
+  - MSIX は .NET を同梱します（`PhotoGeoExplorer.csproj` の `SelfContained`）。残る依存の Windows App Runtime は、パッケージの依存の宣言により Store が導入します。
 - [x] 検索キーワード（最大7個）
 - [x] サポート連絡先情報
 - [x] Webサイト URL
