@@ -37,6 +37,7 @@ internal sealed class SkiaMapView : UserControl, IMapView
     private readonly SKPaint _selectionOutlinePaint = new() { Color = SelectionOutline, IsStroke = true, IsAntialias = true };
     private readonly SkiaMarkerRenderer _markerRenderer = new();
     private readonly SkiaAttributionRenderer _attributionRenderer = new();
+    private readonly FrameRepaintCoalescer _repaint;
     private SkiaMapSurface? _surface;
     private bool _animating;
 
@@ -45,6 +46,10 @@ internal sealed class SkiaMapView : UserControl, IMapView
         // 自動操作（UI Automation）が地図を見つける識別子。Mapsui の表示用コントロールと同じ
         AutomationProperties.SetAutomationId(_canvas, "MapControl");
         Content = _canvas;
+        _repaint = new FrameRepaintCoalescer(
+            _canvas.Invalidate,
+            () => CompositionTarget.Rendering += OnRepaintFrame,
+            () => CompositionTarget.Rendering -= OnRepaintFrame);
         _canvas.PaintSurface += OnPaintSurface;
         _canvas.SizeChanged += OnCanvasSizeChanged;
         _canvas.Tapped += OnCanvasTapped;
@@ -76,6 +81,7 @@ internal sealed class SkiaMapView : UserControl, IMapView
                 old.Invalidated -= OnSurfaceInvalidated;
                 old.AnimationStarted -= OnSurfaceAnimationStarted;
                 StopAnimating();
+                _repaint.Cancel();
             }
 
             _surface = surface;
@@ -92,9 +98,11 @@ internal sealed class SkiaMapView : UserControl, IMapView
         }
     }
 
+    private void OnRepaintFrame(object? sender, object e) => _repaint.OnFrame();
+
     private void OnSurfaceViewChanged(object? sender, EventArgs e)
     {
-        _canvas.Invalidate();
+        _repaint.Request();
         MapStateChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -144,7 +152,7 @@ internal sealed class SkiaMapView : UserControl, IMapView
 
     private void InvalidateCanvas()
     {
-        _canvas.Invalidate();
+        _repaint.Request();
         MapStateChanged?.Invoke(this, EventArgs.Empty);
     }
 
