@@ -67,6 +67,35 @@ Describe 'Assert-ListingReleaseNotes' {
     }
 }
 
+Describe 'Get-ListingSeries' {
+    It 'returns every non-empty row in number order, beyond ten rows' {
+        $rows = @(12..1 | ForEach-Object { [pscustomobject]@{ Field = "Feature$_"; 'ja-jp' = " 機能$_ " } })
+        $rows += [pscustomobject]@{ Field = 'Feature13'; 'ja-jp' = '  ' }
+        $rows += [pscustomobject]@{ Field = 'FeatureNote'; 'ja-jp' = '対象外' }
+        $rows += [pscustomobject]@{ Field = 'SearchTerm1'; 'ja-jp' = '対象外' }
+
+        Get-ListingSeries -Rows $rows -Prefix 'Feature' -Language 'ja-jp' |
+            Should -Be @(1..12 | ForEach-Object { "機能$_" })
+    }
+}
+
+Describe 'Submit-ToPartnerCenter.ps1 -DryRun' {
+    It 'counts every feature and search term of the CSV' {
+        $package = Join-Path $TestDrive 'dummy.msixupload'
+        Set-Content -LiteralPath $package -Value 'dummy'
+        $csv = Join-Path $TestDrive 'listingData-series.csv'
+        $lines = @('Field,ID,Type (種類),default,en-us,ja-jp')
+        $lines += 1..16 | ForEach-Object { "Feature$_,$_,Text,,feature $_,機能 $_" }
+        $lines += 1..7 | ForEach-Object { "SearchTerm$_,$_,Text,,term $_,語 $_" }
+        Set-Content -LiteralPath $csv -Value $lines -Encoding utf8BOM
+
+        $output = & (Join-Path $PSScriptRoot '..\Submit-ToPartnerCenter.ps1') -MsixUpload $package -ListingDataCsv $csv -DryRun 6>&1 |
+            Out-String
+
+        $output | Should -Match 'features 16 件 / keywords 7 件'
+    }
+}
+
 Describe 'Test-ListingData.ps1' {
     BeforeAll {
         $script:entry = Join-Path $PSScriptRoot '..\Test-ListingData.ps1'

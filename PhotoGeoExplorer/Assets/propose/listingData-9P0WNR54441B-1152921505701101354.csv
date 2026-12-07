@@ -332,7 +332,7 @@ Feature6,705,テキスト,,"- Image preview (zoom/pan/maximize, previous/next na
 Feature7,706,テキスト,,- Map display with an offline tile cache,- 地図表示とオフラインタイルキャッシュ
 Feature8,707,テキスト,,"- Settings persistence, language/theme switching, settings export/import",- 設定の永続化、言語/テーマ切替、設定のエクスポート/インポート
 Feature9,708,テキスト,,- File associations for .jpg/.jpeg/.png/.heic and launch with preview/map sync,- .jpg/.jpeg/.png/.heic のファイル関連付けと起動時のプレビュー/地図同期
-Feature10,709,テキスト,,- App log output to `%LocalAppData%\\PhotoGeoExplorer\\Logs\\app.log`,- `%LocalAppData%\\PhotoGeoExplorer\\Logs\\app.log` へのアプリログ出力
+Feature10,709,テキスト,,- App log output to %LocalAppData%\PhotoGeoExplorer\Logs\app.log,- %LocalAppData%\PhotoGeoExplorer\Logs\app.log へのアプリログ出力
 Feature11,710,テキスト,,"- Address (census town name) and nearest road name in the map header; confirm a road name per photo",- 地図ヘッダーに撮影位置の字地名（国勢調査 小地域）と最寄りの道路名を表示。道路名は写真ごとに確定可能
 Feature12,711,テキスト,,- Places pane: browse photos by city > town (virtual tree),- 字地名ペイン: 市区町村 > 町丁・字で写真を束ねて閲覧
 Feature13,712,テキスト,,"- Export with location data: CSV, copy to town-name folders, copy with date/town/road names","- 位置情報つきの書き出し: CSV、字地名別フォルダーへコピー、日付・字名・道路名でリネームしてコピー"

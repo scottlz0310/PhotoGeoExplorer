@@ -1,6 +1,26 @@
 Set-StrictMode -Version Latest
 
-# Store リスティング用 CSV の ReleaseNotes が、今回のリリース版のものであることを検査する。
+# Store リスティング用 CSV の読み取りと検査。
+
+# Feature1, Feature2, … のような連番の行を番号順に読み、空でない値を返す。
+# 件数の上限はここでは持たない（超過は Submission API が拒否する）。上限を持つと、超えた行が黙って掲載から落ちる。
+function Get-ListingSeries {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][object[]]$Rows,
+        [Parameter(Mandatory)][string]$Prefix,
+        [Parameter(Mandatory)][string]$Language
+    )
+
+    $pattern = '^' + [regex]::Escape($Prefix) + '\d+$'
+    $Rows |
+        Where-Object { $_.Field -match $pattern } |
+        Sort-Object { [int]$_.Field.Substring($Prefix.Length) } |
+        ForEach-Object { ([string]$_.$Language).Trim() } |
+        Where-Object { $_ }
+}
+
+# ReleaseNotes が、今回のリリース版のものであることを検査する。
 # 提出スクリプト（Submit-ToPartnerCenter.ps1）は空の値を読み飛ばすため、更新漏れがあると前回の文が Store に残る。
 
 function Assert-ListingReleaseNotes {
@@ -47,4 +67,4 @@ function Assert-ListingReleaseNotes {
     }
 }
 
-Export-ModuleMember -Function Assert-ListingReleaseNotes
+Export-ModuleMember -Function Assert-ListingReleaseNotes, Get-ListingSeries
