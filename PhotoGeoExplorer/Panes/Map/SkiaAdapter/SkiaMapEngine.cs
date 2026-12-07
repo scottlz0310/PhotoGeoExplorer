@@ -26,7 +26,7 @@ internal sealed class SkiaMapEngine : IMapEngine
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(tileCacheRootDirectory);
 
-        return new SkiaMapImageExporter(request => CreateBackground(request, tileCacheRootDirectory));
+        return new SkiaMapImageExporter(request => CreateBackground(request with { ForExport = true }, tileCacheRootDirectory));
     }
 
     public IMapView CreateView() => new SkiaMapView();

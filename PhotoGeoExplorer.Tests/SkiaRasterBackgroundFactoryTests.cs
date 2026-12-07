@@ -38,6 +38,18 @@ public sealed class SkiaRasterBackgroundFactoryTests : IDisposable
     }
 
     [Theory]
+    [InlineData(false, 0)]
+    [InlineData(true, 125)]
+    public void OnlyTheExportPacesItsRequests(bool forExport, int intervalMilliseconds)
+    {
+        var source = SkiaRasterBackgroundFactory.SelectSource(
+            new MapBackgroundRequest(MapTileSourceType.OpenStreetMap, "test/1.0", ForExport: forExport));
+
+        Assert.Equal(TimeSpan.FromMilliseconds(intervalMilliseconds), source.RateLimit.MinimumInterval);
+        Assert.Equal(RasterTileSources.OpenStreetMap.RateLimit.MaxConcurrentRequests, source.RateLimit.MaxConcurrentRequests);
+    }
+
+    [Theory]
     [InlineData(MapTileSourceType.OpenStreetMap, true)]
     [InlineData(MapTileSourceType.EsriWorldImagery, true)]
     [InlineData(MapTileSourceType.GsiStandard, true)]

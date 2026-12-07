@@ -33,7 +33,7 @@ internal static class SkiaRasterBackgroundFactory
         ArgumentNullException.ThrowIfNull(request);
         ArgumentException.ThrowIfNullOrWhiteSpace(tileCacheRootDirectory);
 
-        var source = RasterTileSources.Get(request.SourceType, request.MapboxAccessToken);
+        var source = SelectSource(request);
         var fetcher = new RasterTileFetcher(
             source,
             request.UserAgent,
@@ -59,6 +59,15 @@ internal static class SkiaRasterBackgroundFactory
             fetcher.Dispose();
             throw;
         }
+    }
+
+    /// <summary>画面の表示は要求の間隔を空けず、保存は配信元ごとの間隔を空ける。</summary>
+    internal static TileSource SelectSource(MapBackgroundRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        var source = RasterTileSources.Get(request.SourceType, request.MapboxAccessToken);
+        return request.ForExport ? source : RasterTileSources.WithoutRequestInterval(source);
     }
 
     // 配信元の URL にはトークンが入りうるので、例外そのものではなく、種類とステータスだけを記録する
