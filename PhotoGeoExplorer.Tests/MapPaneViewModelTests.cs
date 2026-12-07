@@ -971,6 +971,71 @@ ext{index}.jpg", isFolder: false))
         return surface;
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CompleteMapInitializationShowsSelectPhotoStatusForSelectionPublishedBeforeTheMap(bool selectsFolder)
+    {
+        // Arrange: 起動時のフォルダー復元のように、地図が作られる前に選択が確定している
+        var workspaceState = new WorkspaceState();
+        var service = new MapImageMapPaneService();
+        var viewModel = new MapPaneViewModel(
+            service, workspaceState, new RecordingMapImageService(), static () => null, new InMemorySecretStore());
+        workspaceState.SelectedPhotos = selectsFolder
+            ? [new PhotoListItem(new PhotoItem(@"C:\Photos\folder", 0, DateTimeOffset.UtcNow, isFolder: true), thumbnail: null)]
+            : [];
+
+        try
+        {
+            // Act
+            viewModel.CompleteMapInitialization();
+
+            // Assert
+            Assert.True(viewModel.IsMapInitialized);
+            Assert.Equal(Microsoft.UI.Xaml.Visibility.Visible, viewModel.StatusVisibility);
+            Assert.Equal(LocalizationService.GetString("MapStatus.SelectPhotoTitle"), viewModel.StatusTitle);
+        }
+        finally
+        {
+            viewModel.Cleanup();
+        }
+    }
+
+    [Theory]
+    [InlineData(nameof(WorkspaceState.CurrentFolderPath), 0)]
+    [InlineData(nameof(WorkspaceState.SelectedPhotos), 1)]
+    public void MarkersAreUpdatedOnlyWhenTheSelectionChanges(string changedProperty, int expectedUpdates)
+    {
+        // Arrange
+        var workspaceState = new WorkspaceState();
+        var service = new MapImageMapPaneService();
+        var viewModel = new MapPaneViewModel(
+            service, workspaceState, new RecordingMapImageService(), static () => null, new InMemorySecretStore());
+
+        try
+        {
+            viewModel.CompleteMapInitialization();
+            var before = service.Surface.ClearMarkersCount;
+
+            // Act
+            if (changedProperty == nameof(WorkspaceState.CurrentFolderPath))
+            {
+                workspaceState.CurrentFolderPath = @"C:\Photos";
+            }
+            else
+            {
+                workspaceState.SelectedPhotos = [];
+            }
+
+            // Assert: 選択が空のときの更新は、マーカーの消去として現れる
+            Assert.Equal(expectedUpdates, service.Surface.ClearMarkersCount - before);
+        }
+        finally
+        {
+            viewModel.Cleanup();
+        }
+    }
+
     private sealed record ReadyMapImage(
         MapPaneViewModel ViewModel,
         WorkspaceState WorkspaceState,
