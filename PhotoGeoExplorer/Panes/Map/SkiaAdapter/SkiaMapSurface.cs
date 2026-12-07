@@ -112,7 +112,7 @@ internal sealed class SkiaMapSurface : IMapSurface
 
     public void SetView(double centerX, double centerY, double resolution)
     {
-        StopMotion();
+        StopMotionAndPinch();
         _viewport.SetView(centerX, centerY, resolution);
     }
 
@@ -121,7 +121,7 @@ internal sealed class SkiaMapSurface : IMapSurface
         ArgumentNullException.ThrowIfNull(marker);
 
         _markers = [marker];
-        StopMotion();
+        StopMotionAndPinch();
         _viewport.SetView(
             WebMercator.FromLongitude(marker.Longitude),
             WebMercator.FromLatitude(marker.Latitude),
@@ -163,7 +163,7 @@ internal sealed class SkiaMapSurface : IMapSurface
             padding = 500;
         }
 
-        StopMotion();
+        StopMotionAndPinch();
         _viewport.FitBounds(minX - padding, minY - padding, maxX + padding, maxY + padding);
     }
 
@@ -249,6 +249,7 @@ internal sealed class SkiaMapSurface : IMapSurface
         }
 
         var wasZooming = Zooming is not null;
+        _pinching = false;
         if (_motion.StartWheelZoom(
             wheelDelta,
             _panSuspended ? new PanZoomPoint(view.WidthDip / 2, view.HeightDip / 2) : anchor))
@@ -316,6 +317,20 @@ internal sealed class SkiaMapSurface : IMapSurface
     }
 
     private void OnBackgroundInvalidated(object? sender, EventArgs e) => Invalidated?.Invoke(this, EventArgs.Empty);
+
+    /// <summary>
+    /// 続いているピンチを忘れる。表示を取り外すと指を離した通知が届かないので、タイルの取得が止まったままにならないようにする。
+    /// </summary>
+    internal void AbandonPinch() => _pinching = false;
+
+    // アプリが視点を指定するときは、ピンチの途中の扱いもやめる（指がまだ触れていれば、次の拡大で戻る）
+    private void StopMotionAndPinch()
+    {
+        var wasZooming = Zooming is not null;
+        _pinching = false;
+        _motion.Cancel();
+        NotifyIfZoomEnded(wasZooming);
+    }
 
     private void StopMotion()
     {

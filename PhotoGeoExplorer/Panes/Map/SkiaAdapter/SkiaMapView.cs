@@ -82,6 +82,7 @@ internal sealed class SkiaMapView : UserControl, IMapView
                 old.AnimationStarted -= OnSurfaceAnimationStarted;
                 StopAnimating();
                 _repaint.Cancel();
+                old.AbandonPinch();
             }
 
             _surface = surface;

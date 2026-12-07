@@ -475,6 +475,10 @@ public sealed class SkiaMapSurfaceTests
     [InlineData("PC", false, 1)]
     [InlineData("PPC", false, 1)]
     [InlineData("PCDC", false, 1)]
+    [InlineData("PV", false, 1)]
+    [InlineData("PVP", true, 1)]
+    [InlineData("PW", true, 0)]
+    [InlineData("PWF", false, 1)]
     public void IsZoomingUntilTheZoomEndsAndThenAsksForARepaint(string operations, bool zooming, int ended)
     {
         ArgumentNullException.ThrowIfNull(operations);
@@ -538,6 +542,48 @@ public sealed class SkiaMapSurfaceTests
         surface.AdvanceAnimation();
 
         Assert.Equal(surface.View, destination);
+    }
+
+    // 指を離した通知が届かなくても、取得が止まったままにならない
+    [Theory]
+    [InlineData("SetView")]
+    [InlineData("ShowMarker")]
+    [InlineData("ShowMarkers")]
+    [InlineData("AbandonPinch")]
+    public void ThePinchIsForgottenWithoutCompleteGesture(string operation)
+    {
+        using var surface = CreateSized();
+        surface.ApplyGesture(new PanZoomPoint(400, 300), 1.1, 0, 0);
+
+        switch (operation)
+        {
+            case "SetView":
+                surface.SetView(1_000, 1_000, 50);
+                break;
+            case "ShowMarker":
+                surface.ShowMarker(CreateMarker(35, 139), 10);
+                break;
+            case "ShowMarkers":
+                surface.ShowMarkers([CreateMarker(35, 139)]);
+                break;
+            default:
+                surface.AbandonPinch();
+                break;
+        }
+
+        Assert.Null(surface.Zooming);
+    }
+
+    [Fact]
+    public void TheWheelAfterAPinchHasADestination()
+    {
+        using var surface = CreateSized(new ManualTimestampProvider());
+        surface.SetView(0, 0, WebMercator.ZoomZeroResolution / 1024);
+        surface.ApplyGesture(new PanZoomPoint(400, 300), 1.1, 0, 0);
+
+        surface.ZoomByWheel(120, new PanZoomPoint(400, 300));
+
+        Assert.NotNull(surface.Zooming?.Destination);
     }
 
     [Fact]
