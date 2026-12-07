@@ -126,7 +126,7 @@ internal sealed class SkiaRasterBackground : ISkiaMapBackground
         {
             if (_store.TryGet(draw.Source, out var image))
             {
-                canvas.DrawImage(image, ToRect(draw.SourceRect), ToRect(draw.Destination), _sampling, _paint);
+                canvas.DrawImage(image, ToRect(draw.SourceRect), SnapToPixels(draw.Destination, pixelDensity), _sampling, _paint);
             }
         }
 
@@ -174,6 +174,14 @@ internal sealed class SkiaRasterBackground : ISkiaMapBackground
 
     private static SKRect ToRect(TileRect rect)
         => SKRect.Create((float)rect.Left, (float)rect.Top, (float)rect.Width, (float)rect.Height);
+
+    // 画素の途中から描くと、等倍でも補間がかかってぼやける。辺ごとに物理ピクセルへ丸める（隣のタイルと共有する辺は同じ値になり、隙間が空かない）
+    private static SKRect SnapToPixels(TileRect rect, double pixelDensity)
+    {
+        float Snap(double value) => (float)(Math.Round(value * pixelDensity) / pixelDensity);
+
+        return new SKRect(Snap(rect.Left), Snap(rect.Top), Snap(rect.Left + rect.Width), Snap(rect.Top + rect.Height));
+    }
 
     private void OnTileLoaded(object? sender, EventArgs e)
     {

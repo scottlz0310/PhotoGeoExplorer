@@ -8,14 +8,14 @@ namespace PhotoGeoExplorer.Tests;
 
 public sealed class MapEnginesTests
 {
-    // 未設定・skia 以外の値は Mapsui（既定）。skia（大小無視）だけが自前のエンジン
+    // 未設定・mapsui 以外の値は自前のエンジン（既定）。mapsui（大小無視）だけが撤去前の Mapsui
     [Theory]
-    [InlineData(null, typeof(MapsuiMapEngine))]
-    [InlineData("", typeof(MapsuiMapEngine))]
-    [InlineData("mapsui", typeof(MapsuiMapEngine))]
-    [InlineData("other", typeof(MapsuiMapEngine))]
+    [InlineData(null, typeof(SkiaMapEngine))]
+    [InlineData("", typeof(SkiaMapEngine))]
     [InlineData("skia", typeof(SkiaMapEngine))]
-    [InlineData("SKIA", typeof(SkiaMapEngine))]
+    [InlineData("other", typeof(SkiaMapEngine))]
+    [InlineData("mapsui", typeof(MapsuiMapEngine))]
+    [InlineData("MAPSUI", typeof(MapsuiMapEngine))]
     public void ResolvePicksTheEngineFromTheEnvironmentVariable(string? value, Type expected)
     {
         var engine = MapEngines.Resolve(name => name == MapEngines.EngineVariable ? value : null);

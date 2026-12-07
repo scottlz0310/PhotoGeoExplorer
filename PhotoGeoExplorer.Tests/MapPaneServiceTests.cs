@@ -22,7 +22,7 @@ public class MapPaneServiceTests
     {
         // Arrange
         var cacheRoot = CreateTempCacheRoot();
-        var service = new MapPaneService(cacheRoot);
+        var service = CreateMapsuiService(cacheRoot);
         const string userAgent = "PhotoGeoExplorer/Test";
 
         try
@@ -61,7 +61,7 @@ public class MapPaneServiceTests
     {
         // Arrange
         var cacheRoot = CreateTempCacheRoot();
-        var service = new MapPaneService(cacheRoot);
+        var service = CreateMapsuiService(cacheRoot);
         const string userAgent = "PhotoGeoExplorer/Test";
 
         try
@@ -85,7 +85,7 @@ public class MapPaneServiceTests
     {
         // Arrange
         var cacheRoot = CreateTempCacheRoot();
-        var service = new MapPaneService(cacheRoot);
+        var service = CreateMapsuiService(cacheRoot);
         const string userAgent = "PhotoGeoExplorer/Test";
 
         try
@@ -117,8 +117,7 @@ public class MapPaneServiceTests
             using var background = service.CreateBackground(
                 new MapBackgroundRequest(MapTileSourceType.OpenFreeMapVector, "PhotoGeoExplorer/Test", TryPostToUi: _ => true));
 
-            Assert.IsType<VectorMapBackground>(background);
-            Assert.Single(((IMapsuiBackground)background).Layers);
+            Assert.Equal(MapTileSourceType.OpenFreeMapVector, background.SourceType);
             Assert.Equal("OpenFreeMap © OpenMapTiles Data from OpenStreetMap", background.AttributionText);
         }
         finally
@@ -135,7 +134,7 @@ public class MapPaneServiceTests
     internal void CreateGsiBackgroundUsesTheChosenTypeAndAttribution(MapTileSourceType sourceType, MapBackgroundKind kind)
     {
         var cacheRoot = CreateTempCacheRoot();
-        var service = new MapPaneService(cacheRoot);
+        var service = CreateMapsuiService(cacheRoot);
         try
         {
             using var background = service.CreateBackground(
@@ -166,7 +165,7 @@ public class MapPaneServiceTests
         MapTileSourceType sourceType, MapTileSourceType imagery, string? token)
     {
         var cacheRoot = CreateTempCacheRoot();
-        var service = new MapPaneService(cacheRoot);
+        var service = CreateMapsuiService(cacheRoot);
         try
         {
             using var background = service.CreateBackground(
@@ -207,7 +206,7 @@ public class MapPaneServiceTests
         try
         {
             // 道路には UI スレッドへの入口、Mapbox の航空写真にはアクセストークンが要る
-            Assert.Throws<ArgumentException>(() => service.CreateBackground(new MapBackgroundRequest(
+            Assert.ThrowsAny<ArgumentException>(() => service.CreateBackground(new MapBackgroundRequest(
                 sourceType, "PhotoGeoExplorer/Test", TryPostToUi: hasUiThread ? _ => true : null)));
         }
         finally
@@ -246,7 +245,7 @@ public class MapPaneServiceTests
             using var background = service.CreateBackground(
                 new MapBackgroundRequest(MapTileSourceType.OpenFreeMapVector, "PhotoGeoExplorer/Test", TryPostToUi: _ => true));
 
-            Assert.IsType<VectorMapBackground>(background);
+            Assert.Equal(MapTileSourceType.OpenFreeMapVector, background.SourceType);
         }
         finally
         {
@@ -268,10 +267,9 @@ public class MapPaneServiceTests
         {
             // Act
             using var background = service.CreateBackground(new MapBackgroundRequest(MapTileSourceType.OpenStreetMap, userAgent));
-            var layer = Assert.IsType<TileLayer>(Assert.Single(((IMapsuiBackground)background).Layers));
 
             // Assert
-            Assert.Equal("OpenStreetMap", layer.Name);
+            Assert.Equal(MapTileSourceType.OpenStreetMap, background.SourceType);
         }
         finally
         {
@@ -424,6 +422,10 @@ public class MapPaneServiceTests
             DeleteTempCacheRoot(cacheRoot);
         }
     }
+
+    // Mapsui の内部（レイヤー・型）を確かめるテストは、既定ではないエンジンを指定する
+    private static MapPaneService CreateMapsuiService(string cacheRoot)
+        => new(cacheRoot, new CrashReportService(), new MapsuiMapEngine());
 
     private static string CreateTempCacheRoot()
     {

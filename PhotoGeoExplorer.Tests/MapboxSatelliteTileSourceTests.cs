@@ -20,7 +20,8 @@ public sealed class MapboxSatelliteTileSourceTests
     [Fact]
     public void CreateBackgroundReturnsMapboxLayerWithoutPersistentCache()
     {
-        var service = new MapPaneService();
+        var service = new MapPaneService(
+            new MapPaneService().GetTileCacheRootDirectory(), new PhotoGeoExplorer.Services.CrashReportService(), new MapsuiMapEngine());
 
         using var background = service.CreateBackground(
             new MapBackgroundRequest(MapTileSourceType.MapboxSatellite, UserAgent, Token));
@@ -43,7 +44,7 @@ public sealed class MapboxSatelliteTileSourceTests
     {
         var service = new MapPaneService();
 
-        Assert.Throws<ArgumentException>(() => service.CreateBackground(
+        Assert.ThrowsAny<ArgumentException>(() => service.CreateBackground(
             new MapBackgroundRequest(MapTileSourceType.MapboxSatellite, UserAgent, token)));
     }
 
