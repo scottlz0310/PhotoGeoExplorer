@@ -482,6 +482,140 @@ public class FileBrowserPaneViewModelTests
         }
     }
 
+    [Theory]
+    [InlineData(new[] { "b.jpg" }, new[] { "b.jpg" })]
+    // 主となる選択（最後に指定した c.jpg）が先頭になる
+    [InlineData(new[] { "a.jpg", "c.jpg" }, new[] { "c.jpg", "a.jpg" })]
+    [InlineData(new string[0], new string[0])]
+    public async Task RefreshAsyncKeepsTheSelection(string[] selected, string[] expected)
+    {
+        var tempDir = CreateTempTestDirectory();
+        foreach (var name in new[] { "a.jpg", "b.jpg", "c.jpg" })
+        {
+            await File.WriteAllBytesAsync(Path.Combine(tempDir, name), [0]).ConfigureAwait(true);
+        }
+
+        var workspaceState = new WorkspaceState();
+        using var viewModel = new FileBrowserPaneViewModel(new FileBrowserPaneService(), workspaceState, folderWatcherService: NoOpFolderWatcherService.Shared);
+
+        try
+        {
+            await viewModel.LoadFolderAsync(tempDir).ConfigureAwait(true);
+            Select(viewModel, selected);
+            var restored = new List<string>();
+            viewModel.SelectionRestored += (_, e) => restored.AddRange(e.Items.Select(item => item.FileName));
+
+            await viewModel.RefreshAsync().ConfigureAwait(true);
+
+            Assert.Equal(expected, restored);
+            Assert.Equal(expected, viewModel.SelectedItems.Select(item => item.FileName));
+            Assert.NotNull(workspaceState.SelectedPhotos);
+            Assert.Equal(expected, workspaceState.SelectedPhotos.Select(item => item.FileName));
+            Assert.Equal(expected.FirstOrDefault(), viewModel.SelectedItem?.FileName);
+            // 読み直した後の項目を指していること
+            Assert.All(viewModel.SelectedItems, item => Assert.Contains(item, viewModel.Items));
+        }
+        finally
+        {
+            CleanupTempDirectory(tempDir);
+        }
+    }
+
+    [Fact]
+    public async Task RefreshAsyncDropsDeletedFilesFromTheSelection()
+    {
+        var tempDir = CreateTempTestDirectory();
+        await File.WriteAllBytesAsync(Path.Combine(tempDir, "a.jpg"), [0]).ConfigureAwait(true);
+        await File.WriteAllBytesAsync(Path.Combine(tempDir, "b.jpg"), [0]).ConfigureAwait(true);
+        var workspaceState = new WorkspaceState();
+        using var viewModel = new FileBrowserPaneViewModel(new FileBrowserPaneService(), workspaceState, folderWatcherService: NoOpFolderWatcherService.Shared);
+
+        try
+        {
+            await viewModel.LoadFolderAsync(tempDir).ConfigureAwait(true);
+            Select(viewModel, ["a.jpg"]);
+            File.Delete(Path.Combine(tempDir, "a.jpg"));
+
+            await viewModel.RefreshAsync().ConfigureAwait(true);
+
+            Assert.Null(viewModel.SelectedItem);
+            Assert.Empty(viewModel.SelectedItems);
+            Assert.NotNull(workspaceState.SelectedPhotos);
+            Assert.Empty(workspaceState.SelectedPhotos);
+        }
+        finally
+        {
+            CleanupTempDirectory(tempDir);
+        }
+    }
+
+    [Fact]
+    public async Task LoadFolderAsyncClearsTheSelectionWhenAnotherFolderIsLoaded()
+    {
+        var first = CreateTempTestDirectory();
+        var second = CreateTempTestDirectory();
+        await File.WriteAllBytesAsync(Path.Combine(first, "a.jpg"), [0]).ConfigureAwait(true);
+        await File.WriteAllBytesAsync(Path.Combine(second, "a.jpg"), [0]).ConfigureAwait(true);
+        var workspaceState = new WorkspaceState();
+        using var viewModel = new FileBrowserPaneViewModel(new FileBrowserPaneService(), workspaceState, folderWatcherService: NoOpFolderWatcherService.Shared);
+
+        try
+        {
+            await viewModel.LoadFolderAsync(first).ConfigureAwait(true);
+            Select(viewModel, ["a.jpg"]);
+
+            await viewModel.LoadFolderAsync(second).ConfigureAwait(true);
+
+            Assert.Null(viewModel.SelectedItem);
+            Assert.Empty(viewModel.SelectedItems);
+            Assert.NotNull(workspaceState.SelectedPhotos);
+            Assert.Empty(workspaceState.SelectedPhotos);
+        }
+        finally
+        {
+            CleanupTempDirectory(first);
+            CleanupTempDirectory(second);
+        }
+    }
+
+    // 解像度はサムネイルの生成で後から入る。進捗・完了の文言を表示している間は上書きしない
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData("コピー完了", false)]
+    public async Task ResolutionArrivingLaterUpdatesTheStatusBar(string? overridingText, bool expected)
+    {
+        var tempDir = CreateTempTestDirectory();
+        await File.WriteAllBytesAsync(Path.Combine(tempDir, "a.jpg"), [0]).ConfigureAwait(true);
+        using var viewModel = new FileBrowserPaneViewModel(new FileBrowserPaneService(), new WorkspaceState(), folderWatcherService: NoOpFolderWatcherService.Shared);
+
+        try
+        {
+            await viewModel.LoadFolderAsync(tempDir).ConfigureAwait(true);
+            Select(viewModel, ["a.jpg"]);
+            if (overridingText is not null)
+            {
+                viewModel.Status.SetStatusBarText(overridingText);
+            }
+
+            var item = viewModel.SelectedItem!;
+            Assert.True(item.UpdateThumbnail(null, item.ThumbnailKey, item.Generation, 1234, 567));
+
+            Assert.Equal(expected, viewModel.Status.StatusBarText!.Contains("1234", StringComparison.Ordinal));
+        }
+        finally
+        {
+            CleanupTempDirectory(tempDir);
+        }
+    }
+
+    // 最後の名前を主となる選択にする
+    private static void Select(FileBrowserPaneViewModel viewModel, string[] names)
+    {
+        var items = names.Select(name => viewModel.Items.Single(item => item.FileName == name)).ToList();
+        viewModel.UpdateSelection(items);
+        viewModel.SelectedItem = items.LastOrDefault();
+    }
+
     [Fact]
     public async Task LoadFolderAsyncPublishesOnlyThePhotosOfTheFolder()
     {
