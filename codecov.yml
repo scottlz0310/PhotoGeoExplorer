@@ -46,6 +46,9 @@ ignore:
   # WinUI Panel (measure/arrange only). The width allocation lives in
   # PriorityCollapseLayout, which stays tracked (#303).
   - "PhotoGeoExplorer/Panes/Map/PriorityCollapsePanel.cs"
+  # WinUI Panel (measure/arrange only). The wrapping logic lives in
+  # WrapRowLayout, which stays tracked (#467).
+  - "PhotoGeoExplorer/Panes/FileBrowser/WrapRowPanel.cs"
   # View-layer input wiring (ManipulationMode and pointer events need a real
   # window). The pan/zoom math lives in PanZoomController (Core), which stays
   # tracked and is unit-tested (#370).

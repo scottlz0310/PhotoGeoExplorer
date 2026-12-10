@@ -134,9 +134,9 @@ internal sealed class PaneLayoutHostService
 
         ApplyVisibilityState(plan.VisibilityState);
         ClearPaneHosts();
-        PlacePaneInHost(plan.Region1Content, ResolveHost(plan.HostLayout.Region1));
-        PlacePaneInHost(plan.Region2Content, ResolveHost(plan.HostLayout.Region2));
-        PlacePaneInHost(plan.Region3Content, ResolveHost(plan.HostLayout.Region3));
+        PlacePaneInHost(plan.Region1Content, plan.HostLayout.Region1);
+        PlacePaneInHost(plan.Region2Content, plan.HostLayout.Region2);
+        PlacePaneInHost(plan.Region3Content, plan.HostLayout.Region3);
     }
 
     public void ShowPreviewOnly()
@@ -146,7 +146,7 @@ internal sealed class PaneLayoutHostService
         _mainSplitter.Visibility = Visibility.Collapsed;
         ApplyVisibilityState(state);
         ClearPaneHosts();
-        PlacePaneInHost(PaneContentKind.Preview, _rightSingleHost);
+        PlacePaneInHost(PaneContentKind.Preview, PaneRegionHostSlot.RightSingle);
     }
 
     private void ApplyVisibilityState(PaneLayoutVisibilityState state)
@@ -162,11 +162,12 @@ internal sealed class PaneLayoutHostService
         _mapPane.Visibility = state.MapPane;
     }
 
-    private void PlacePaneInHost(PaneContentKind paneContent, Grid host)
+    private void PlacePaneInHost(PaneContentKind paneContent, PaneRegionHostSlot slot)
     {
         var pane = ResolvePaneContentElement(paneContent);
         RemoveFromParent(pane);
-        host.Children.Add(pane);
+        pane.Margin = new Thickness(GetPaneMargin(paneContent, slot));
+        ResolveHost(slot).Children.Add(pane);
     }
 
     private FrameworkElement ResolvePaneContentElement(PaneContentKind paneContent)
@@ -282,6 +283,14 @@ internal sealed class PaneLayoutHostService
                 PaneRegionHostSlot.RightTop,
                 PaneRegionHostSlot.RightBottom)
         };
+    }
+
+    // 右側の領域は DetailPane が余白を持つが、左側の領域は持たない。ファイルブラウザーと撮影地は
+    // 自前の余白を持つため、余白のないペインを左に置くときだけ同じ幅を足して、見出しの位置をそろえる
+    internal static double GetPaneMargin(PaneContentKind paneContent, PaneRegionHostSlot slot)
+    {
+        var isLeft = slot is PaneRegionHostSlot.LeftSingle or PaneRegionHostSlot.LeftTop or PaneRegionHostSlot.LeftBottom;
+        return isLeft && paneContent is PaneContentKind.Map or PaneContentKind.Preview ? 12 : 0;
     }
 
     internal static PaneContentKind ResolvePaneContent(PaneViewType paneView)

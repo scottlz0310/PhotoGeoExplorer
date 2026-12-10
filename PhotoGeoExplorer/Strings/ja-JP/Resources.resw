@@ -81,6 +81,9 @@
   <data name="MenuSettingsOpenPane.Text" xml:space="preserve">
     <value>設定...</value>
   </data>
+  <data name="SettingsDialog.Title" xml:space="preserve">
+    <value>設定</value>
+  </data>
   <data name="MenuSettingsResetFilters.Text" xml:space="preserve">
     <value>フィルターをリセット</value>
   </data>
