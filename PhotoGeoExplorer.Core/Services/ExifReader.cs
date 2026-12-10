@@ -8,6 +8,8 @@ using MetadataExtractor;
 using MetadataExtractor.Formats.Exif;
 using MetadataExtractor.Formats.FileSystem;
 using MetadataExtractor.Formats.Jpeg;
+using MetadataExtractor.Formats.Png;
+using MetadataExtractor.Formats.WebP;
 using PhotoGeoExplorer.Models;
 
 namespace PhotoGeoExplorer.Services;
@@ -150,14 +152,38 @@ internal static class ExifReader
             _ => ShotDirectionReference.Unknown
         };
 
-        var jpeg = directories.OfType<JpegDirectory>().FirstOrDefault();
+        var (width, height) = ReadPixelSize(directories, exifIfd0, subIfd);
         var fieldOfView = ShotDirection.HorizontalFieldOfView(
             ReadInt32(subIfd, ExifDirectoryBase.Tag35MMFilmEquivFocalLength),
-            ReadInt32(jpeg, JpegDirectory.TagImageWidth) ?? ReadInt32(subIfd, ExifDirectoryBase.TagExifImageWidth),
-            ReadInt32(jpeg, JpegDirectory.TagImageHeight) ?? ReadInt32(subIfd, ExifDirectoryBase.TagExifImageHeight),
+            width,
+            height,
             ReadInt32(exifIfd0, ExifDirectoryBase.TagOrientation));
 
         return new ShotDirection(degrees % 360, reference, fieldOfView);
+    }
+
+    // 画素数が入る場所は形式ごとに違う。形式のヘッダー、TIFF の IFD0、EXIF の記録値の順に採る
+    private static (int? Width, int? Height) ReadPixelSize(
+        IReadOnlyList<MetadataExtractor.Directory> directories,
+        ExifIfd0Directory? exifIfd0,
+        ExifSubIfdDirectory? subIfd)
+    {
+        var jpeg = directories.OfType<JpegDirectory>().FirstOrDefault();
+        // PNG はチャンクごとにディレクトリーができるため、画素数を持つものを選ぶ
+        var png = directories.OfType<PngDirectory>().FirstOrDefault(d => d.ContainsTag(PngDirectory.TagImageWidth));
+        var webP = directories.OfType<WebPDirectory>().FirstOrDefault(d => d.ContainsTag(WebPDirectory.TagImageWidth));
+
+        return (
+            ReadInt32(jpeg, JpegDirectory.TagImageWidth)
+                ?? ReadInt32(png, PngDirectory.TagImageWidth)
+                ?? ReadInt32(webP, WebPDirectory.TagImageWidth)
+                ?? ReadInt32(exifIfd0, ExifDirectoryBase.TagImageWidth)
+                ?? ReadInt32(subIfd, ExifDirectoryBase.TagExifImageWidth),
+            ReadInt32(jpeg, JpegDirectory.TagImageHeight)
+                ?? ReadInt32(png, PngDirectory.TagImageHeight)
+                ?? ReadInt32(webP, WebPDirectory.TagImageHeight)
+                ?? ReadInt32(exifIfd0, ExifDirectoryBase.TagImageHeight)
+                ?? ReadInt32(subIfd, ExifDirectoryBase.TagExifImageHeight));
     }
 
     private static int? ReadInt32(MetadataExtractor.Directory? directory, int tag)

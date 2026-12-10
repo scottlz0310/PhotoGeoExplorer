@@ -145,6 +145,45 @@ public sealed class ExifReaderTests
         Assert.Equal(expected, metadata.ShotDirection.HorizontalFieldOfViewDegrees, precision: 1);
     }
 
+    // 画素数が入る場所は形式ごとに違う（PNG と WebP は形式のヘッダー）
+    [Theory]
+    [InlineData("jpg")]
+    [InlineData("png")]
+    [InlineData("webp")]
+    public async Task GetMetadataAsyncTakesThePixelSizeFromEachImageFormat(string extension)
+    {
+        var profile = new ExifProfile();
+        profile.SetValue(ExifTag.GPSImgDirection, new Rational(10, 1));
+        profile.SetValue(ExifTag.FocalLengthIn35mmFilm, (ushort)28);
+
+        var metadata = await ReadImageAsync(profile, width: 400, height: 200, extension).ConfigureAwait(true);
+
+        Assert.NotNull(metadata.ShotDirection);
+        Assert.Equal(69.3, metadata.ShotDirection.HorizontalFieldOfViewDegrees, precision: 1);
+    }
+
+    // TIFF の画素数は IFD0 にある。ImageSharp の TIFF 出力は GPS の IFD を作らないため、バイト列で組み立てる
+    [Fact]
+    public async Task GetMetadataAsyncTakesThePixelSizeOfATiffFromIfd0()
+    {
+        var root = CreateTempDirectory();
+        try
+        {
+            var path = Path.Combine(root, "direction.tif");
+            await File.WriteAllBytesAsync(path, CreateTiffWithShotDirection(width: 400, height: 200)).ConfigureAwait(true);
+
+            var metadata = await ExifReader.GetMetadataAsync(path, CancellationToken.None).ConfigureAwait(true);
+
+            Assert.NotNull(metadata?.ShotDirection);
+            Assert.Equal(10, metadata.ShotDirection.Degrees);
+            Assert.Equal(69.3, metadata.ShotDirection.HorizontalFieldOfViewDegrees, precision: 1);
+        }
+        finally
+        {
+            TryDeleteDirectory(root);
+        }
+    }
+
     [Theory]
     [InlineData(null, 1u)]
     [InlineData(361u, 1u)]
@@ -163,25 +202,68 @@ public sealed class ExifReaderTests
         Assert.Null(metadata.ShotDirection);
     }
 
-    private static async Task<PhotoMetadata> ReadJpegAsync(ExifProfile profile, int width, int height)
+    private static Task<PhotoMetadata> ReadJpegAsync(ExifProfile profile, int width, int height)
+        => ReadImageAsync(profile, width, height, "jpg");
+
+    private static async Task<PhotoMetadata> ReadImageAsync(ExifProfile profile, int width, int height, string extension)
     {
         var root = CreateTempDirectory();
         try
         {
-            var jpgPath = Path.Combine(root, "direction.jpg");
+            var path = Path.Combine(root, $"direction.{extension}");
             using (var image = new Image<Rgba32>(width, height))
             {
                 image.Metadata.ExifProfile = profile;
-                await image.SaveAsync(jpgPath, new JpegEncoder()).ConfigureAwait(true);
+                await image.SaveAsync(path).ConfigureAwait(true);
             }
 
-            var metadata = await ExifReader.GetMetadataAsync(jpgPath, CancellationToken.None).ConfigureAwait(true);
+            var metadata = await ExifReader.GetMetadataAsync(path, CancellationToken.None).ConfigureAwait(true);
             Assert.NotNull(metadata);
             return metadata;
         }
         finally
         {
             TryDeleteDirectory(root);
+        }
+    }
+
+    // IFD0（画素数、Exif と GPS の IFD へのポインター）、Exif SubIFD（35 mm 換算 28 mm）、GPS IFD（方向 10 度）
+    private static byte[] CreateTiffWithShotDirection(uint width, uint height)
+    {
+        const ushort Short = 3;
+        const ushort Long = 4;
+        const ushort Rational = 5;
+        const uint ExifIfdOffset = 62;
+        const uint GpsIfdOffset = 80;
+        const uint DirectionOffset = 98;
+
+        using var stream = new MemoryStream();
+        using var writer = new BinaryWriter(stream);
+        writer.Write("II"u8);
+        writer.Write((ushort)42);
+        writer.Write(8u);
+
+        WriteIfd((0x0100, Long, width), (0x0101, Long, height), (0x8769, Long, ExifIfdOffset), (0x8825, Long, GpsIfdOffset));
+        WriteIfd((0xA405, Short, 28));
+        WriteIfd((0x0011, Rational, DirectionOffset));
+        writer.Write(10u);
+        writer.Write(1u);
+
+        writer.Flush();
+        return stream.ToArray();
+
+        void WriteIfd(params (ushort Tag, ushort Type, uint Value)[] entries)
+        {
+            writer.Write((ushort)entries.Length);
+            foreach (var (tag, type, value) in entries)
+            {
+                writer.Write(tag);
+                writer.Write(type);
+                writer.Write(1u);
+                writer.Write(value);
+            }
+
+            writer.Write(0u);
         }
     }
 
