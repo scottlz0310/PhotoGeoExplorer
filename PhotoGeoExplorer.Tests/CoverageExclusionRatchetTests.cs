@@ -30,6 +30,7 @@ public partial class CoverageExclusionRatchetTests
         ["PhotoGeoExplorer/Panes/FileBrowser/FileBrowserDialogs.cs"] = "View 層の UI 構築ヘルパー。WinRT 型を直接生成する（#171）",
         ["PhotoGeoExplorer/Panes/FileBrowser/FileBrowserDragDropHandler.cs"] = "View 層の UI 構築ヘルパー。WinRT 型を直接生成する（#171）",
         ["PhotoGeoExplorer/Panes/FileBrowser/FileBrowserMenuBuilder.cs"] = "View 層の UI 構築ヘルパー。WinRT 型を直接生成する（#171）",
+        ["PhotoGeoExplorer/Panes/FileBrowser/WrapRowPanel.cs"] = "WinUI の Panel。測定・配置は単体テストできない。折り返しの計算は WrapRowLayout に分けてテストしている（#467）",
         ["PhotoGeoExplorer/Panes/Map/PriorityCollapsePanel.cs"] = "WinUI の Panel。測定・配置は単体テストできない。幅の割り当ては PriorityCollapseLayout に分けてテストしている",
         ["PhotoGeoExplorer/Services/PanZoom/PanZoomInputAdapter.cs"] = "View 層の入力配線。ManipulationMode とポインターイベントは実ウィンドウが必要で単体テストできない。変換ロジックは Core の PanZoomController に分けてテストしている（#370）"
     };
