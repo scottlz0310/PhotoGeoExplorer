@@ -10,7 +10,8 @@ namespace PhotoGeoExplorer.Services.RoadNames;
 /// <remarks>
 /// 候補は確定値ではない。種別（国道・都道府県道など）は推定せず、データにある名称と路線番号だけを返す
 /// （OpenFreeMap の日本の道路は、経路網が地域区分を持たず、道路種別からの推定は外れることがある）。
-/// 国道は、名称が「国道53号」の形で入っているので、そのまま名称として返る
+/// 国道は、名称が「国道53号」の形で入っているので、そのまま名称として返る。
+/// 名称の言語は UI に合わせて選び、残りの言語の名前は <see cref="RoadNameCandidate.OtherNames"/> に持たせる
 /// </remarks>
 internal sealed class RoadNameSuggester : IRoadNameSuggester
 {
@@ -32,11 +33,18 @@ internal sealed class RoadNameSuggester : IRoadNameSuggester
 
     private static readonly char[] ValueSeparators = [';'];
 
-    private readonly IRoadTileSource _tiles;
+    // 先にあるほど優先する。地図の地名・道路名（OpenMapTilesLabelLanguage）と同じ順
+    private static readonly string[] JapaneseNameKeys = ["name:ja", "name"];
+    private static readonly string[] EnglishNameKeys = ["name:en", "name:latin", "name"];
+    private static readonly string[] AllNameKeys = ["name:ja", "name:en", "name:latin", "name"];
 
-    public RoadNameSuggester(IRoadTileSource tiles)
+    private readonly IRoadTileSource _tiles;
+    private readonly string[] _nameKeys;
+
+    public RoadNameSuggester(IRoadTileSource tiles, RoadNameLanguage language)
     {
         _tiles = tiles ?? throw new ArgumentNullException(nameof(tiles));
+        _nameKeys = language == RoadNameLanguage.Japanese ? JapaneseNameKeys : EnglishNameKeys;
     }
 
     public async Task<IReadOnlyList<RoadNameCandidate>> SuggestAsync(
@@ -81,7 +89,10 @@ internal sealed class RoadNameSuggester : IRoadNameSuggester
                 .OrderBy(candidate => candidate.DistanceMeters)
                 .ThenBy(candidate => candidate.Name ?? candidate.Ref, StringComparer.Ordinal)
                 .Take(MaxCandidates)
-                .Select(candidate => new RoadNameCandidate(candidate.Name, candidate.Ref, candidate.DistanceMeters)),
+                .Select(candidate => new RoadNameCandidate(candidate.Name, candidate.Ref, candidate.DistanceMeters)
+                {
+                    OtherNames = candidate.OtherNames.Count == 0 ? [] : [.. candidate.OtherNames],
+                }),
         ];
     }
 
@@ -134,7 +145,7 @@ internal sealed class RoadNameSuggester : IRoadNameSuggester
         return tiles;
     }
 
-    private static void Collect(
+    private void Collect(
         VectorTileFeature feature,
         double pointX,
         double pointY,
@@ -148,7 +159,7 @@ internal sealed class RoadNameSuggester : IRoadNameSuggester
             return;
         }
 
-        var names = SplitValues(feature.GetString("name:ja") ?? feature.GetString("name"));
+        var names = SplitValues(_nameKeys.Select(feature.GetString).FirstOrDefault(value => value is not null));
         var routes = SplitValues(feature.GetString("ref"));
         if (names.Length == 0 && routes.Length == 0)
         {
@@ -165,9 +176,15 @@ internal sealed class RoadNameSuggester : IRoadNameSuggester
         {
             // 名称のない路線は、番号を表示側が「路線番号 N」と整える
             var route = JoinRoutes(routes);
-            Add(nearest, $"\0ref:{route}", name: null, route, distance);
+            Add(nearest, $"\0ref:{route}", name: null, route, distance, otherNames: []);
             return;
         }
+
+        // 別の言語の名前も、重なった道路は同じ順で並ぶ。数が合う言語だけ、同じ位置どうしを対応させる
+        var alternatives = AllNameKeys
+            .Select(key => SplitValues(feature.GetString(key)))
+            .Where(values => values.Length == names.Length)
+            .ToList();
 
         for (var i = 0; i < names.Length; i++)
         {
@@ -175,17 +192,26 @@ internal sealed class RoadNameSuggester : IRoadNameSuggester
             var route = routes.Length == names.Length
                 ? routes[i]
                 : (names.Length == 1 ? JoinRoutes(routes) : null);
-            Add(nearest, names[i], names[i], route, distance);
+            Add(nearest, names[i], names[i], route, distance, alternatives.Select(values => values[i]));
         }
     }
 
-    private static void Add(Dictionary<string, Accumulator> nearest, string key, string? name, string? route, double distance)
+    private static void Add(
+        Dictionary<string, Accumulator> nearest,
+        string key,
+        string? name,
+        string? route,
+        double distance,
+        IEnumerable<string> otherNames)
     {
+        var differentNames = otherNames.Where(other => other != name);
         if (!nearest.TryGetValue(key, out var existing))
         {
-            nearest[key] = new Accumulator(name, route, distance);
+            nearest[key] = new Accumulator(name, route, distance, new HashSet<string>(differentNames, StringComparer.Ordinal));
             return;
         }
+
+        existing.OtherNames.UnionWith(differentNames);
 
         // 同じ名称の道路は、いちばん近い地物の距離でまとめる。番号は、どれかにあればそれを使う
         nearest[key] = existing with
@@ -219,5 +245,5 @@ internal sealed class RoadNameSuggester : IRoadNameSuggester
     // 複数の路線番号は「・」でつなぐ（表示側が「路線番号 53・373」と整える）
     private static string? JoinRoutes(string[] routes) => routes.Length == 0 ? null : string.Join('・', routes);
 
-    private sealed record Accumulator(string? Name, string? Ref, double DistanceMeters);
+    private sealed record Accumulator(string? Name, string? Ref, double DistanceMeters, HashSet<string> OtherNames);
 }

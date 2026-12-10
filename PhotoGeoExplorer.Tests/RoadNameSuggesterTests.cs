@@ -256,7 +256,7 @@ public class RoadNameSuggesterTests
     public async Task ACoordinateThatCannotBeProjectedHasNoCandidatesAndReadsNoTile(double latitude, double longitude)
     {
         var tiles = new FakeRoadTileSource();
-        var suggester = new RoadNameSuggester(tiles);
+        var suggester = new RoadNameSuggester(tiles, RoadNameLanguage.Japanese);
 
         var candidates = await suggester.SuggestAsync(latitude, longitude, CancellationToken.None).ConfigureAwait(true);
 
@@ -273,7 +273,7 @@ public class RoadNameSuggesterTests
         var (latitude, longitude) = PointAt(0.5, 0.5);
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => new RoadNameSuggester(tiles).SuggestAsync(latitude, longitude, cancellation.Token)).ConfigureAwait(true);
+            () => new RoadNameSuggester(tiles, RoadNameLanguage.Japanese).SuggestAsync(latitude, longitude, cancellation.Token)).ConfigureAwait(true);
     }
 
     [Fact]
@@ -283,7 +283,7 @@ public class RoadNameSuggesterTests
         var (latitude, longitude) = PointAt(0.5, 0.5);
 
         await Assert.ThrowsAsync<HttpRequestException>(
-            () => new RoadNameSuggester(tiles).SuggestAsync(latitude, longitude, CancellationToken.None)).ConfigureAwait(true);
+            () => new RoadNameSuggester(tiles, RoadNameLanguage.Japanese).SuggestAsync(latitude, longitude, CancellationToken.None)).ConfigureAwait(true);
     }
 
     [Theory]
@@ -297,10 +297,58 @@ public class RoadNameSuggesterTests
         Assert.Equal(expected, RoadTileGeometry.TileWidthMeters(latitude, 14), precision: 3);
     }
 
+    // 地図の地名と同じ順で選ぶ。残りの言語の名前は、確定した名前の照合のために持たせる
+    [Theory]
+    [InlineData(true, "山手通り", new[] { "Yamate Avenue", "Yamate-dori", "山の手通り" })]
+    [InlineData(false, "Yamate Avenue", new[] { "Yamate-dori", "山の手通り", "山手通り" })]
+    public async Task TheNameFollowsTheUiLanguage(bool japanese, string expected, string[] expectedOthers)
+    {
+        var road = Road("山の手通り", "minor", HorizontalLine(10), nameJa: "山手通り", nameEn: "Yamate Avenue", nameLatin: "Yamate-dori");
+        var tiles = new FakeRoadTileSource { [(TileX, TileY)] = Tile(road) };
+        var language = japanese ? RoadNameLanguage.Japanese : RoadNameLanguage.English;
+
+        var candidate = Assert.Single(await SuggestAt(tiles, language).ConfigureAwait(true));
+
+        Assert.Equal(expected, candidate.Name);
+        Assert.Equal(expectedOthers, candidate.OtherNames.Order(StringComparer.Ordinal));
+    }
+
+    [Theory]
+    // 英語名が無ければローマ字表記、どちらも無ければ現地の名前
+    [InlineData("Shijo-dori", "Shijo-dori")]
+    [InlineData(null, "四条通")]
+    public async Task EnglishFallsBackToTheLatinNameAndThenToTheLocalName(string? nameLatin, string expected)
+    {
+        var road = Road("四条通", "primary", HorizontalLine(10), nameLatin: nameLatin);
+        var tiles = new FakeRoadTileSource { [(TileX, TileY)] = Tile(road) };
+
+        var candidate = Assert.Single(await SuggestAt(tiles, RoadNameLanguage.English).ConfigureAwait(true));
+
+        Assert.Equal(expected, candidate.Name);
+    }
+
+    [Fact]
+    public async Task OtherNamesOfOverlappingRoadsArePairedByPositionOnlyWhenTheCountsMatch()
+    {
+        var road = Road("甲通り;乙通り", "minor", HorizontalLine(10), nameEn: "Kou Street;Otsu Street", nameLatin: "Kou-dori");
+        var tiles = new FakeRoadTileSource { [(TileX, TileY)] = Tile(road) };
+
+        var candidates = await SuggestAt(tiles, RoadNameLanguage.Japanese).ConfigureAwait(true);
+
+        Assert.Equal(["Kou Street"], candidates.Single(candidate => candidate.Name == "甲通り").OtherNames);
+        Assert.Equal(["Otsu Street"], candidates.Single(candidate => candidate.Name == "乙通り").OtherNames);
+    }
+
+    private static Task<IReadOnlyList<RoadNameCandidate>> SuggestAt(FakeRoadTileSource tiles, RoadNameLanguage language)
+    {
+        var (latitude, longitude) = PointAt(0.5, 0.5);
+        return new RoadNameSuggester(tiles, language).SuggestAsync(latitude, longitude, CancellationToken.None);
+    }
+
     private static Task<IReadOnlyList<RoadNameCandidate>> Suggest(FakeRoadTileSource tiles, double inTileX, double inTileY)
     {
         var (latitude, longitude) = PointAt(inTileX, inTileY);
-        return new RoadNameSuggester(tiles).SuggestAsync(latitude, longitude, CancellationToken.None);
+        return new RoadNameSuggester(tiles, RoadNameLanguage.Japanese).SuggestAsync(latitude, longitude, CancellationToken.None);
     }
 
     // タイル（TileX, TileY）の中の位置（0〜1）を、緯度経度にする
@@ -331,7 +379,9 @@ public class RoadNameSuggesterTests
         (int X, int Y)[] line,
         string? nameJa = null,
         string? route = null,
-        VectorGeometryType geometryType = VectorGeometryType.LineString)
+        VectorGeometryType geometryType = VectorGeometryType.LineString,
+        string? nameEn = null,
+        string? nameLatin = null)
     {
         var properties = new Dictionary<string, object> { ["class"] = roadClass };
         if (name is not null)
@@ -342,6 +392,16 @@ public class RoadNameSuggesterTests
         if (nameJa is not null)
         {
             properties["name:ja"] = nameJa;
+        }
+
+        if (nameEn is not null)
+        {
+            properties["name:en"] = nameEn;
+        }
+
+        if (nameLatin is not null)
+        {
+            properties["name:latin"] = nameLatin;
         }
 
         if (route is not null)

@@ -52,4 +52,10 @@ internal static class VectorTileRendererFactory
         => string.Equals(resourceValue, "ja", StringComparison.Ordinal)
             ? OpenMapTilesLabelLanguage.Japanese
             : OpenMapTilesLabelLanguage.English;
+
+    /// <summary>道路名の候補（地図の見出し・書き出し）の言語。地図の地名・道路名と同じ決め方にする</summary>
+    internal static RoadNameLanguage ResolveRoadNameLanguage(string resourceValue)
+        => ResolveLabelLanguage(resourceValue) == OpenMapTilesLabelLanguage.Japanese
+            ? RoadNameLanguage.Japanese
+            : RoadNameLanguage.English;
 }

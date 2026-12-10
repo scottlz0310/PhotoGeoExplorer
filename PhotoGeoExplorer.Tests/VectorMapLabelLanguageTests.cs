@@ -26,6 +26,17 @@ public sealed class VectorMapLabelLanguageTests
     }
 
     [Theory]
+    [InlineData("ja", true)]
+    [InlineData("en", false)]
+    [InlineData("MapLabelLanguage", false)]
+    public void RoadNameCandidatesUseTheSameLanguageAsTheMapLabels(string resourceValue, bool japanese)
+    {
+        Assert.Equal(
+            japanese ? RoadNameLanguage.Japanese : RoadNameLanguage.English,
+            VectorTileRendererFactory.ResolveRoadNameLanguage(resourceValue));
+    }
+
+    [Theory]
     [InlineData(false, false, "openmaptiles", "openmaptiles-en")]
     [InlineData(false, true, "openmaptiles-road-name-priority", "openmaptiles-road-name-priority-en")]
     [InlineData(true, false, "openmaptiles-road-overlay", "openmaptiles-road-overlay-en")]

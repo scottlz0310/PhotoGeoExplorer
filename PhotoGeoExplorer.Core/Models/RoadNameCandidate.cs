@@ -9,4 +9,11 @@ namespace PhotoGeoExplorer.Models;
 /// <remarks>
 /// <paramref name="Name"/> と <paramref name="Ref"/> の少なくとも一方がある。名称のない道路の表記（「路線番号 203」）は、表示側が言語に合わせて整える
 /// </remarks>
-internal sealed record RoadNameCandidate(string? Name, string? Ref, double DistanceMeters);
+internal sealed record RoadNameCandidate(string? Name, string? Ref, double DistanceMeters)
+{
+    /// <summary>
+    /// 同じ道路の、別の言語の名前（<see cref="Name"/> を除く）。
+    /// 別の UI の言語で確定して保存した名前と、候補を照合するのに使う
+    /// </summary>
+    public IReadOnlyList<string> OtherNames { get; init; } = [];
+}

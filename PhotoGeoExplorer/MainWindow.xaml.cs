@@ -77,7 +77,11 @@ public sealed partial class MainWindow : Window, IDisposable
         var dialogService = new DialogService(RootGrid, this);
         _areaDataArchivePicker = new AreaDataArchivePicker(dialogService);
         _areaNameResolver = new AreaNameResolver(PrefectureLocator.CreateFromEmbeddedData(), _areaDataStore);
-        _roadNameSuggester = new OpenFreeMapRoadNameSuggester(OpenFreeMapRoadNameSuggester.DefaultCacheDirectory, UserAgentProvider.UserAgent);
+        // 表示言語の上書きは、このウィンドウを作る前に適用されている。言語の変更は、再起動後に反映する
+        _roadNameSuggester = new OpenFreeMapRoadNameSuggester(
+            OpenFreeMapRoadNameSuggester.DefaultCacheDirectory,
+            UserAgentProvider.UserAgent,
+            VectorTileRendererFactory.ResolveRoadNameLanguage(LocalizationService.GetString("MapLabelLanguage")));
         var exifEditorService = new ExifEditorService(
             dialogService,
             new ExifMetadataService(),

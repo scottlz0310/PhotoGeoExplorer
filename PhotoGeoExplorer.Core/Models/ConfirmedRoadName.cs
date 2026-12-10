@@ -16,9 +16,37 @@ internal sealed record ConfirmedRoadName(string? Name, string? Ref)
         return new ConfirmedRoadName(candidate.Name, candidate.Ref);
     }
 
+    /// <summary>
+    /// 確定した道路が、この候補の道路か。UI の言語を変えて確定時と表記が違っても、別の言語の名前が同じなら同じ道路とする
+    /// </summary>
     public bool Matches(RoadNameCandidate candidate)
     {
         ArgumentNullException.ThrowIfNull(candidate);
-        return Name == candidate.Name && Ref == candidate.Ref;
+        return Ref == candidate.Ref
+            && (Name == candidate.Name || (Name is not null && candidate.OtherNames.Contains(Name, StringComparer.Ordinal)));
+    }
+
+    /// <returns>候補のうち、確定した道路にあたるものの位置。表記が同じ候補を先に選ぶ。無ければ -1</returns>
+    public int FindIn(IReadOnlyList<RoadNameCandidate> candidates)
+    {
+        ArgumentNullException.ThrowIfNull(candidates);
+
+        for (var i = 0; i < candidates.Count; i++)
+        {
+            if (Name == candidates[i].Name && Ref == candidates[i].Ref)
+            {
+                return i;
+            }
+        }
+
+        for (var i = 0; i < candidates.Count; i++)
+        {
+            if (Matches(candidates[i]))
+            {
+                return i;
+            }
+        }
+
+        return -1;
     }
 }
