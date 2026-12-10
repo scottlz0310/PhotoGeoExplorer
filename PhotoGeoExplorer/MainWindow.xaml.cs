@@ -516,7 +516,7 @@ public sealed partial class MainWindow : Window, IDisposable
 
         var dialog = new ContentDialog
         {
-            Title = LocalizationService.GetString("MenuSettingsOpenPane.Text"),
+            Title = LocalizationService.GetString("SettingsDialog.Title"),
             Content = content,
             CloseButtonText = LocalizationService.GetString("Common.Ok")
         };

@@ -38,7 +38,8 @@
                             Visibility="{Binding PlaceholderVisibility}" />
                     </Grid>
                 </Border>
-                <TextBlock Text="{Binding FileName}" TextWrapping="Wrap" />
+                <!-- 左右の余白がないと、選択枠が各行の 1 文字目に重なる -->
+                <TextBlock Text="{Binding FileName}" TextWrapping="Wrap" Margin="4,0" />
             </StackPanel>
         </DataTemplate>
         <DataTemplate x:Key="ListItemTemplate">
@@ -224,17 +225,25 @@
                 </DataTemplate>
             </BreadcrumbBar.ItemTemplate>
         </BreadcrumbBar>
-        <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
+        <!-- 固定幅の横並びにするとペインの幅を超えた分が切れるため、検索欄の列だけが縮むようにする -->
+        <Grid Grid.Row="3" ColumnSpacing="8" Margin="0,8,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" MaxWidth="240" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
             <TextBox
                 PlaceholderText="Search files..."
-                Width="240"
                 Text="{Binding SearchText, Mode=TwoWay}"
                 KeyDown="OnSearchKeyDown"
                 AutomationProperties.AutomationId="SearchTextBox"
                 x:Uid="SearchTextBox" />
-            <Button Content="Filters" Click="OnApplyFiltersClicked" x:Uid="FiltersButton" />
-            <Button Content="Open" Click="OnOpenFolderClicked" AutomationProperties.AutomationId="OpenFolderButton" x:Uid="OpenFolderButton" />
+            <Button Grid.Column="1" Content="Filters" Click="OnApplyFiltersClicked" x:Uid="FiltersButton" />
+            <Button Grid.Column="2" Content="Open" Click="OnOpenFolderClicked" AutomationProperties.AutomationId="OpenFolderButton" x:Uid="OpenFolderButton" />
             <ComboBox
+                Grid.Column="3"
                 MinWidth="120"
                 SelectedIndex="{Binding FileViewModeIndex, Mode=TwoWay}"
                 ToolTipService.ToolTip="View mode"
@@ -245,11 +254,12 @@
                 <ComboBoxItem Content="Details" x:Uid="ViewModeDetailsItem" />
             </ComboBox>
             <Button
+                Grid.Column="4"
                 Content="Columns"
                 Click="OnDetailsColumnsClicked"
                 Visibility="{Binding DetailsViewVisibility}"
                 x:Uid="DetailsColumnsButton" />
-        </StackPanel>
+        </Grid>
         <CheckBox
             Grid.Row="4"
             Content="Show images only"

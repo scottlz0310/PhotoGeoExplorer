@@ -522,6 +522,24 @@ public sealed class LayoutComputationTests
         return (PaneLayoutHostService)ctor.Invoke(args);
     }
 
+    [Theory]
+    [InlineData("LeftSingle", "Map", 12)]
+    [InlineData("LeftTop", "Preview", 12)]
+    [InlineData("LeftBottom", "Map", 12)]
+    [InlineData("LeftBottom", "File", 0)]
+    [InlineData("LeftTop", "Places", 0)]
+    [InlineData("RightSingle", "Map", 0)]
+    [InlineData("RightBottom", "Map", 0)]
+    [InlineData("RightHorizontalRight", "Preview", 0)]
+    public void GetPaneMarginPadsOnlyUnpaddedPanesOnTheLeft(string slot, string content, double expected)
+    {
+        var margin = PaneLayoutHostService.GetPaneMargin(
+            Enum.Parse<PaneLayoutHostService.PaneContentKind>(content),
+            Enum.Parse<PaneLayoutHostService.PaneRegionHostSlot>(slot));
+
+        Assert.Equal(expected, margin);
+    }
+
     private static object CreatePlaceholder(Type parameterType)
     {
         if (parameterType == typeof(Action<bool>))
