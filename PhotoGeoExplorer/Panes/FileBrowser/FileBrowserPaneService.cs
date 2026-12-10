@@ -202,6 +202,36 @@ internal sealed class FileBrowserPaneService : IFileBrowserPaneService
         return resolvedItems;
     }
 
+    public IReadOnlyList<PhotoListItem> FindReloadedItems(
+        IEnumerable<PhotoListItem> reloadedItems, IReadOnlyList<PhotoListItem> previousItems)
+    {
+        ArgumentNullException.ThrowIfNull(reloadedItems);
+        ArgumentNullException.ThrowIfNull(previousItems);
+
+        if (previousItems.Count == 0)
+        {
+            return Array.Empty<PhotoListItem>();
+        }
+
+        // タプルの文字列は大文字小文字を区別する。区別するフォルダーでは、IMG.jpg と img.jpg が別のファイルになる
+        var lookup = new Dictionary<(string FilePath, bool IsFolder), PhotoListItem>();
+        foreach (var item in reloadedItems)
+        {
+            lookup.TryAdd((item.FilePath, item.IsFolder), item);
+        }
+
+        var found = new List<PhotoListItem>(previousItems.Count);
+        foreach (var previous in previousItems)
+        {
+            if (lookup.TryGetValue((previous.FilePath, previous.IsFolder), out var current))
+            {
+                found.Add(current);
+            }
+        }
+
+        return found;
+    }
+
     public string? NavigateBack(string currentPath)
     {
         if (_navigationBackStack.Count == 0)

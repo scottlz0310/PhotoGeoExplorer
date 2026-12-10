@@ -534,10 +534,89 @@ public class FileBrowserPaneViewModelTests
         {
             await viewModel.LoadFolderAsync(tempDir).ConfigureAwait(true);
             Select(viewModel, ["a.jpg"]);
-            File.Delete(Path.Combine(tempDir, "a.jpg"));
+            await ChangeWhenReleasedAsync(() => File.Delete(Path.Combine(tempDir, "a.jpg"))).ConfigureAwait(true);
 
             await viewModel.RefreshAsync().ConfigureAwait(true);
 
+            Assert.Null(viewModel.SelectedItem);
+            Assert.Empty(viewModel.SelectedItems);
+            Assert.NotNull(workspaceState.SelectedPhotos);
+            Assert.Empty(workspaceState.SelectedPhotos);
+        }
+        finally
+        {
+            CleanupTempDirectory(tempDir);
+        }
+    }
+
+    // 戻した選択は移動・削除の対象になるので、同じと言い切れない項目は選び直さない
+    [Theory]
+    // 同じ名前のフォルダーに置き換わった
+    [InlineData(true)]
+    // 大文字小文字だけが違う名前に変わった
+    [InlineData(false)]
+    public async Task RefreshAsyncDoesNotSelectAnotherItemInPlaceOfTheSelectedOne(bool replacedByFolder)
+    {
+        var tempDir = CreateTempTestDirectory();
+        var path = Path.Combine(tempDir, "a.jpg");
+        await File.WriteAllBytesAsync(path, [0]).ConfigureAwait(true);
+        var workspaceState = new WorkspaceState();
+        using var viewModel = new FileBrowserPaneViewModel(new FileBrowserPaneService(), workspaceState, folderWatcherService: NoOpFolderWatcherService.Shared);
+
+        try
+        {
+            await viewModel.LoadFolderAsync(tempDir).ConfigureAwait(true);
+            Select(viewModel, ["a.jpg"]);
+            if (replacedByFolder)
+            {
+                await ChangeWhenReleasedAsync(() => File.Delete(path)).ConfigureAwait(true);
+                Directory.CreateDirectory(path);
+            }
+            else
+            {
+                await ChangeWhenReleasedAsync(() => File.Move(path, Path.Combine(tempDir, "A.jpg"))).ConfigureAwait(true);
+            }
+
+            await viewModel.RefreshAsync().ConfigureAwait(true);
+
+            Assert.Single(viewModel.Items);
+            Assert.Null(viewModel.SelectedItem);
+            Assert.Empty(viewModel.SelectedItems);
+        }
+        finally
+        {
+            CleanupTempDirectory(tempDir);
+        }
+    }
+
+    [Fact]
+    public async Task RefreshAsyncClearsTheSelectionWhenTheReloadFailsUnexpectedly()
+    {
+        var tempDir = CreateTempTestDirectory();
+        var photo = CreatePhotoListItem("photo.jpg");
+        var paneService = new GatedFileBrowserPaneService { SecondLoadResult = [photo] };
+        paneService.FirstLoadGate.SetResult();
+        var workspaceState = new WorkspaceState();
+        using var viewModel = new FileBrowserPaneViewModel(
+            paneService,
+            workspaceState,
+            null,
+            null,
+            new StubFileOperationService(),
+            folderWatcherService: NoOpFolderWatcherService.Shared);
+
+        try
+        {
+            // 1 回目は空、2 回目で写真が入り、3 回目は失敗させる
+            await viewModel.LoadFolderAsync(tempDir).ConfigureAwait(true);
+            await viewModel.RefreshAsync().ConfigureAwait(true);
+            viewModel.UpdateSelection([photo]);
+            viewModel.SelectedItem = photo;
+            paneService.Failure = new InvalidOperationException("read failed");
+
+            await viewModel.RefreshAsync().ConfigureAwait(true);
+
+            Assert.Empty(viewModel.Items);
             Assert.Null(viewModel.SelectedItem);
             Assert.Empty(viewModel.SelectedItems);
             Assert.NotNull(workspaceState.SelectedPhotos);
@@ -605,6 +684,23 @@ public class FileBrowserPaneViewModelTests
         finally
         {
             CleanupTempDirectory(tempDir);
+        }
+    }
+
+    // 読み込みの直後は、サムネイルの生成がファイルを開いていることがあるので、手放すまで待つ
+    private static async Task ChangeWhenReleasedAsync(Action change)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                change();
+                return;
+            }
+            catch (IOException) when (attempt < 100)
+            {
+                await Task.Delay(50).ConfigureAwait(true);
+            }
         }
     }
 
@@ -1953,6 +2049,7 @@ public class FileBrowserPaneViewModelTests
         public List<PhotoListItem> ApplySort(IEnumerable<PhotoListItem> items, FileSortColumn column, SortDirection direction) => [.. items];
         public PhotoListItem? FindItemByFilePath(IEnumerable<PhotoListItem> items, string filePath) => null;
         public IReadOnlyList<PhotoListItem> ResolveItemsByFilePaths(IEnumerable<PhotoListItem> items, IReadOnlyList<string> filePaths) => Array.Empty<PhotoListItem>();
+        public IReadOnlyList<PhotoListItem> FindReloadedItems(IEnumerable<PhotoListItem> reloadedItems, IReadOnlyList<PhotoListItem> previousItems) => Array.Empty<PhotoListItem>();
         public string? NavigateBack(string currentPath) => null;
         public string? NavigateForward(string currentPath) => null;
         public void PushToBackStack(string path) { }
@@ -1969,9 +2066,15 @@ public class FileBrowserPaneViewModelTests
 
         public TaskCompletionSource FirstLoadGate { get; } = new();
         public List<PhotoListItem> SecondLoadResult { get; set; } = [];
+        public Exception? Failure { get; set; }
 
         public async Task<List<PhotoListItem>> LoadFolderAsync(string folderPath, bool showImagesOnly, string? searchText)
         {
+            if (Failure is not null)
+            {
+                throw Failure;
+            }
+
             if (Interlocked.Increment(ref _loadFolderCallCount) == 1)
             {
                 await FirstLoadGate.Task.ConfigureAwait(false);
@@ -1985,6 +2088,7 @@ public class FileBrowserPaneViewModelTests
         public List<PhotoListItem> ApplySort(IEnumerable<PhotoListItem> items, FileSortColumn column, SortDirection direction) => [.. items];
         public PhotoListItem? FindItemByFilePath(IEnumerable<PhotoListItem> items, string filePath) => null;
         public IReadOnlyList<PhotoListItem> ResolveItemsByFilePaths(IEnumerable<PhotoListItem> items, IReadOnlyList<string> filePaths) => Array.Empty<PhotoListItem>();
+        public IReadOnlyList<PhotoListItem> FindReloadedItems(IEnumerable<PhotoListItem> reloadedItems, IReadOnlyList<PhotoListItem> previousItems) => Array.Empty<PhotoListItem>();
         public string? NavigateBack(string currentPath) => null;
         public string? NavigateForward(string currentPath) => null;
         public void PushToBackStack(string path) { }

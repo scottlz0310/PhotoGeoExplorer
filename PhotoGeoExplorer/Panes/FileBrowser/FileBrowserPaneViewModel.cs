@@ -788,7 +788,7 @@ internal sealed class FileBrowserPaneViewModel : PaneViewModelBase, IDisposable
             {
                 // 同じフォルダーの読み直し（EXIF の保存、監視による更新など）で選択が外れないように控える。
                 // 控えと復元を同じ UI スレッドの処理で行うので、読み直しが重なっても失われない
-                var selectedPaths = CaptureSelectionPaths();
+                var previousSelection = CaptureSelection();
 
                 Items.Clear();
                 foreach (var item in sorted)
@@ -809,7 +809,7 @@ internal sealed class FileBrowserPaneViewModel : PaneViewModelBase, IDisposable
                 Status.SetStatus(
                     Items.Count == 0 ? LocalizationService.GetString("Message.NoFilesFound") : null,
                     InfoBarSeverity.Informational);
-                RestoreSelection(selectedPaths);
+                RestoreSelection(previousSelection);
                 UpdateStatusBar();
 
                 // バックグラウンドでサムネイル生成を開始
@@ -1072,15 +1072,14 @@ internal sealed class FileBrowserPaneViewModel : PaneViewModelBase, IDisposable
     }
 
     // 主となる選択を先頭にする（View が選び直すと、先頭が SelectedItem になる）
-    private List<string> CaptureSelectionPaths()
+    private List<PhotoListItem> CaptureSelection()
         => _selectedItems
             .OrderByDescending(item => ReferenceEquals(item, SelectedItem))
-            .Select(item => item.FilePath)
             .ToList();
 
-    private void RestoreSelection(IReadOnlyList<string> filePaths)
+    private void RestoreSelection(IReadOnlyList<PhotoListItem> previousSelection)
     {
-        var restored = _service.ResolveItemsByFilePaths(Items, filePaths);
+        var restored = _service.FindReloadedItems(Items, previousSelection);
 
         // 先に選択の集合を決めると、SelectedItem の変化で 1 件に置き換わらない
         UpdateSelection(restored);
