@@ -2,25 +2,21 @@
 Description,2,テキスト,,"PhotoGeoExplorer is a Windows desktop application that displays geotagged photos on a map, allowing you to organize and explore your pictures by shooting location.
 It targets Windows 10/11 and is built with WinUI 3.","PhotoGeoExplorer は、GPS 情報（ジオタグ）を含む写真を地図上に表示し、撮影場所から写真を整理・探索できる Windows デスクトップアプリです。
 Windows 10/11 を対象とし、WinUI 3 で作られています。"
-ReleaseNotes,3,テキスト,,"Release Notes (v2.0.0)
-- Rebuilt: The map view has been rebuilt. You use it the same way as before
-- New: Backgrounds added: a vector map that gives priority to road names, satellite imagery with road names (Esri, or Mapbox with your own token), and maps from the Geospatial Information Authority of Japan (standard, pale, aerial photo, vector; turn on the Japan map sources in Settings if they are not listed)
-- New: When saving a map image, choose the background, size, zoom and text size, and check the preview first
-- New: The window position and size are restored at the next start
-- Changed: New installations start with the road-name priority vector map. A background you already chose is kept
-- Changed: Raster map tiles cached by earlier versions are removed and downloaded again when shown
-- Fixed: The app now starts on PCs without .NET installed
-- Fixed: A small startup window at high display scaling, pinch zoom around the wrong point, dark dialogs while using the light theme, and other issues
-- Improved: New app icon and splash screen","リリースノート（v2.0.0）
-- 刷新: 地図の表示を作り直しました。操作方法はこれまでと同じです
-- 新機能: 背景地図に、道路名を優先したベクター地図、航空写真＋道路名（Esri、ご自身のトークンを使う Mapbox）、国土地理院の地図（標準・淡色・航空写真・ベクター。一覧に出ない場合は設定で日本国内向け地図ソースを有効にしてください）を追加しました
-- 新機能: 地図画像の保存で、背景・サイズ・ズーム・文字の大きさを選び、プレビューを確認してから保存できます
-- 新機能: ウィンドウの位置と大きさを、次の起動で戻します
-- 変更: 新しくインストールした場合の背景地図は、道路名を優先したベクター地図です。これまでに選んだ背景は変わりません
-- 変更: 以前の版が保存したラスタ地図のキャッシュは削除し、表示するときに取得し直します
-- 修正: .NET が入っていない PC でも起動できるようにしました
-- 修正: 表示倍率が高いと起動時のウィンドウが小さい、ピンチの拡大の中心がずれる、ライトテーマでもダイアログがダークになる、などの不具合を直しました
-- 改善: アプリのアイコンと起動画面を新しくしました"
+ReleaseNotes,3,テキスト,,"Release Notes (v2.1.0)
+- New: For photos that record a shooting direction, the map shows it as a cone. Use the cone checkbox in the map header to turn it off
+- Fixed: A crash report notice could appear at the next start although the app had not crashed
+- Fixed: The file selection was lost after saving EXIF data or when the list reloaded
+- Fixed: The file list now follows the photo you move to with Previous/Next or on the map
+- Fixed: At high display scaling the file list could be hidden, and the view switcher could be cut off
+- Fixed: Road name suggestions were in Japanese even when the app language was not Japanese
+- Fixed: Clipped map pins and file names, header spacing, and the title of the Settings dialog","リリースノート（v2.1.0）
+- 新機能: 撮影方向が記録された写真は、撮影した向きと画角を地図に扇形で表示します。地図の見出しの扇形アイコンのチェックボックスで消せます
+- 修正: アプリが異常終了していないのに、次の起動でクラッシュ報告の通知が出ることがある不具合を直しました
+- 修正: EXIF の保存後や一覧の読み直しで、ファイルの選択が外れないようにしました
+- 修正: 前後の移動や地図の操作で選んだ写真まで、ファイル一覧が追従します
+- 修正: 表示倍率が高いとファイル一覧が見えなくなる、表示の切り替えが右端で切れる不具合を直しました
+- 修正: 日本語以外の表示でも道路名の候補が日本語になる不具合を直しました
+- 修正: 地図のピンやファイル名の欠け、見出しの余白、設定の題名などの表示を直しました"
 Title,4,テキスト,,PhotoGeoExplorer,PhotoGeoExplorer
 ShortTitle,5,テキスト,,Explore Photos on a Map,写真を地図で整理・探索
 SortTitle,6,テキスト,,,
@@ -341,7 +337,7 @@ Feature15,714,テキスト,,- Download area (town name) data in the app (asks fi
 Feature16,715,テキスト,,"- OpenFreeMap vector maps, including a road-name priority style (default for new installations)",- OpenFreeMap ベクター地図（道路名を優先した表示が新規インストールの初期設定）
 Feature17,716,テキスト,,"- Maps from the Geospatial Information Authority of Japan (standard, pale, aerial, vector)",- 国土地理院の地図（標準・淡色・航空写真・ベクター）
 Feature18,717,テキスト,,"- Save the map as an image with a chosen background, size, zoom and text size",- 背景・サイズ・ズーム・文字の大きさを選んで地図を画像として保存
-Feature19,718,テキスト,,,
+Feature19,718,テキスト,,"- Shooting direction and angle of view as a cone on the map (photos with a recorded direction)",- 撮影方向が記録された写真は、向きと画角を地図に扇形で表示
 Feature20,719,テキスト,,,
 MinimumHardwareReq1,800,テキスト,,,
 MinimumHardwareReq2,801,テキスト,,,
