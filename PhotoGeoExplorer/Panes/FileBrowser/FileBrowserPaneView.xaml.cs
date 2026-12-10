@@ -28,6 +28,9 @@ internal sealed partial class FileBrowserPaneView : UserControl
     private readonly FileBrowserDragDropHandler _dragDropHandler;
     private readonly FileBrowserMenuBuilder _menuBuilder;
 
+    // 一覧に残す高さ。詳細表示の見出しと約 2 行
+    private const double MinFileListHeight = 160;
+
     public FileBrowserPaneView()
     {
         InitializeComponent();
@@ -70,6 +73,15 @@ internal sealed partial class FileBrowserPaneView : UserControl
     public ICommand MoveSelectionCommand { get; }
     public ICommand MoveSelectionToParentCommand { get; }
     public ICommand DeleteSelectionCommand { get; }
+
+    // 一覧より上の行は、折り返しなどで高さが変わる。変わると一覧の高さが動くので、
+    // 全体の大きさと一覧の大きさの 2 つの変化で決め直せば足りる
+    private void OnPaneLayoutSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var heightAboveList = RootGrid.RowDefinitions.Take(Grid.GetRow(FileListArea)).Sum(row => row.ActualHeight)
+            + RootGrid.Padding.Top + RootGrid.Padding.Bottom + FileListArea.Margin.Top;
+        RootGrid.Height = Math.Max(PaneScrollViewer.ActualHeight, heightAboveList + MinFileListHeight);
+    }
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
