@@ -80,6 +80,14 @@ internal interface IFileBrowserPaneService
     void PushToForwardStack(string path);
 
     /// <summary>
+    /// 読み直す前の項目に対応する、読み直した後の項目を、元の順で返す。
+    /// パスが大文字小文字まで一致し、ファイルとフォルダーの別も同じものだけを対応させる。
+    /// 戻した選択は移動・削除の対象になるので、同じと言い切れない項目は返さない。
+    /// </summary>
+    IReadOnlyList<PhotoListItem> FindReloadedItems(
+        IEnumerable<PhotoListItem> reloadedItems, IReadOnlyList<PhotoListItem> previousItems);
+
+    /// <summary>
     /// 進む履歴をクリアする
     /// </summary>
     void ClearForwardStack();

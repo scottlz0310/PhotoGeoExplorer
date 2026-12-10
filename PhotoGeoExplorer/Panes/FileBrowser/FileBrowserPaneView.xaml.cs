@@ -112,6 +112,7 @@ internal sealed partial class FileBrowserPaneView : UserControl
         {
             _previousViewModel.PropertyChanged -= OnViewModelPropertyChanged;
             _previousViewModel.SelectionRevealRequested -= OnSelectionRevealRequested;
+            _previousViewModel.SelectionRestored -= OnSelectionRestored;
             _previousViewModel.ConfigureUiActionHandlers(null, null, null, null, null, null);
         }
 
@@ -120,6 +121,7 @@ internal sealed partial class FileBrowserPaneView : UserControl
         {
             vm.PropertyChanged += OnViewModelPropertyChanged;
             vm.SelectionRevealRequested += OnSelectionRevealRequested;
+            vm.SelectionRestored += OnSelectionRestored;
             vm.ConfigureUiActionHandlers(
                 OpenFolderAsync,
                 CreateFolderAsync,
@@ -153,6 +155,17 @@ internal sealed partial class FileBrowserPaneView : UserControl
                 (MoveSelectionToParentCommand as RelayCommand)?.RaiseCanExecuteChanged();
                 break;
         }
+    }
+
+    private void OnSelectionRestored(object? sender, SelectionRestoredEventArgs e)
+    {
+        // 1 件の選択は SelectedItem のバインディングで伝わっている
+        if (e.Items.Count > 1)
+        {
+            SelectItems(e.Items);
+        }
+
+        OnSelectionRevealRequested(sender, EventArgs.Empty);
     }
 
     private void OnSelectionRevealRequested(object? sender, EventArgs e)

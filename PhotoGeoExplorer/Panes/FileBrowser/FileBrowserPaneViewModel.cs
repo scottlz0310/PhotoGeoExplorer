@@ -422,6 +422,12 @@ internal sealed class FileBrowserPaneViewModel : PaneViewModelBase, IDisposable
     /// </summary>
     public event EventHandler? SelectionRevealRequested;
 
+    /// <summary>
+    /// 一覧を読み直して、選択を戻した。複数の選択は一覧の側で選び直す必要があり（バインディングは 1 件しか伝えない）、
+    /// 読み直しで先頭へ戻ったスクロールも合わせ直す。
+    /// </summary>
+    internal event EventHandler<SelectionRestoredEventArgs>? SelectionRestored;
+
     public bool IsMoveInProgress => _operationCoordinator.IsMoveInProgress;
 
     public Visibility CancelMoveVisibility => IsMoveInProgress ? Visibility.Visible : Visibility.Collapsed;
@@ -763,8 +769,12 @@ internal sealed class FileBrowserPaneViewModel : PaneViewModelBase, IDisposable
                 CurrentFolderPath = folderPath;
                 UpdateBreadcrumbs(folderPath);
                 Status.SetStatus(null, InfoBarSeverity.Informational);
-                SelectedItem = null;
-                UpdateSelection(Array.Empty<PhotoListItem>());
+
+                // 同じフォルダーの読み直しでは、一覧を入れ替えるまで選択を残す
+                if (previousPath != folderPath)
+                {
+                    ClearSelectionState();
+                }
             }).ConfigureAwait(false);
 
             var items = await _service.LoadFolderAsync(folderPath, ShowImagesOnly, SearchText).ConfigureAwait(false);
@@ -776,6 +786,10 @@ internal sealed class FileBrowserPaneViewModel : PaneViewModelBase, IDisposable
 
             await _uiDispatcher.RunAsync(() =>
             {
+                // 同じフォルダーの読み直し（EXIF の保存、監視による更新など）で選択が外れないように控える。
+                // 控えと復元を同じ UI スレッドの処理で行うので、読み直しが重なっても失われない
+                var previousSelection = CaptureSelection();
+
                 Items.Clear();
                 foreach (var item in sorted)
                 {
@@ -795,6 +809,7 @@ internal sealed class FileBrowserPaneViewModel : PaneViewModelBase, IDisposable
                 Status.SetStatus(
                     Items.Count == 0 ? LocalizationService.GetString("Message.NoFilesFound") : null,
                     InfoBarSeverity.Informational);
+                RestoreSelection(previousSelection);
                 UpdateStatusBar();
 
                 // バックグラウンドでサムネイル生成を開始
@@ -843,6 +858,7 @@ internal sealed class FileBrowserPaneViewModel : PaneViewModelBase, IDisposable
             await _uiDispatcher.RunAsync(() =>
             {
                 Items.Clear();
+                ClearSelectionState();
                 PublishPhotoItems();
                 Status.SetStatus(LocalizationService.GetString("Message.FailedReadFolderSeeLog"), InfoBarSeverity.Error);
             }).ConfigureAwait(false);
@@ -1047,6 +1063,31 @@ internal sealed class FileBrowserPaneViewModel : PaneViewModelBase, IDisposable
 
         UpdatePhotoListInfo();
         UpdateStatusBar();
+    }
+
+    private void ClearSelectionState()
+    {
+        SelectedItem = null;
+        UpdateSelection(Array.Empty<PhotoListItem>());
+    }
+
+    // 主となる選択を先頭にする（View が選び直すと、先頭が SelectedItem になる）
+    private List<PhotoListItem> CaptureSelection()
+        => _selectedItems
+            .OrderByDescending(item => ReferenceEquals(item, SelectedItem))
+            .ToList();
+
+    private void RestoreSelection(IReadOnlyList<PhotoListItem> previousSelection)
+    {
+        var restored = _service.FindReloadedItems(Items, previousSelection);
+
+        // 先に選択の集合を決めると、SelectedItem の変化で 1 件に置き換わらない
+        UpdateSelection(restored);
+        SelectedItem = restored.Count > 0 ? restored[0] : null;
+        if (restored.Count > 0)
+        {
+            SelectionRestored?.Invoke(this, new SelectionRestoredEventArgs(restored));
+        }
     }
 
     // 並べ替えでは写真の集合は変わらないので、フォルダーの読み込みのときだけ公開する

@@ -412,6 +412,36 @@ public class FileBrowserPaneServiceTests
         }
     }
 
+    // 大文字小文字を区別するフォルダーでは、IMG.jpg と img.jpg が別のファイルになる
+    [Theory]
+    [InlineData(new[] { "/test/img.jpg" }, new string[0])]
+    [InlineData(new[] { "/test/img.jpg", "/test/IMG.jpg" }, new[] { "/test/IMG.jpg" })]
+    [InlineData(new string[0], new string[0])]
+    public void FindReloadedItemsMatchesThePathCaseSensitively(string[] reloadedPaths, string[] expected)
+    {
+        var service = new FileBrowserPaneService();
+        var reloaded = reloadedPaths.Select(CreatePhotoListItemWithPath).ToList();
+
+        var found = service.FindReloadedItems(reloaded, [CreatePhotoListItemWithPath("/test/IMG.jpg")]);
+
+        Assert.Equal(expected, found.Select(item => item.FilePath));
+        Assert.All(found, item => Assert.Contains(item, reloaded));
+    }
+
+    [Fact]
+    public void FindReloadedItemsKeepsThePreviousOrderAndSkipsMissingItems()
+    {
+        var service = new FileBrowserPaneService();
+        List<ViewModels.PhotoListItem> reloaded =
+            [CreatePhotoListItemWithPath("/test/a.jpg"), CreatePhotoListItemWithPath("/test/b.jpg"), CreatePhotoListItemWithPath("/test/c.jpg")];
+        List<ViewModels.PhotoListItem> previous =
+            [CreatePhotoListItemWithPath("/test/c.jpg"), CreatePhotoListItemWithPath("/test/gone.jpg"), CreatePhotoListItemWithPath("/test/a.jpg")];
+
+        var found = service.FindReloadedItems(reloaded, previous);
+
+        Assert.Equal(["/test/c.jpg", "/test/a.jpg"], found.Select(item => item.FilePath));
+    }
+
     private static ViewModels.PhotoListItem CreatePhotoListItem(
         string fileName,
         DateTimeOffset? takenAt = null,

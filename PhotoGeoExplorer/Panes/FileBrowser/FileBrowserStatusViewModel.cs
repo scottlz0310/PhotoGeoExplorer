@@ -1,4 +1,5 @@
 using System;
+using System.ComponentModel;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
@@ -41,6 +42,10 @@ internal sealed class FileBrowserStatusViewModel : BindableBase, IDisposable
     private bool _hasActiveFilters;
     private int _selectedCount;
     private PhotoListItem? _selectedItem;
+    private string? _folderPath;
+    private int _itemCount;
+    // 直近に UpdateStatusBar が組み立てた文言。進捗・完了の文言で上書き中かどうかを見分ける
+    private string? _composedStatusText;
 
     /// <param name="uiDispatcher">メタデータロード完了時の UI 更新に使うディスパッチャ。</param>
     /// <param name="getMetadataAsync">EXIF メタデータ取得処理。null の場合は <see cref="ExifReader.GetMetadataAsync"/>（テスト用シーム）。</param>
@@ -179,8 +184,22 @@ internal sealed class FileBrowserStatusViewModel : BindableBase, IDisposable
     /// </summary>
     public void UpdateStatusBar(string? currentFolderPath, int itemCount, int selectedCount, PhotoListItem? selectedItem)
     {
+        _folderPath = currentFolderPath;
+        _itemCount = itemCount;
         _selectedCount = selectedCount;
-        _selectedItem = selectedItem;
+        if (!ReferenceEquals(_selectedItem, selectedItem))
+        {
+            if (_selectedItem is not null)
+            {
+                _selectedItem.PropertyChanged -= OnSelectedItemPropertyChanged;
+            }
+
+            _selectedItem = selectedItem;
+            if (_selectedItem is not null)
+            {
+                _selectedItem.PropertyChanged += OnSelectedItemPropertyChanged;
+            }
+        }
 
         var folderLabel = string.IsNullOrWhiteSpace(currentFolderPath)
             ? LocalizationService.GetString("StatusBar.NoFolderSelected")
@@ -212,8 +231,18 @@ internal sealed class FileBrowserStatusViewModel : BindableBase, IDisposable
             statusText = $"{statusText} | {resolutionLabel}";
         }
 
+        _composedStatusText = statusText;
         StatusBarText = statusText;
         UpdateStatusBarLocation();
+    }
+
+    // 解像度はサムネイルの生成で後から入るので、読み直した直後の選択でも表示されるようにする
+    private void OnSelectedItemPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(PhotoListItem.ResolutionText) && StatusBarText == _composedStatusText)
+        {
+            UpdateStatusBar(_folderPath, _itemCount, _selectedCount, _selectedItem);
+        }
     }
 
     /// <summary>
