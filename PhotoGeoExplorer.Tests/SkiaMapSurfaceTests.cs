@@ -162,6 +162,25 @@ public sealed class SkiaMapSurfaceTests
         }
     }
 
+    // 低い表示面では範囲の 1 割の余白がピンの高さ（32）に足りないので、頭が上端で切れないことを確かめる
+    [Theory]
+    [InlineData(800, 200)]
+    [InlineData(450, 270)]
+    [InlineData(400, 600)]
+    public void ShowMarkersKeepsEveryPinInsideTheView(double width, double height)
+    {
+        using var surface = new SkiaMapSurface();
+        surface.SetSize(width, height);
+
+        surface.ShowMarkers([CreateMarker(35.681236, 139.767125), CreateMarker(34.702485, 139.767125)]);
+
+        foreach (var marker in surface.Markers)
+        {
+            var y = (height / 2) - ((WebMercator.FromLatitude(marker.Latitude) - surface.View.CenterY) / surface.View.Resolution);
+            Assert.InRange(y, MarkerHitTester.PinSize, height);
+        }
+    }
+
     [Fact]
     public void ShowMarkersWithOnePointZoomsInAroundIt()
     {

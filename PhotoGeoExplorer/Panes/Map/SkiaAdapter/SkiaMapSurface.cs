@@ -21,6 +21,9 @@ internal sealed class SkiaMapSurface : IMapSurface
     // Web メルカトルの一般的な配信の階層（0〜19）に合わせる
     internal const int MaxLevel = 19;
 
+    // 複数の写真へ合わせるときに、位置から表示面の縁まで最低限あける間隔。ピンは位置の上へ伸びるので、その高さに少し足す
+    private const double FitMarginDip = MarkerHitTester.PinSize + 8;
+
     private readonly MapViewport _viewport = new(MaxLevel);
     private readonly MapViewMotion _motion;
     private readonly FlingVelocityTracker _fling;
@@ -159,7 +162,8 @@ internal sealed class SkiaMapSurface : IMapSurface
             maxY = Math.Max(maxY, y);
         }
 
-        // 端のマーカーが縁に張り付かないよう、範囲の 1 割の余白を足す。1 点だけなら、一定の余白で寄る
+        // 端のマーカーが縁に張り付かないよう、範囲の 1 割の余白を足す。1 点だけなら、一定の余白で寄る。
+        // 1 割は低い表示面ではピンの高さに足りないので、画面上の最小の間隔も指定する
         var padding = Math.Max(maxX - minX, maxY - minY) * 0.1;
         if (padding <= 0)
         {
@@ -167,7 +171,7 @@ internal sealed class SkiaMapSurface : IMapSurface
         }
 
         StopMotionAndPinch();
-        _viewport.FitBounds(minX - padding, minY - padding, maxX + padding, maxY + padding);
+        _viewport.FitBounds(minX, minY, maxX, maxY, padding, FitMarginDip);
     }
 
     public void ClearMarkers()
