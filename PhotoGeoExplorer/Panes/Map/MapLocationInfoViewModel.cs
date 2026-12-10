@@ -357,15 +357,21 @@ internal sealed class MapLocationInfoViewModel : BindableBase
     // 確定済みの道路が今の候補にないとき（通信できない・位置が離れている）は、距離なしで先頭に加える
     private static List<RoadCandidateItem> BuildRoadCandidateItems(RoadNameResult result, bool canConfirm)
     {
+        var confirmedIndex = result.Confirmed?.FindIn(result.Candidates) ?? -1;
         var items = result.Candidates
-            .Select(candidate => ToRoadCandidateItem(
-                candidate.Name,
-                candidate.Ref,
-                LocationTextFormatter.FormatDistance(candidate.DistanceMeters),
-                isConfirmed: result.Confirmed is { } confirmed && confirmed.Matches(candidate),
-                canConfirm))
+            .Select((candidate, index) =>
+            {
+                // 確定した道路は、確定したときの表記で出す（UI の言語を変えても、選んだ名前は変えない）
+                var road = index == confirmedIndex ? result.Confirmed! : ConfirmedRoadName.From(candidate);
+                return ToRoadCandidateItem(
+                    road.Name,
+                    road.Ref,
+                    LocationTextFormatter.FormatDistance(candidate.DistanceMeters),
+                    isConfirmed: index == confirmedIndex,
+                    canConfirm);
+            })
             .ToList();
-        if (result.Confirmed is { } missing && !items.Any(item => item.IsConfirmed))
+        if (result.Confirmed is { } missing && confirmedIndex < 0)
         {
             items.Insert(0, ToRoadCandidateItem(missing.Name, missing.Ref, string.Empty, isConfirmed: true, canConfirm));
         }

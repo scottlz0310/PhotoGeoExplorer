@@ -1,3 +1,4 @@
+using PhotoGeoExplorer.Models;
 using PhotoGeoExplorer.Services.RoadNames;
 using Xunit;
 
@@ -20,7 +21,7 @@ public class OpenFreeMapRoadNameSuggesterTests
     [InlineData("cache", " ")]
     public void ConstructionRejectsABlankCacheDirectoryOrUserAgent(string cacheDirectory, string userAgent)
     {
-        Assert.ThrowsAny<ArgumentException>(() => new OpenFreeMapRoadNameSuggester(cacheDirectory, userAgent));
+        Assert.ThrowsAny<ArgumentException>(() => new OpenFreeMapRoadNameSuggester(cacheDirectory, userAgent, RoadNameLanguage.Japanese));
     }
 
     [Fact]
@@ -29,7 +30,7 @@ public class OpenFreeMapRoadNameSuggesterTests
         var directory = Path.Combine(Path.GetTempPath(), "pge-road-suggester-" + Guid.NewGuid().ToString("N"));
         try
         {
-            using var suggester = new OpenFreeMapRoadNameSuggester(directory, "PhotoGeoExplorer.Tests/1.0 (test)");
+            using var suggester = new OpenFreeMapRoadNameSuggester(directory, "PhotoGeoExplorer.Tests/1.0 (test)", RoadNameLanguage.Japanese);
 
             var candidates = await suggester.SuggestAsync(90d, 0d, CancellationToken.None).ConfigureAwait(true);
 
@@ -51,7 +52,7 @@ public class OpenFreeMapRoadNameSuggesterTests
         try
         {
             using var handler = new HeldResponseHandler();
-            var suggester = new OpenFreeMapRoadNameSuggester(directory, "PhotoGeoExplorer.Tests/1.0 (test)", handler);
+            var suggester = new OpenFreeMapRoadNameSuggester(directory, "PhotoGeoExplorer.Tests/1.0 (test)", RoadNameLanguage.Japanese, handler);
             using var cts = new CancellationTokenSource();
 
             var suggest = suggester.SuggestAsync(35.0036d, 135.7688d, cts.Token);
@@ -78,7 +79,7 @@ public class OpenFreeMapRoadNameSuggesterTests
         var directory = Path.Combine(Path.GetTempPath(), "pge-road-suggester-" + Guid.NewGuid().ToString("N"));
         try
         {
-            var suggester = new OpenFreeMapRoadNameSuggester(directory, "PhotoGeoExplorer.Tests/1.0 (test)");
+            var suggester = new OpenFreeMapRoadNameSuggester(directory, "PhotoGeoExplorer.Tests/1.0 (test)", RoadNameLanguage.Japanese);
             suggester.Dispose();
 
             await Assert.ThrowsAsync<ObjectDisposedException>(
@@ -99,7 +100,7 @@ public class OpenFreeMapRoadNameSuggesterTests
         var directory = Path.Combine(Path.GetTempPath(), "pge-road-suggester-" + Guid.NewGuid().ToString("N"));
         try
         {
-            var suggester = new OpenFreeMapRoadNameSuggester(directory, "PhotoGeoExplorer.Tests/1.0 (test)");
+            var suggester = new OpenFreeMapRoadNameSuggester(directory, "PhotoGeoExplorer.Tests/1.0 (test)", RoadNameLanguage.Japanese);
 
             suggester.Dispose();
             suggester.Dispose();

@@ -41,8 +41,13 @@ internal sealed class OpenFreeMapRoadNameSuggester : IRoadNameSuggester, IDispos
 
     /// <param name="cacheDirectory">タイルのキャッシュの置き場</param>
     /// <param name="userAgent">配信元へ表明する User-Agent（アプリの名称・版・連絡先）</param>
+    /// <param name="language">道路名の言語。UI の言語に合わせる</param>
     /// <param name="handler">通信の中身。キャンセルと破棄の順序をテストで再現するために差し替える（<see langword="null"/> なら既定）</param>
-    public OpenFreeMapRoadNameSuggester(string cacheDirectory, string userAgent, HttpMessageHandler? handler = null)
+    public OpenFreeMapRoadNameSuggester(
+        string cacheDirectory,
+        string userAgent,
+        RoadNameLanguage language,
+        HttpMessageHandler? handler = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(cacheDirectory);
         ArgumentException.ThrowIfNullOrWhiteSpace(userAgent);
@@ -56,7 +61,7 @@ internal sealed class OpenFreeMapRoadNameSuggester : IRoadNameSuggester, IDispos
             maxSizeBytes: MaxCacheBytes,
             errorObserver: exception => AppLog.Error("The road tile cache failed.", exception));
         _tileSource = new OpenFreeMapTileSource(_httpClient, urlTemplateStore: _cache);
-        _suggester = new RoadNameSuggester(new VectorRoadTileSource(new CachedVectorTileSource(_tileSource, _cache)));
+        _suggester = new RoadNameSuggester(new VectorRoadTileSource(new CachedVectorTileSource(_tileSource, _cache)), language);
     }
 
     public async Task<IReadOnlyList<RoadNameCandidate>> SuggestAsync(

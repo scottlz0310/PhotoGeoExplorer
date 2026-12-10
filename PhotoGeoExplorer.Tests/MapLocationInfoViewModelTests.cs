@@ -551,6 +551,32 @@ public class MapLocationInfoViewModelTests
     }
 
     [Fact]
+    public async Task ARoadConfirmedInAnotherLanguageKeepsItsNameAndIsNotListedTwice()
+    {
+        var store = new FakeConfirmationStore();
+        store.Items[Photo.FilePath] = (Photo, new ConfirmedRoadName("丸山通", Ref: null));
+        var roadSuggester = new FakeRoadNameSuggester();
+        var viewModel = new MapLocationInfoViewModel(roadNameSuggester: roadSuggester, roadNameConfirmationStore: store);
+
+        var update = viewModel.SetLocationAsync(35.5036, 134.2381, Photo);
+        roadSuggester.Calls[0].Complete(new[]
+        {
+            new RoadNameCandidate("Yamanote Street", Ref: "203", DistanceMeters: 12.4),
+            new RoadNameCandidate("Maruyama Street", Ref: null, DistanceMeters: 20) { OtherNames = ["丸山通"] }
+        });
+        await update.ConfigureAwait(true);
+
+        Assert.Equal("\u2713 丸山通", viewModel.RoadNameText);
+        (string, string, bool)[] expectedItems = [("Yamanote Street", "12 m", false), ("丸山通", "20 m", true)];
+        Assert.Equal(expectedItems, viewModel.RoadCandidates.Select(item => (item.Name, item.DistanceText, item.IsConfirmed)));
+
+        // 解除すると、今の言語の候補の名前に戻る
+        await viewModel.UnconfirmRoadAsync().ConfigureAwait(true);
+
+        Assert.Equal(["Yamanote Street", "Maruyama Street"], viewModel.RoadCandidates.Select(item => item.Name));
+    }
+
+    [Fact]
     public async Task ConfirmedRoadIsStillShownWhenTheCandidatesCannotBeFetched()
     {
         var store = new FakeConfirmationStore();
