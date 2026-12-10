@@ -30,11 +30,12 @@ internal sealed class MapMarkerPresenter
         double longitude,
         PhotoMetadata metadata,
         PhotoItem photoItem,
-        int defaultZoomLevel)
+        int defaultZoomLevel,
+        bool showsViewCone)
     {
         ArgumentNullException.ThrowIfNull(surface);
 
-        surface.ShowMarker(CreateMarker(latitude, longitude, metadata, photoItem), defaultZoomLevel);
+        surface.ShowMarker(CreateMarker(latitude, longitude, metadata, photoItem) with { ShowsViewCone = showsViewCone }, defaultZoomLevel);
     }
 
     public void SetMarkers(

@@ -95,6 +95,9 @@ internal interface IMapSurface : IDisposable
     /// </summary>
     double PixelDensity { get; set; }
 
+    /// <summary>撮影方向の扇形を描くかどうか。扇形を持つマーカーは <see cref="MapMarker.ShowsViewCone"/> で決まる。</summary>
+    bool ShowsViewCones { get; set; }
+
     /// <summary>
     /// 背景を差し替える。表示中の背景のレイヤーを外し、新しい背景のレイヤーを最背面へ載せて、帰属表示を更新する。
     /// 古い背景の破棄は呼び出し側が行う。作成に失敗した背景で表示中の背景を壊さないよう、新しい背景を先に作ってから呼ぶ。

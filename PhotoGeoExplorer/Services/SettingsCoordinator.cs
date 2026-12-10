@@ -525,6 +525,7 @@ internal sealed class SettingsCoordinator : ISettingsCoordinator
             ShowMapHeaderCoordinates = MapHeaderDisplay.ShowCoordinates,
             ShowMapHeaderZoom = MapHeaderDisplay.ShowZoom,
             MapHeaderIncludePrefecture = MapHeaderDisplay.IncludePrefecture,
+            ShowMapShotDirection = MapHeaderDisplay.ShowShotDirection,
             AreaDataDownloadMode = _mapPaneViewModel.AreaDataAcquisition.Mode,
             ShowQuickStartOnStartup = _showQuickStartOnStartup,
             ExternalContentBaseUrl = _externalContentBaseUrl,

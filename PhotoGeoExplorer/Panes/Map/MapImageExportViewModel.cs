@@ -27,12 +27,14 @@ internal sealed record MapImageBackgroundChoice(string Label, MapBackgroundReque
 /// <param name="View">表示中の視点</param>
 /// <param name="PixelDensity">表示倍率（物理ピクセル／論理ピクセル）</param>
 /// <param name="Markers">表示中の写真ピン</param>
+/// <param name="ShowsViewCones">撮影方向の扇形を表示しているか</param>
 internal sealed record MapImageExportSource(
     IReadOnlyList<MapImageBackgroundChoice> Backgrounds,
     MapTileSourceType DisplayedSource,
     MapViewState View,
     double PixelDensity,
-    IReadOnlyList<MapMarker> Markers);
+    IReadOnlyList<MapMarker> Markers,
+    bool ShowsViewCones = false);
 
 /// <summary>
 /// 保存ダイアログを出し、保存へ進むときに <see langword="true"/> を返す
@@ -378,7 +380,8 @@ internal sealed class MapImageExportViewModel : BindableBase, IAsyncDisposable
             pixelWidth,
             pixelHeight,
             _textScales[_textScaleIndex],
-            _source.Markers);
+            _source.Markers,
+            _source.ShowsViewCones);
 
     private static int ToPixels(double value)
         => double.IsFinite(value) ? (int)Math.Clamp(Math.Round(value), 0, int.MaxValue) : 0;

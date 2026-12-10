@@ -105,6 +105,8 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
         MapHeaderLocationPanel.SetOverflow(MapHeaderCoordinatesButton, PriorityCollapseMode.Hide, priority: 3);
         MapHeaderLocationPanel.SetSeparator(MapHeaderCoordinatesSeparator);
         MapHeaderLocationPanel.SetOverflow(MapHeaderZoomText, PriorityCollapseMode.Hide, priority: 4);
+        // 撮影方向のチェックボックスは操作なので、幅が足りなくても省略しない
+        MapHeaderLocationPanel.SetSeparator(MapHeaderZoomSeparator);
     }
 
     internal void ConfigureMapImageExport(IDialogService dialogService)
@@ -536,6 +538,19 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
         else
         {
             FlyoutCameraPanel.Visibility = Visibility.Collapsed;
+        }
+
+        if (metadata.ShotDirection is { } direction)
+        {
+            FlyoutShotDirectionLabel.Text = LocalizationService.GetString("Flyout.ShotDirectionLabel.Text");
+            FlyoutShotDirection.Text = LocalizationService.Format(
+                ShotDirectionText.ResourceKey(direction.Reference),
+                ShotDirectionText.RoundDegrees(direction.Degrees));
+            FlyoutShotDirectionPanel.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            FlyoutShotDirectionPanel.Visibility = Visibility.Collapsed;
         }
 
         FlyoutFileLabel.Text = LocalizationService.GetString("Flyout.FileLabel.Text");

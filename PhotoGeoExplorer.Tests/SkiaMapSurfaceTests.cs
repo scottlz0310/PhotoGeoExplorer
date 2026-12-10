@@ -482,6 +482,22 @@ public sealed class SkiaMapSurfaceTests
     }
 
     [Fact]
+    public void RepaintsOnlyWhenTheViewConeVisibilityChanges()
+    {
+        using var surface = new SkiaMapSurface();
+        var invalidated = 0;
+        surface.Invalidated += (_, _) => invalidated++;
+
+        Assert.True(surface.ShowsViewCones);
+        surface.ShowsViewCones = true;
+        Assert.Equal(0, invalidated);
+
+        surface.ShowsViewCones = false;
+        Assert.False(surface.ShowsViewCones);
+        Assert.Equal(1, invalidated);
+    }
+
+    [Fact]
     public void RelaysTheBackgroundsInvalidationUntilItIsReplacedOrTheSurfaceIsDisposed()
     {
         var surface = CreateSized();

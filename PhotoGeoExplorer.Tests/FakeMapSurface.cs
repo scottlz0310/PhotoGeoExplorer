@@ -101,6 +101,8 @@ internal sealed class FakeMapSurface : IMapSurface
 
     public double PixelDensity { get; set; } = 1.0;
 
+    public bool ShowsViewCones { get; set; } = true;
+
     internal List<IMapBackground> ReplacedBackgrounds { get; } = [];
 
 

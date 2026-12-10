@@ -134,6 +134,18 @@
                             TextWrapping="Wrap" />
                     </StackPanel>
 
+                    <StackPanel x:Name="FlyoutShotDirectionPanel" Spacing="4">
+                        <TextBlock
+                            x:Name="FlyoutShotDirectionLabel"
+                            FontWeight="SemiBold"
+                            FontSize="12"
+                            Opacity="0.7" />
+                        <TextBlock
+                            x:Name="FlyoutShotDirection"
+                            FontSize="14"
+                            TextWrapping="Wrap" />
+                    </StackPanel>
+
                     <StackPanel x:Name="FlyoutResolutionPanel" Spacing="4">
                         <TextBlock
                             x:Name="FlyoutResolutionLabel"
@@ -252,6 +264,26 @@
                     Visibility="{Binding ZoomIndicator.ZoomVisibility, Mode=OneWay}"
                     ToolTipService.ToolTip="{Binding ZoomIndicator.ZoomToolTip, Mode=OneWay}"
                     AutomationProperties.AutomationId="MapHeaderZoom" />
+                <TextBlock
+                    x:Name="MapHeaderZoomSeparator"
+                    VerticalAlignment="Center"
+                    Opacity="0.4"
+                    Text="│" />
+                <!-- 文字や既定の最小幅（120）では、見出しの緯度経度が隠れる。地図の扇形と同じ形のアイコンにする -->
+                <CheckBox
+                    x:Name="MapHeaderShotDirection"
+                    x:Uid="MapHeaderShotDirection"
+                    MinWidth="0"
+                    MinHeight="0"
+                    Padding="4,0,0,0"
+                    VerticalAlignment="Center"
+                    VerticalContentAlignment="Center"
+                    IsChecked="{Binding LocationInfo.DisplaySettings.ShowShotDirection, Mode=TwoWay}"
+                    ToolTipService.ToolTip="Show the direction the photo was taken"
+                    AutomationProperties.Name="Direction"
+                    AutomationProperties.AutomationId="MapHeaderShotDirection">
+                    <PathIcon Data="F1 M3,11 L5.9,0.4 A11,11 0 0 1 13.6,8.1 Z M3,8.5 A2.5,2.5 0 1 1 2.99,8.5 Z" />
+                </CheckBox>
             </local:PriorityCollapsePanel>
             <Button
                 Grid.Column="2"

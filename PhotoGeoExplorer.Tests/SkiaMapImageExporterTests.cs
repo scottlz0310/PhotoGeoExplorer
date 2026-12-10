@@ -203,6 +203,28 @@ public sealed class SkiaMapImageExporterTests : IDisposable
         Assert.NotEqual(TileColor, bitmap.GetPixel(bitmap.Width / 2, (bitmap.Height / 2) - 12));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RenderPngAsyncDrawsTheViewConeOnlyWhenRequested(bool showsViewCones)
+    {
+        using var handler = new TileHandler(_ => HttpStatusCode.OK);
+        using var exporter = CreateExporter(handler);
+        var marker = CreateMarker(PinPath()) with
+        {
+            ShowsViewCone = true,
+            Metadata = new PhotoMetadata(
+                null, null, null, 35.681236, 139.767125,
+                shotDirection: new ShotDirection(90, ShotDirectionReference.TrueNorth, 60))
+        };
+
+        var request = Request() with { Markers = [marker], ShowsViewCones = showsViewCones };
+        using var bitmap = await RenderAsync(exporter, request).ConfigureAwait(true);
+
+        // 東向きの扇形は、ピンの右側に出る
+        Assert.Equal(showsViewCones, bitmap.GetPixel((bitmap.Width / 2) + 60, bitmap.Height / 2) != TileColor);
+    }
+
     [Fact]
     public async Task RenderPngAsyncFailsWhenThePinImageCannotBeLoaded()
     {

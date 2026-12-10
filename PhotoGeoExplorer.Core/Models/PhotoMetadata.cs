@@ -13,7 +13,8 @@ internal sealed class PhotoMetadata
         string? cameraModel,
         double? latitude,
         double? longitude,
-        bool hasGpsData = false)
+        bool hasGpsData = false,
+        ShotDirection? shotDirection = null)
     {
         TakenAt = takenAt;
         CameraMake = cameraMake;
@@ -21,6 +22,7 @@ internal sealed class PhotoMetadata
         Latitude = latitude;
         Longitude = longitude;
         HasGpsData = hasGpsData;
+        ShotDirection = shotDirection;
     }
 
     public DateTimeOffset? TakenAt { get; }
@@ -29,6 +31,8 @@ internal sealed class PhotoMetadata
     public double? Latitude { get; }
     public double? Longitude { get; }
     public bool HasGpsData { get; }
+    /// <summary>撮影方向。EXIF に方向がない写真は <see langword="null"/>。</summary>
+    public ShotDirection? ShotDirection { get; }
 
     public bool HasLocation => Latitude.HasValue && Longitude.HasValue;
     public bool HasValidLocation => HasLocation

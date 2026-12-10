@@ -199,6 +199,22 @@ public sealed class MapImageExportViewModelTests
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TheImageFollowsWhetherTheViewConeIsShown(bool showsViewCones)
+    {
+        var exporter = new FakeMapImageExporter();
+        var viewModel = new MapImageExportViewModel(exporter, Source(1.0) with { ShowsViewCones = showsViewCones }, NoDelay);
+        await using (viewModel.ConfigureAwait(true))
+        {
+            viewModel.Start();
+            await viewModel.PreviewTask.ConfigureAwait(true);
+
+            Assert.Equal(showsViewCones, Assert.Single(exporter.Rendered).ShowsViewCones);
+        }
+    }
+
     [Fact]
     public void TheDisplayedBackgroundMustBeAmongTheChoices()
     {
