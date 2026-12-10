@@ -416,6 +416,12 @@ internal sealed class FileBrowserPaneViewModel : PaneViewModelBase, IDisposable
         }
     }
 
+    /// <summary>
+    /// 一覧の外の操作（プレビューの前後移動・地図）で選択を移したので、選択した行を表示してほしいという要求。
+    /// 一覧上の操作では出さない（全選択や選択解除で一覧が勝手にスクロールしないようにする）。
+    /// </summary>
+    public event EventHandler? SelectionRevealRequested;
+
     public bool IsMoveInProgress => _operationCoordinator.IsMoveInProgress;
 
     public Visibility CancelMoveVisibility => IsMoveInProgress ? Visibility.Visible : Visibility.Collapsed;
@@ -1096,7 +1102,13 @@ internal sealed class FileBrowserPaneViewModel : PaneViewModelBase, IDisposable
             return;
         }
 
-        SelectedItem = photoItems[targetIndex];
+        SelectAndReveal(photoItems[targetIndex]);
+    }
+
+    private void SelectAndReveal(PhotoListItem item)
+    {
+        SelectedItem = item;
+        SelectionRevealRequested?.Invoke(this, EventArgs.Empty);
     }
 
     public void Dispose()
@@ -1144,7 +1156,7 @@ internal sealed class FileBrowserPaneViewModel : PaneViewModelBase, IDisposable
             return;
         }
 
-        SelectedItem = target;
+        SelectAndReveal(target);
     }
 
     private void UpdateBreadcrumbs(string folderPath)
