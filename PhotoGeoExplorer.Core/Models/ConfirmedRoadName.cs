@@ -26,22 +26,27 @@ internal sealed record ConfirmedRoadName(string? Name, string? Ref)
             && (Name == candidate.Name || (Name is not null && candidate.OtherNames.Contains(Name, StringComparer.Ordinal)));
     }
 
-    /// <returns>候補のうち、確定した道路にあたるものの位置。表記が同じ候補を先に選ぶ。無ければ -1</returns>
+    /// <returns>
+    /// 候補のうち、確定した道路にあたるものの位置。表記が同じ候補、現地の名前が同じ候補、別の言語の名前が同じ候補の順に選ぶ。無ければ -1
+    /// </returns>
     public int FindIn(IReadOnlyList<RoadNameCandidate> candidates)
     {
         ArgumentNullException.ThrowIfNull(candidates);
 
-        for (var i = 0; i < candidates.Count; i++)
+        var index = IndexOf(candidates, candidate => Name == candidate.Name && Ref == candidate.Ref);
+        if (index < 0)
         {
-            if (Name == candidates[i].Name && Ref == candidates[i].Ref)
-            {
-                return i;
-            }
+            index = IndexOf(candidates, candidate => Name == candidate.LocalName && Ref == candidate.Ref);
         }
 
+        return index < 0 ? IndexOf(candidates, Matches) : index;
+    }
+
+    private static int IndexOf(IReadOnlyList<RoadNameCandidate> candidates, Func<RoadNameCandidate, bool> predicate)
+    {
         for (var i = 0; i < candidates.Count; i++)
         {
-            if (Matches(candidates[i]))
+            if (predicate(candidates[i]))
             {
                 return i;
             }
