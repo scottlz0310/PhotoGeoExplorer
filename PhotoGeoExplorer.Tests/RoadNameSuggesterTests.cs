@@ -434,24 +434,63 @@ public class RoadNameSuggesterTests
         Assert.Equal(1, new ConfirmedRoadName("乙通り", "34").FindIn(candidates));
     }
 
-    // 重用区間と、番号のない区間は、同じ道路にまとめる。番号は近い区間のもの
+    // 重用区間が最寄りでも、番号の重ならない道路を吸収しない
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task ConcurrentAndUnnumberedSegmentsBelongToTheSameRoad(bool concurrentFirst)
+    public async Task AConcurrentSegmentDoesNotAbsorbTheRoadsItShares(bool japanese)
     {
-        var concurrent = Road("国道53号", "primary", HorizontalLine(5), route: "53;373");
-        var single = Road("国道53号", "primary", HorizontalLine(20), route: "53");
-        var unnumbered = Road("国道53号", "primary", HorizontalLine(30));
         var tiles = new FakeRoadTileSource
         {
-            [(TileX, TileY)] = concurrentFirst ? Tile(concurrent, single, unnumbered) : Tile(unnumbered, single, concurrent),
+            [(TileX, TileY)] = Tile(
+                Road("中央通り", "minor", HorizontalLine(5), route: "12;34"),
+                Road("中央通り", "minor", HorizontalLine(20), nameJa: "甲通り", route: "12"),
+                Road("中央通り", "minor", HorizontalLine(30), nameJa: "乙通り", route: "34")),
+        };
+        var language = japanese ? RoadNameLanguage.Japanese : RoadNameLanguage.English;
+
+        var candidates = await SuggestAt(tiles, language).ConfigureAwait(true);
+
+        Assert.Equal(["12・34", "12", "34"], candidates.Select(candidate => candidate.Ref));
+        Assert.Equal(2, new ConfirmedRoadName(japanese ? "乙通り" : "中央通り", "34").FindIn(candidates));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RouteNumbersInADifferentOrderAreTheSameRoadAndTakeTheNearerOrder(bool nearerFirst)
+    {
+        var nearer = Road("国道53号", "primary", HorizontalLine(5), route: "373;53");
+        var farther = Road("国道53号", "primary", HorizontalLine(20), route: "53;373");
+        var tiles = new FakeRoadTileSource
+        {
+            [(TileX, TileY)] = nearerFirst ? Tile(nearer, farther) : Tile(farther, nearer),
         };
 
         var candidate = Assert.Single(await SuggestAt(tiles, RoadNameLanguage.Japanese).ConfigureAwait(true));
 
-        Assert.Equal("53・373", candidate.Ref);
+        Assert.Equal("373・53", candidate.Ref);
         Assert.Equal(5d, candidate.DistanceMeters, 1d);
+    }
+
+    // 番号のない区間は、番号の組が 1 つだけならその道路。2 つ以上あれば、どれとも決めない
+    [Fact]
+    public async Task AnUnnumberedSegmentJoinsTheOnlyNumberedRoad()
+    {
+        var unnumbered = Road("国道53号", "primary", HorizontalLine(5));
+        var numbered = Road("国道53号", "primary", HorizontalLine(20), route: "53");
+        var other = Road("国道53号", "primary", HorizontalLine(30), route: "53;373");
+
+        var single = Assert.Single(await SuggestAt(
+            new FakeRoadTileSource { [(TileX, TileY)] = Tile(unnumbered, numbered) },
+            RoadNameLanguage.Japanese).ConfigureAwait(true));
+        var several = await SuggestAt(
+            new FakeRoadTileSource { [(TileX, TileY)] = Tile(unnumbered, numbered, other) },
+            RoadNameLanguage.Japanese).ConfigureAwait(true);
+
+        Assert.Equal("53", single.Ref);
+        Assert.Equal(5d, single.DistanceMeters, 1d);
+        Assert.Equal([null, "53", "53・373"], several.Select(candidate => candidate.Ref));
     }
 
     // 現地の名前に戻した後の名前も、別の道路の訳名と重ならない

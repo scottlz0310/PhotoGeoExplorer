@@ -88,7 +88,7 @@ internal sealed class RoadNameSuggester : IRoadNameSuggester
         }
 
         // 同じ距離でも、UI の言語で順序と件数が変わらないように、現地の名前と番号で並べる
-        var shown = MergeSegments(nearest.Values)
+        var shown = AbsorbUnnumbered(nearest.Values)
             .OrderBy(road => road.DistanceMeters)
             .ThenBy(road => road.Identity, StringComparer.Ordinal)
             .ThenBy(road => road.Ref, StringComparer.Ordinal)
@@ -99,63 +99,26 @@ internal sealed class RoadNameSuggester : IRoadNameSuggester
     }
 
     /// <summary>
-    /// 同じ現地の名前でも、路線番号が重ならなければ別の道路。重用区間（「53・373」と「53」）は同じ道路にする。
-    /// 番号のない区間は、番号のある道路が 1 つだけならそれに含める
+    /// 番号のない区間は、同じ現地の名前で番号の組が 1 つだけなら、その道路に含める。
+    /// 番号の組が違うものは、一部が重なっていても（「53・373」と「53」）まとめない。重用区間からは、どちらの道路かを決められない
     /// </summary>
-    private static IEnumerable<Accumulator> MergeSegments(IEnumerable<Accumulator> segments)
+    private static IEnumerable<Accumulator> AbsorbUnnumbered(IEnumerable<Accumulator> segments)
     {
         foreach (var group in segments.GroupBy(segment => segment.Identity, StringComparer.Ordinal))
         {
-            // 名称のない道路は、番号の組ごとに分かれている
-            if (group.Key is null)
+            var roads = group.ToList();
+            if (roads.Count == 2 && roads.Count(road => road.Ref is null) == 1)
             {
-                foreach (var road in group)
-                {
-                    yield return road;
-                }
-
+                yield return Merge(roads[0], roads[1]);
                 continue;
             }
 
-            // 近い区間から順にまとめ、番号は近い区間のものにする（地物の並び順に左右されないようにする）
-            var numbered = new List<Accumulator>();
-            foreach (var segment in group
-                .Where(segment => segment.Ref is not null)
-                .OrderBy(segment => segment.DistanceMeters)
-                .ThenBy(segment => segment.Ref, StringComparer.Ordinal))
-            {
-                var index = numbered.FindIndex(road => SharesRoute(road.Ref!, segment.Ref!));
-                if (index < 0)
-                {
-                    numbered.Add(segment);
-                }
-                else
-                {
-                    numbered[index] = Merge(numbered[index], segment);
-                }
-            }
-
-            if (group.SingleOrDefault(segment => segment.Ref is null) is { } unnumbered)
-            {
-                if (numbered.Count == 1)
-                {
-                    numbered[0] = Merge(numbered[0], unnumbered);
-                }
-                else
-                {
-                    numbered.Add(unnumbered);
-                }
-            }
-
-            foreach (var road in numbered)
+            foreach (var road in roads)
             {
                 yield return road;
             }
         }
     }
-
-    private static bool SharesRoute(string left, string right)
-        => left.Split(RouteSeparator).Intersect(right.Split(RouteSeparator), StringComparer.Ordinal).Any();
 
     private static RoadNameCandidate ToCandidate(Accumulator road, List<Accumulator> shown)
     {
@@ -283,12 +246,16 @@ internal sealed class RoadNameSuggester : IRoadNameSuggester
 
     private static void Add(Dictionary<(string? Identity, string? Ref), Accumulator> nearest, Accumulator found)
     {
-        var key = (found.Identity, found.Ref);
+        var key = (found.Identity, RouteKey(found.Ref));
         nearest[key] = nearest.TryGetValue(key, out var existing) ? Merge(existing, found) : found;
     }
 
+    // 並び順だけが違う番号の組は、同じ道路
+    private static string? RouteKey(string? route)
+        => route is null ? null : string.Join(RouteSeparator, route.Split(RouteSeparator).Order(StringComparer.Ordinal));
+
     /// <summary>
-    /// 同じ道路の区間をまとめる。距離はいちばん近いもの、番号は <paramref name="road"/> のもの。
+    /// 同じ道路の区間をまとめる。距離はいちばん近いもの、番号は番号のある区間のうち近いもの。
     /// 表示名は、UI の言語に近いものを優先し（訳名のない区間がある）、同じなら近い区間のものを使う
     /// </summary>
     private static Accumulator Merge(Accumulator road, Accumulator other)
@@ -299,8 +266,13 @@ internal sealed class RoadNameSuggester : IRoadNameSuggester
             ? other.NameRank < road.NameRank
             : other.DistanceMeters < road.DistanceMeters
                 || (other.DistanceMeters == road.DistanceMeters && string.CompareOrdinal(other.Name, road.Name) < 0);
+        var useOtherRef = other.Ref is not null
+            && (road.Ref is null
+                || other.DistanceMeters < road.DistanceMeters
+                || (other.DistanceMeters == road.DistanceMeters && string.CompareOrdinal(other.Ref, road.Ref) < 0));
         return road with
         {
+            Ref = useOtherRef ? other.Ref : road.Ref,
             Name = preferOther ? other.Name : road.Name,
             NameRank = preferOther ? other.NameRank : road.NameRank,
             DistanceMeters = Math.Min(road.DistanceMeters, other.DistanceMeters),
