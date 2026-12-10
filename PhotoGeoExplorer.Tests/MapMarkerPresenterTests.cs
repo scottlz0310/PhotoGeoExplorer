@@ -35,7 +35,7 @@ public sealed class MapMarkerPresenterTests
         var metadata = new PhotoMetadata(DateTimeOffset.UtcNow, null, null, latitude: 35.681236, longitude: 139.767125);
         var photoItem = new PhotoItem(@"C:\Photos\a.jpg", 100, DateTimeOffset.UtcNow, isFolder: false);
 
-        presenter.SetMarker(surface, 35.681236, 139.767125, metadata, photoItem, defaultZoomLevel: 14);
+        presenter.SetMarker(surface, 35.681236, 139.767125, metadata, photoItem, defaultZoomLevel: 14, showsViewCone: false);
 
         var call = Assert.Single(surface.ShowMarkerCalls);
         Assert.Equal(14, call.ZoomLevel);
@@ -43,6 +43,21 @@ public sealed class MapMarkerPresenterTests
         Assert.Equal(139.767125, call.Marker.Longitude);
         Assert.Same(metadata, call.Marker.Metadata);
         Assert.Same(photoItem, call.Marker.Item);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void SetMarkerPassesWhetherTheViewConeIsShown(bool showsViewCone)
+    {
+        using var surface = new FakeMapSurface();
+        var presenter = new MapMarkerPresenter(new FakeMapPaneService(pinExists: false));
+        var metadata = new PhotoMetadata(DateTimeOffset.UtcNow, null, null, 35.681236, 139.767125);
+        var photoItem = new PhotoItem(@"C:\Photos\a.jpg", 100, DateTimeOffset.UtcNow, isFolder: false);
+
+        presenter.SetMarker(surface, 35.681236, 139.767125, metadata, photoItem, defaultZoomLevel: 14, showsViewCone);
+
+        Assert.Equal(showsViewCone, Assert.Single(surface.ShowMarkerCalls).Marker.ShowsViewCone);
     }
 
     [Fact]
@@ -72,7 +87,7 @@ public sealed class MapMarkerPresenterTests
         var metadata = new PhotoMetadata(DateTimeOffset.UtcNow, null, null, 35.681236, 139.767125);
         var photoItem = new PhotoItem(@"C:\Photos\a.jpg", 100, DateTimeOffset.UtcNow, isFolder: false);
 
-        presenter.SetMarker(surface, 35.681236, 139.767125, metadata, photoItem, defaultZoomLevel: 14);
+        presenter.SetMarker(surface, 35.681236, 139.767125, metadata, photoItem, defaultZoomLevel: 14, showsViewCone: false);
 
         Assert.Equal(@"C:\Pins\red_pin.png", Assert.Single(surface.ShowMarkerCalls).Marker.PinImagePath);
     }
@@ -85,7 +100,7 @@ public sealed class MapMarkerPresenterTests
         var metadata = new PhotoMetadata(DateTimeOffset.UtcNow, null, null, 35.681236, 139.767125);
         var photoItem = new PhotoItem(@"C:\Photos\a.jpg", 100, DateTimeOffset.UtcNow, isFolder: false);
 
-        presenter.SetMarker(surface, 35.681236, 139.767125, metadata, photoItem, defaultZoomLevel: 14);
+        presenter.SetMarker(surface, 35.681236, 139.767125, metadata, photoItem, defaultZoomLevel: 14, showsViewCone: false);
 
         Assert.Null(Assert.Single(surface.ShowMarkerCalls).Marker.PinImagePath);
     }

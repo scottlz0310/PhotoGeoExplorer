@@ -222,6 +222,11 @@ internal sealed class SkiaMapView : UserControl, IMapView
             canvas.Clear();
         }
 
+        if (surface.ShowsViewCones)
+        {
+            SkiaViewConeRenderer.Draw(canvas, view, surface.Markers);
+        }
+
         _markerRenderer.Draw(canvas, view, surface.Markers);
         DrawSelection(canvas, surface, view, density);
         if (surface.Background is { } attributed && view.HasSize)

@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using MetadataExtractor;
 using MetadataExtractor.Formats.Exif;
 using MetadataExtractor.Formats.FileSystem;
+using MetadataExtractor.Formats.Jpeg;
 using PhotoGeoExplorer.Models;
 
 namespace PhotoGeoExplorer.Services;
@@ -116,7 +117,8 @@ internal static class ExifReader
                 cameraModel,
                 latitude,
                 longitude,
-                hasGpsData: gpsDirectory is not null);
+                hasGpsData: gpsDirectory is not null,
+                shotDirection: ReadShotDirection(directories, gpsDirectory, exifIfd0, subIfd));
         }
         catch (MetadataExtractor.MetadataException ex)
         {
@@ -124,4 +126,40 @@ internal static class ExifReader
             return null;
         }
     }
+
+    // 方向がない・範囲外の写真は null にする。方向だけがあり、焦点距離や寸法がない写真は、固定の画角にする
+    private static ShotDirection? ReadShotDirection(
+        IReadOnlyList<MetadataExtractor.Directory> directories,
+        GpsDirectory? gpsDirectory,
+        ExifIfd0Directory? exifIfd0,
+        ExifSubIfdDirectory? subIfd)
+    {
+        if (gpsDirectory is null
+            || !gpsDirectory.TryGetDouble(GpsDirectory.TagImgDirection, out var degrees)
+            || !double.IsFinite(degrees)
+            || degrees < 0
+            || degrees > 360)
+        {
+            return null;
+        }
+
+        var reference = gpsDirectory.GetString(GpsDirectory.TagImgDirectionRef)?.Trim() switch
+        {
+            "T" => ShotDirectionReference.TrueNorth,
+            "M" => ShotDirectionReference.MagneticNorth,
+            _ => ShotDirectionReference.Unknown
+        };
+
+        var jpeg = directories.OfType<JpegDirectory>().FirstOrDefault();
+        var fieldOfView = ShotDirection.HorizontalFieldOfView(
+            ReadInt32(subIfd, ExifDirectoryBase.Tag35MMFilmEquivFocalLength),
+            ReadInt32(jpeg, JpegDirectory.TagImageWidth) ?? ReadInt32(subIfd, ExifDirectoryBase.TagExifImageWidth),
+            ReadInt32(jpeg, JpegDirectory.TagImageHeight) ?? ReadInt32(subIfd, ExifDirectoryBase.TagExifImageHeight),
+            ReadInt32(exifIfd0, ExifDirectoryBase.TagOrientation));
+
+        return new ShotDirection(degrees % 360, reference, fieldOfView);
+    }
+
+    private static int? ReadInt32(MetadataExtractor.Directory? directory, int tag)
+        => directory is not null && directory.TryGetInt32(tag, out var value) ? value : null;
 }

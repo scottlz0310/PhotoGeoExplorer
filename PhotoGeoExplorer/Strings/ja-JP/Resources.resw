@@ -1511,4 +1511,25 @@
     <value>ja</value>
     <comment>ベクター地図の地名・道路名の言語（ja または en）。画面の文言ではないので翻訳しない</comment>
   </data>
+  <data name="Flyout.ShotDirectionLabel.Text" xml:space="preserve">
+    <value>撮影方向</value>
+  </data>
+  <data name="Flyout.ShotDirection.TrueNorth" xml:space="preserve">
+    <value>{0}°（真北）</value>
+  </data>
+  <data name="Flyout.ShotDirection.MagneticNorth" xml:space="preserve">
+    <value>{0}°（磁北）</value>
+  </data>
+  <data name="Flyout.ShotDirection.Unknown" xml:space="preserve">
+    <value>{0}°</value>
+  </data>
+  <data name="MapHeaderShotDirection.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>撮影方向</value>
+  </data>
+  <data name="MapHeaderShotDirection.ToolTipService.ToolTip" xml:space="preserve">
+    <value>撮影方向を地図に表示（向きがある写真を 1 枚選んだとき）</value>
+  </data>
+  <data name="SettingsPaneMapShotDirection.Content" xml:space="preserve">
+    <value>撮影方向を地図に表示（写真を 1 枚選んだとき）</value>
+  </data>
 </root>

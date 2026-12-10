@@ -948,6 +948,58 @@ ext{index}.jpg", isFolder: false))
         }
     }
 
+    [Theory]
+    [InlineData(1, null, true)]
+    [InlineData(2, null, false)]
+    // 位置がある写真が 1 枚だけでも、複数を選んでいれば扇形は出さない
+    [InlineData(2, @"C:\Photos\photo1.jpg", false)]
+    public async Task OnlyASinglePhotoSelectionShowsTheViewCone(int photoCount, string? pathWithoutLocation, bool expected)
+    {
+        var viewModel = new MapPaneViewModel(new WorkspaceSelectionMapPaneService { PathWithoutLocation = pathWithoutLocation });
+#pragma warning disable CA2000 // ownership is transferred to viewModel and disposed via viewModel.Cleanup.
+        var surface = SetMapInitializedForTest(viewModel);
+#pragma warning restore CA2000 // ownership is transferred to viewModel and disposed via viewModel.Cleanup.
+        var selection = Enumerable.Range(0, photoCount)
+            .Select(index => CreateListItem($@"C:\Photos\photo{index}.jpg", isFolder: false))
+            .ToArray();
+
+        try
+        {
+            await viewModel.UpdateMarkersFromSelectionAsync(selection).ConfigureAwait(true);
+
+            Assert.NotEmpty(surface.Markers);
+            Assert.All(surface.Markers, marker => Assert.Equal(expected, marker.ShowsViewCone));
+        }
+        finally
+        {
+            viewModel.Cleanup();
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheMapFollowsTheShotDirectionSetting(bool initiallyShown)
+    {
+        var service = new MapImageMapPaneService();
+        var viewModel = new MapPaneViewModel(service, new WorkspaceState(), new RecordingMapImageService());
+        viewModel.LocationInfo.DisplaySettings.ShowShotDirection = initiallyShown;
+
+        try
+        {
+            viewModel.CompleteMapInitialization();
+            Assert.Equal(initiallyShown, service.Surface.ShowsViewCones);
+
+            viewModel.LocationInfo.DisplaySettings.ShowShotDirection = !initiallyShown;
+
+            Assert.Equal(!initiallyShown, service.Surface.ShowsViewCones);
+        }
+        finally
+        {
+            viewModel.Cleanup();
+        }
+    }
+
     private static PhotoListItem CreateListItem(string path, bool isFolder)
         => new(new PhotoItem(path, isFolder ? 0 : 1, DateTimeOffset.UtcNow, isFolder), thumbnail: null);
 
@@ -1085,6 +1137,9 @@ ext{index}.jpg", isFolder: false))
 
     private sealed class WorkspaceSelectionMapPaneService : IMapPaneService
     {
+        /// <summary>撮影位置がない写真のパス</summary>
+        public string? PathWithoutLocation { get; init; }
+
         private readonly TaskCompletionSource<bool> _loadCalled = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public int LoadPhotoMetadataCallCount { get; private set; }
@@ -1110,12 +1165,14 @@ ext{index}.jpg", isFolder: false))
             LoadPhotoMetadataCallCount++;
             _loadCalled.TrySetResult(true);
             var metadataItems = items
-                .Select(item => (item, (PhotoMetadata?)new PhotoMetadata(
-                    DateTimeOffset.UtcNow,
-                    null,
-                    null,
-                    latitude: 35.681236,
-                    longitude: 139.767125)))
+                .Select(item => (item, (PhotoMetadata?)(item.FilePath == PathWithoutLocation
+                    ? new PhotoMetadata(DateTimeOffset.UtcNow, null, null, latitude: null, longitude: null)
+                    : new PhotoMetadata(
+                        DateTimeOffset.UtcNow,
+                        null,
+                        null,
+                        latitude: 35.681236,
+                        longitude: 139.767125))))
                 .ToArray();
             return Task.FromResult<IReadOnlyList<(PhotoListItem Item, PhotoMetadata? Metadata)>>(metadataItems);
         }

@@ -75,6 +75,43 @@ public sealed class ExifWriterTests
         }
     }
 
+    [Theory]
+    [InlineData(35.6762, 139.6503)]
+    [InlineData(null, null)]
+    public async Task UpdateMetadataAsyncKeepsTheShotDirection(double? latitude, double? longitude)
+    {
+        var root = CreateTempDirectory();
+        try
+        {
+            var jpgPath = Path.Combine(root, "direction.jpg");
+            using (var image = new Image<Rgba32>(100, 100))
+            {
+                var profile = new SixLabors.ImageSharp.Metadata.Profiles.Exif.ExifProfile();
+                profile.SetValue(SixLabors.ImageSharp.Metadata.Profiles.Exif.ExifTag.GPSImgDirection, new SixLabors.ImageSharp.Rational(330, 1));
+                profile.SetValue(SixLabors.ImageSharp.Metadata.Profiles.Exif.ExifTag.GPSImgDirectionRef, "M");
+                image.Metadata.ExifProfile = profile;
+                await image.SaveAsync(jpgPath, new JpegEncoder()).ConfigureAwait(true);
+            }
+
+            var result = await ExifWriter.UpdateMetadataAsync(
+                jpgPath,
+                new DateTimeOffset(2024, 1, 15, 12, 30, 0, TimeSpan.Zero),
+                latitude,
+                longitude,
+                updateFileModifiedDate: false,
+                CancellationToken.None).ConfigureAwait(true);
+
+            Assert.True(result);
+            var metadata = ExifReader.GetMetadata(jpgPath);
+            Assert.NotNull(metadata?.ShotDirection);
+            Assert.Equal(330, metadata.ShotDirection.Degrees);
+        }
+        finally
+        {
+            TryDeleteDirectory(root);
+        }
+    }
+
     [Fact]
     public async Task UpdateMetadataAsyncFileModifiedDateOptionUpdatesFileDate()
     {

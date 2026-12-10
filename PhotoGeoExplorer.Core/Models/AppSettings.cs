@@ -61,6 +61,8 @@ internal sealed class AppSettings
     public bool ShowMapHeaderCoordinates { get; set; } = true;
     public bool ShowMapHeaderZoom { get; set; } = true;
     public bool MapHeaderIncludePrefecture { get; set; }
+    /// <summary>撮影方向がある写真を 1 枚選んだとき、地図に撮影方向の扇形を描く</summary>
+    public bool ShowMapShotDirection { get; set; } = true;
     /// <summary>字地名の地域データが無い地域の写真を選んだときの動作（確認する・確認せずに取得する・何もしない）</summary>
     public AreaDataDownloadMode AreaDataDownloadMode { get; set; } = AreaDataDownloadMode.Ask;
     public bool ShowQuickStartOnStartup { get; set; }

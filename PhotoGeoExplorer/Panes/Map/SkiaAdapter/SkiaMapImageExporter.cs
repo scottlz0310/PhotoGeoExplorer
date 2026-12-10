@@ -80,6 +80,11 @@ internal sealed class SkiaMapImageExporter : IMapImageExporter
         await DrawBackgroundAsync(background, canvas, view, request.PixelDensity, cancellationToken).ConfigureAwait(false);
 
         canvas.Scale((float)request.PixelDensity);
+        if (request.ShowsViewCones)
+        {
+            SkiaViewConeRenderer.Draw(canvas, view, request.Markers);
+        }
+
         DrawMarkers(canvas, view, request);
         DrawAttribution(canvas, view, descriptor);
         cancellationToken.ThrowIfCancellationRequested();

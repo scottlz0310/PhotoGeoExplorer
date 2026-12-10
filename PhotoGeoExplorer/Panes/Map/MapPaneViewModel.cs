@@ -91,6 +91,7 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
         _dispatcherQueueAccessor = dispatcherQueueAccessor ?? DispatcherQueue.GetForCurrentThread;
         _uiDispatcher = uiDispatcher ?? new UiDispatcher();
         ZoomIndicator = new MapZoomIndicatorViewModel(_viewController, LocationInfo.DisplaySettings, _uiDispatcher);
+        LocationInfo.DisplaySettings.PropertyChanged += OnDisplaySettingsPropertyChanged;
         _markerPresenter = new MapMarkerPresenter(_service);
         Title = "Map";
         _workspaceState.PropertyChanged += OnWorkspaceStatePropertyChanged;
@@ -469,7 +470,8 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
             background.SourceType,
             surface.View,
             GetPixelDensity(),
-            surface.Markers.ToArray());
+            surface.Markers.ToArray(),
+            surface.ShowsViewCones);
     }
 
     // 保存画像の背景の候補。設定画面で選べる背景と、いま表示している背景（その要求をそのまま使う）
@@ -568,7 +570,8 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
             points.Add((latitude, longitude, metadata, item.Item));
         }
 
-        ApplyMarkers(points);
+        // 撮影方向の扇形は、写真を 1 枚だけ選んでいるときに出す（位置がある写真が 1 枚になった複数選択では出さない）
+        ApplyMarkers(points, isSinglePhoto: imageItems.Count == 1);
 
         // 撮影位置情報は単一選択の写真だけを対象にする。await 中に Cleanup() が走った場合は設定しない
         if (selectedItems.Count == 1 && points.Count == 1 && _surface is not null)
@@ -593,7 +596,9 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
         }
     }
 
-    private void ApplyMarkers(List<(double Latitude, double Longitude, PhotoMetadata Metadata, PhotoItem Item)> points)
+    private void ApplyMarkers(
+        List<(double Latitude, double Longitude, PhotoMetadata Metadata, PhotoItem Item)> points,
+        bool isSinglePhoto)
     {
         // Presenter 呼び出し直前で現在のフィールドを再取得する。
         // await 中に Cleanup() が走り得るため、都度チェックが必要。
@@ -619,7 +624,7 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
             }
 
             var single = points[0];
-            _markerPresenter.SetMarker(surfaceForSingle, single.Latitude, single.Longitude, single.Metadata, single.Item, _mapDefaultZoomLevel);
+            _markerPresenter.SetMarker(surfaceForSingle, single.Latitude, single.Longitude, single.Metadata, single.Item, _mapDefaultZoomLevel, showsViewCone: isSinglePhoto);
             HideStatus();
             return;
         }
@@ -708,6 +713,14 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
         _workspaceState.RequestNotification(message, severity);
     }
 
+    private void OnDisplaySettingsPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(MapHeaderDisplaySettings.ShowShotDirection) && _surface is { } surface)
+        {
+            surface.ShowsViewCones = LocationInfo.DisplaySettings.ShowShotDirection;
+        }
+    }
+
     private void OnWorkspaceStatePropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(WorkspaceState.SelectedPhotos))
@@ -756,6 +769,7 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
             InvokeOnUiThreadAsync);
         SwapBackground(mapBackground);
         surface.PixelDensity = GetPixelDensity();
+        surface.ShowsViewCones = LocationInfo.DisplaySettings.ShowShotDirection;
         surface.ReplaceBackground(mapBackground);
         _displayedBackgroundRequest = background;
         BackgroundNotice = notice;

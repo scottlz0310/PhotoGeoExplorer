@@ -33,6 +33,7 @@ internal sealed class SkiaMapSurface : IMapSurface
     private ISkiaMapBackground? _background;
     private (GeoPoint Corner1, GeoPoint Corner2)? _selection;
     private double _pixelDensity = 1.0;
+    private bool _showsViewCones = true;
     private bool _panSuspended;
     private bool _flingBlocked;
     private bool _pinching;
@@ -99,6 +100,21 @@ internal sealed class SkiaMapSurface : IMapSurface
     {
         get => Volatile.Read(ref _pixelDensity);
         set => Volatile.Write(ref _pixelDensity, value);
+    }
+
+    public bool ShowsViewCones
+    {
+        get => _showsViewCones;
+        set
+        {
+            if (_showsViewCones == value)
+            {
+                return;
+            }
+
+            _showsViewCones = value;
+            Invalidated?.Invoke(this, EventArgs.Empty);
+        }
     }
 
     /// <summary>表示面の大きさ（論理ピクセル）を伝える。</summary>

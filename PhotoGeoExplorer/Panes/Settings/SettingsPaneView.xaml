@@ -170,6 +170,12 @@
                             NavigateUri="https://account.mapbox.com/access-tokens/"
                             Padding="0" />
 
+                        <CheckBox
+                            x:Uid="SettingsPaneMapShotDirection"
+                            Content="撮影方向を地図に表示"
+                            IsChecked="{Binding MapHeader.ShowShotDirection, Mode=TwoWay}"
+                            AutomationProperties.AutomationId="SettingsMapShotDirection" />
+
                         <!-- 地図ヘッダーの表示項目 -->
                         <TextBlock
                             x:Uid="SettingsPaneMapHeaderCaption"

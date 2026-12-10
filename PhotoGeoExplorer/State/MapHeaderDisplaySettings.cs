@@ -5,8 +5,8 @@ using PhotoGeoExplorer.ViewModels;
 namespace PhotoGeoExplorer.State;
 
 /// <summary>
-/// 地図ヘッダーに表示する撮影位置情報の項目。
-/// 設定画面と地図ヘッダーの右クリックメニューの両方から切り替えるため、ペイン間で共有する
+/// 地図の表示の切り替え。地図ヘッダーに表示する撮影位置情報の項目と、撮影方向の扇形。
+/// 設定画面と地図ヘッダー（右クリックメニュー・チェックボックス）の両方から切り替えるため、ペイン間で共有する
 /// </summary>
 internal sealed class MapHeaderDisplaySettings : BindableBase
 {
@@ -15,6 +15,7 @@ internal sealed class MapHeaderDisplaySettings : BindableBase
     private bool _showCoordinates;
     private bool _showZoom;
     private bool _includePrefecture;
+    private bool _showShotDirection;
 
     public MapHeaderDisplaySettings()
     {
@@ -51,6 +52,12 @@ internal sealed class MapHeaderDisplaySettings : BindableBase
         set => SetProperty(ref _includePrefecture, value);
     }
 
+    public bool ShowShotDirection
+    {
+        get => _showShotDirection;
+        set => SetProperty(ref _showShotDirection, value);
+    }
+
     internal void Apply(AppSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
@@ -60,6 +67,7 @@ internal sealed class MapHeaderDisplaySettings : BindableBase
         ShowCoordinates = settings.ShowMapHeaderCoordinates;
         ShowZoom = settings.ShowMapHeaderZoom;
         IncludePrefecture = settings.MapHeaderIncludePrefecture;
+        ShowShotDirection = settings.ShowMapShotDirection;
     }
 
     internal void ResetToDefaults() => Apply(new AppSettings());
