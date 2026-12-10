@@ -385,6 +385,57 @@ public class FileBrowserPaneViewModelTests
         Assert.Equal(second, viewModel.SelectedItems[0]);
     }
 
+    [Theory]
+    [InlineData(0, true, 1, 1)]
+    [InlineData(1, false, 0, 1)]
+    [InlineData(1, true, 1, 0)]
+    [InlineData(0, false, 0, 0)]
+    public void NavigationRequestsRevealOnlyWhenSelectionMoves(int startIndex, bool forward, int expectedIndex, int expectedRequests)
+    {
+        // Arrange
+        using var viewModel = new FileBrowserPaneViewModel(new FileBrowserPaneService(), new WorkspaceState(), folderWatcherService: NoOpFolderWatcherService.Shared);
+        viewModel.Items.Add(CreatePhotoListItem("first.jpg"));
+        viewModel.Items.Add(CreatePhotoListItem("second.jpg"));
+        viewModel.SelectedItem = viewModel.Items[startIndex];
+        var requests = 0;
+        viewModel.SelectionRevealRequested += (_, _) => requests++;
+
+        // Act
+        if (forward)
+        {
+            viewModel.SelectNext();
+        }
+        else
+        {
+            viewModel.SelectPrevious();
+        }
+
+        // Assert
+        Assert.Same(viewModel.Items[expectedIndex], viewModel.SelectedItem);
+        Assert.Equal(expectedRequests, requests);
+    }
+
+    [Theory]
+    [InlineData("second.jpg", 1)]
+    [InlineData("missing.jpg", 0)]
+    public void WorkspacePhotoFocusRequestRequestsRevealForListedPhoto(string fileName, int expectedRequests)
+    {
+        // Arrange
+        var workspaceState = new WorkspaceState();
+        using var viewModel = new FileBrowserPaneViewModel(new FileBrowserPaneService(), workspaceState, folderWatcherService: NoOpFolderWatcherService.Shared);
+        var second = CreatePhotoListItem("second.jpg");
+        viewModel.Items.Add(second);
+        viewModel.SelectedItem = second;
+        var requests = 0;
+        viewModel.SelectionRevealRequested += (_, _) => requests++;
+
+        // Act: 選択済みの写真でも、一覧を別の位置へ動かした後なら表示し直す
+        workspaceState.RequestPhotoFocus(CreatePhotoListItem(fileName).FilePath);
+
+        // Assert
+        Assert.Equal(expectedRequests, requests);
+    }
+
     [Fact]
     public async Task LoadFolderAsyncUpdatesCurrentFolderPath()
     {

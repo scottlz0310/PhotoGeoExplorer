@@ -111,6 +111,7 @@ internal sealed partial class FileBrowserPaneView : UserControl
         if (_previousViewModel is not null)
         {
             _previousViewModel.PropertyChanged -= OnViewModelPropertyChanged;
+            _previousViewModel.SelectionRevealRequested -= OnSelectionRevealRequested;
             _previousViewModel.ConfigureUiActionHandlers(null, null, null, null, null, null);
         }
 
@@ -118,6 +119,7 @@ internal sealed partial class FileBrowserPaneView : UserControl
         if (args.NewValue is FileBrowserPaneViewModel vm)
         {
             vm.PropertyChanged += OnViewModelPropertyChanged;
+            vm.SelectionRevealRequested += OnSelectionRevealRequested;
             vm.ConfigureUiActionHandlers(
                 OpenFolderAsync,
                 CreateFolderAsync,
@@ -151,6 +153,21 @@ internal sealed partial class FileBrowserPaneView : UserControl
                 (MoveSelectionToParentCommand as RelayCommand)?.RaiseCanExecuteChanged();
                 break;
         }
+    }
+
+    private void OnSelectionRevealRequested(object? sender, EventArgs e)
+    {
+        var listView = GetFileListView();
+        if (listView is null || ViewModel?.SelectedItem is not { } item)
+        {
+            return;
+        }
+
+        // ScrollIntoView は一覧の中だけを動かす。ペインが低いと一覧の下側がペインからはみ出すので、
+        // 行のコンテナーを作らせてから、外側のスクロールも合わせる
+        listView.ScrollIntoView(item);
+        listView.UpdateLayout();
+        (listView.ContainerFromItem(item) as UIElement)?.StartBringIntoView();
     }
 
     public Task OpenFolderAsync()
