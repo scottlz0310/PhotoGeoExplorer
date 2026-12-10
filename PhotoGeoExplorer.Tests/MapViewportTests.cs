@@ -172,6 +172,36 @@ public sealed class MapViewportTests
         Assert.Equal(100, viewport.View.Resolution, Epsilon);
     }
 
+    [Theory]
+    // 地図上の余白の方が大きい: (30000 + 2×6000) / 600
+    [InlineData(800, 600, 6_000, 40, 70)]
+    // 画面上の間隔の方が大きい: 30000 / (200 − 2×40)
+    [InlineData(800, 200, 3_000, 40, 250)]
+    // 表示面が狭いときは、間隔を各辺 4 分の 1 までに抑える: 30000 / (100 / 2)
+    [InlineData(800, 100, 0, 80, 600)]
+    public void FitBoundsKeepsTheLargerOfThePaddingAndTheScreenMargin(
+        double width, double height, double padding, double minMargin, double expected)
+    {
+        var viewport = new MapViewport(MaxLevel, 0, 0, Level10);
+        viewport.SetSize(width, height);
+
+        viewport.FitBounds(100_000, 200_000, 130_000, 230_000, padding, minMargin);
+
+        Assert.Equal(expected, viewport.View.Resolution, Epsilon);
+        Assert.Equal(215_000, viewport.View.CenterY, Epsilon);
+    }
+
+    [Fact]
+    public void FitBoundsBeforeTheSizeIsKnownKeepsTheScreenMargin()
+    {
+        var viewport = new MapViewport(MaxLevel, 0, 0, Level10);
+
+        viewport.FitBounds(100_000, 200_000, 130_000, 230_000, 3_000, 40);
+        viewport.SetSize(800, 200);
+
+        Assert.Equal(250, viewport.View.Resolution, Epsilon);
+    }
+
     [Fact]
     public void FitBoundsOfASinglePointKeepsTheResolution()
     {

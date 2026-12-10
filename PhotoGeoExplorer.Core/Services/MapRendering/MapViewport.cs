@@ -17,8 +17,8 @@ internal sealed class MapViewport
     private readonly double _minResolution;
     private readonly double _maxResolution;
     private MapViewState _view;
-    private (double MinX, double MinY, double MaxX, double MaxY)? _pendingFit;
-    private (double MinX, double MinY, double MaxX, double MaxY)? _initialFit;
+    private FitRequest? _pendingFit;
+    private FitRequest? _initialFit;
 
     /// <param name="maxLevel">取得できる最大の階層。階層 0 から <paramref name="maxLevel"/> までの解像度が、段階ズームの段階になる</param>
     /// <param name="initialCenterX">最初の中心の X（Web メルカトル、メートル）</param>
@@ -67,7 +67,7 @@ internal sealed class MapViewport
             // 大きさと保留中の範囲を合わせて確定し、最終の視点を 1 回だけ通知する（購読側の描画要求を重ねない）
             _pendingFit = null;
             _initialFit = null;
-            next = FitTo(next, fit.MinX, fit.MinY, fit.MaxX, fit.MaxY);
+            next = FitTo(next, fit);
         }
 
         Update(next);
@@ -118,21 +118,32 @@ internal sealed class MapViewport
     /// <summary>
     /// 指定の範囲（Web メルカトル、メートル）がすべて収まる視点へ移す。大きさの確定前なら、確定まで覚えておく。
     /// </summary>
+    /// <param name="padding">範囲の各辺の外に足す余白（メートル）</param>
+    /// <param name="minMarginDip">
+    /// 範囲の各辺から表示面の縁まで、最低限あける間隔（論理ピクセル）。位置からはみ出して描くマーカーが、低い表示面で切れないようにする。
+    /// 表示面が狭いときは、各辺を表示面の 4 分の 1 までに抑える
+    /// </param>
     /// <remarks>
     /// ズームの上下限を優先する。範囲が階層 0 の解像度でも表示面に収まらない（狭い表示面に世界規模の範囲を指定した）ときは、
     /// 階層 0 で止めて中心だけを範囲の中心へ合わせるので、範囲の端は画面の外に残る（v1.x の Mapsui の <c>ZoomToBox</c> と同じ）。
     /// </remarks>
-    internal void FitBounds(double minX, double minY, double maxX, double maxY)
+    internal void FitBounds(
+        double minX, double minY, double maxX, double maxY, double padding = 0, double minMarginDip = 0)
     {
         RequireBounds(minX, minY, maxX, maxY);
+        RequireFinite(padding, nameof(padding));
+        RequireFinite(minMarginDip, nameof(minMarginDip));
+        ArgumentOutOfRangeException.ThrowIfNegative(padding);
+        ArgumentOutOfRangeException.ThrowIfNegative(minMarginDip);
 
+        var fit = new FitRequest(minX, minY, maxX, maxY, padding, minMarginDip);
         if (!_view.HasSize)
         {
-            _pendingFit = (minX, minY, maxX, maxY);
+            _pendingFit = fit;
             return;
         }
 
-        Update(FitTo(_view, minX, minY, maxX, maxY));
+        Update(FitTo(_view, fit));
     }
 
     /// <summary>
@@ -142,7 +153,7 @@ internal sealed class MapViewport
     internal void SetInitialBounds(double minX, double minY, double maxX, double maxY)
     {
         RequireBounds(minX, minY, maxX, maxY);
-        _initialFit = (minX, minY, maxX, maxY);
+        _initialFit = new FitRequest(minX, minY, maxX, maxY, 0, 0);
     }
 
     /// <summary>
@@ -168,15 +179,23 @@ internal sealed class MapViewport
         ArgumentOutOfRangeException.ThrowIfGreaterThan(minY, maxY);
     }
 
-    private MapViewState FitTo(MapViewState view, double minX, double minY, double maxX, double maxY)
+    private MapViewState FitTo(MapViewState view, FitRequest fit)
     {
-        var resolution = Math.Max((maxX - minX) / view.WidthDip, (maxY - minY) / view.HeightDip);
+        var resolution = Math.Max(
+            AxisResolution(fit.MaxX - fit.MinX, view.WidthDip, fit),
+            AxisResolution(fit.MaxY - fit.MinY, view.HeightDip, fit));
         // 範囲が 1 点のときは、現在の解像度のまま中心だけ移す
         var next = resolution > 0
             ? view with { Resolution = Math.Clamp(resolution, _minResolution, _maxResolution) }
             : view;
-        return ClampCenter(next with { CenterX = (minX + maxX) / 2, CenterY = (minY + maxY) / 2 });
+        return ClampCenter(next with { CenterX = (fit.MinX + fit.MaxX) / 2, CenterY = (fit.MinY + fit.MaxY) / 2 });
     }
+
+    // 地図上の余白を足した範囲が表示面に収まり、かつ範囲そのものが縁から最低限の間隔を保つ解像度
+    private static double AxisResolution(double span, double sizeDip, FitRequest fit)
+        => Math.Max(
+            (span + (2 * fit.Padding)) / sizeDip,
+            span / Math.Max(sizeDip - (2 * fit.MinMarginDip), sizeDip / 2));
 
     private static MapViewState ClampCenter(MapViewState view)
         => view with
@@ -195,6 +214,9 @@ internal sealed class MapViewport
         _view = next;
         Changed?.Invoke(this, EventArgs.Empty);
     }
+
+    private readonly record struct FitRequest(
+        double MinX, double MinY, double MaxX, double MaxY, double Padding, double MinMarginDip);
 
     private static void RequireFinite(double value, string paramName)
     {
