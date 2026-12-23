@@ -59,7 +59,7 @@
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.2" />
     <PackageReference Include="PhotoMapStudio.Rendering" Version="0.7.1" />
     <!-- Mapbox のロゴ（SVG）を地図の上に描く -->
-    <PackageReference Include="Svg.Skia" Version="5.2.5" />
+    <PackageReference Include="Svg.Skia" Version="6.0.0" />
   </ItemGroup>
 
   <!-- 地図の表示面が使う Skia 系の版と、PhotoMapStudio.Rendering が依存する版が食い違うと、実行時に失敗し得る。
