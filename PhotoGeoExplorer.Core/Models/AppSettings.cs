@@ -63,6 +63,8 @@ internal sealed class AppSettings
     public bool MapHeaderIncludePrefecture { get; set; }
     /// <summary>撮影方向がある写真を 1 枚選んだとき、地図に撮影方向の扇形を描く</summary>
     public bool ShowMapShotDirection { get; set; } = true;
+    /// <summary>導入済みの地域データから、字地名（小地域）の境界を地図に重ねる</summary>
+    public bool ShowMapAreaBoundaries { get; set; }
     /// <summary>字地名の地域データが無い地域の写真を選んだときの動作（確認する・確認せずに取得する・何もしない）</summary>
     public AreaDataDownloadMode AreaDataDownloadMode { get; set; } = AreaDataDownloadMode.Ask;
     public bool ShowQuickStartOnStartup { get; set; }

@@ -38,7 +38,12 @@ internal sealed class SkiaMapImageExporter : IMapImageExporter
         }
 
         // 出典の表示は利用条件で求められるため、切れる大きさの画像は作らない
-        var (width, height) = MapAttributionLayout.GetRequiredSize(MapBackgroundCatalog.Get(request.Background.SourceType));
+        // 境界の有無は取得するまで分からないので、載せる条件なら出典の分も空ける
+        var descriptor = MapBackgroundCatalog.Get(request.Background.SourceType);
+        var (width, height) = MapAttributionLayout.GetRequiredSize(
+            request.LoadAreaBoundaries is not null && AreaBoundaryQuery.IsVisibleAt(request.LogicalZoom)
+                ? descriptor.WithAreaBoundaries()
+                : descriptor);
         // 示す大きさは、画像の寸法の下限も満たす値にする
         var minimumWidth = Math.Max(MapImageExportLimits.MinPixelSize, (int)Math.Ceiling(width * request.PixelDensity));
         var minimumHeight = Math.Max(MapImageExportLimits.MinPixelSize, (int)Math.Ceiling(height * request.PixelDensity));
@@ -80,6 +85,14 @@ internal sealed class SkiaMapImageExporter : IMapImageExporter
         await DrawBackgroundAsync(background, canvas, view, request.PixelDensity, cancellationToken).ConfigureAwait(false);
 
         canvas.Scale((float)request.PixelDensity);
+        if (request.LoadAreaBoundaries is { } loadAreaBoundaries
+            && await loadAreaBoundaries(view, cancellationToken).ConfigureAwait(false) is { } areaBoundaries)
+        {
+            using var renderer = new SkiaAreaBoundaryRenderer();
+            renderer.Draw(canvas, view, areaBoundaries);
+            descriptor = descriptor.WithAreaBoundaries();
+        }
+
         if (request.ShowsViewCones)
         {
             SkiaViewConeRenderer.Draw(canvas, view, request.Markers);

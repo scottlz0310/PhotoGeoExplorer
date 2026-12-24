@@ -498,6 +498,25 @@ public sealed class SkiaMapSurfaceTests
     }
 
     [Fact]
+    public void TheAttributionFollowsWhetherAreaBoundariesAreShown()
+    {
+        using var surface = CreateSized();
+        using var background = new RaisingBackground();
+        Assert.Null(surface.Attribution);
+        surface.ReplaceBackground(background);
+        var invalidated = 0;
+        surface.Invalidated += (_, _) => invalidated++;
+        var layer = new AreaBoundaryLayer([new PhotoGeoExplorer.Services.AreaBoundary("01", [])], null);
+
+        Assert.False(surface.Attribution!.ShowsAreaBoundaries);
+        surface.AreaBoundaries = layer;
+        surface.AreaBoundaries = layer;
+
+        Assert.True(surface.Attribution!.ShowsAreaBoundaries);
+        Assert.Equal(1, invalidated);
+    }
+
+    [Fact]
     public void RelaysTheBackgroundsInvalidationUntilItIsReplacedOrTheSurfaceIsDisposed()
     {
         var surface = CreateSized();

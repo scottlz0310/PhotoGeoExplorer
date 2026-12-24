@@ -97,6 +97,23 @@ public sealed class MapBackgroundCatalogTests
     }
 
     [Theory]
+    [InlineData(MapTileSourceType.OpenStreetMap, new[] { 1, 1, 1 })]
+    [InlineData(MapTileSourceType.GsiPale, new[] { 1, 1, 1, 1 })]
+    [InlineData(MapTileSourceType.MapboxSatelliteRoads, new[] { 1, 1, 3, 3 })]
+    internal void AreaBoundariesAddTheirCreditsAboveTheBackgroundCredits(MapTileSourceType type, int[] expectedRows)
+    {
+        var background = MapBackgroundCatalog.Get(type);
+
+        var descriptor = background.WithAreaBoundaries();
+
+        Assert.Equal(expectedRows, descriptor.AttributionRows);
+        Assert.Equal([.. MapAttribution.AreaBoundaryLinks, .. background.AttributionLinks], descriptor.AttributionLinks);
+        Assert.Contains("e-Stat", descriptor.AttributionLinks[0].Text, StringComparison.Ordinal);
+        // 重ねて呼んでも、出典は増えない
+        Assert.Same(descriptor, descriptor.WithAreaBoundaries());
+    }
+
+    [Theory]
     [InlineData(MapTileSourceType.EsriWorldImageryRoads, MapTileSourceType.EsriWorldImagery)]
     [InlineData(MapTileSourceType.MapboxSatelliteRoads, MapTileSourceType.MapboxSatellite)]
     internal void CompositeBackgroundsShareTheRequirementsOfTheirImagery(MapTileSourceType type, MapTileSourceType imagery)

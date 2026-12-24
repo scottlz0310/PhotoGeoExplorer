@@ -1532,4 +1532,13 @@
   <data name="SettingsPaneMapShotDirection.Content" xml:space="preserve">
     <value>撮影方向を地図に表示（写真を 1 枚選んだとき）</value>
   </data>
+  <data name="MapHeaderAreaBoundaries.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>字地名の境界</value>
+  </data>
+  <data name="MapHeaderAreaBoundaries.ToolTipService.ToolTip" xml:space="preserve">
+    <value>字地名の境界を地図に表示（地域データがある都道府県で、ズーム 14 以上のとき）</value>
+  </data>
+  <data name="SettingsPaneMapAreaBoundaries.Content" xml:space="preserve">
+    <value>字地名の境界を地図に表示（地域データがある都道府県で、ズーム 14 以上のとき）</value>
+  </data>
 </root>

@@ -19,7 +19,7 @@ public class AreaNameResolverTests
     public async Task ResolveAsyncReturnsTheAreaContainingThePoint()
     {
         var source = new FakeAreaDataSource { ["13"] = CreateDataset("13", "東京都", "千代田区", "丸の内", west: 139.0, east: 140.0) };
-        var resolver = new AreaNameResolver(new FakePrefectureLocator("13"), source);
+        var resolver = new AreaNameResolver(new FakePrefectureLocator("13"), new AreaDatasetCache(source));
 
         var areaName = await resolver.ResolveAsync(35.5, 139.5, CancellationToken.None).ConfigureAwait(true);
 
@@ -46,7 +46,7 @@ public class AreaNameResolverTests
 
         var resolver = new AreaNameResolver(
             new FakePrefectureLocator(candidates.Split(',', StringSplitOptions.RemoveEmptyEntries)),
-            source);
+            new AreaDatasetCache(source));
 
         Assert.Null(await resolver.ResolveAsync(35.5, 150.0, CancellationToken.None).ConfigureAwait(true));
     }
@@ -68,7 +68,7 @@ public class AreaNameResolverTests
             ["13"] = CreateDataset("13", "東京都", "千代田区", "丸の内", west: 139.0, east: 140.0),
             ["14"] = CreateDataset("14", "神奈川県", "横浜市", "中区", west: 140.0, east: 141.0)
         };
-        var resolver = new AreaNameResolver(new FakePrefectureLocator(candidates.Split(',')), source);
+        var resolver = new AreaNameResolver(new FakePrefectureLocator(candidates.Split(',')), new AreaDatasetCache(source));
 
         var areaName = await resolver.ResolveAsync(35.5, longitude, CancellationToken.None).ConfigureAwait(true);
 
@@ -89,7 +89,7 @@ public class AreaNameResolverTests
             ["13"] = CreateDataset("13", "東京都", "千代田区", "丸の内", west: 139.0, east: 140.0),
             ["14"] = CreateDataset("14", "神奈川県", "横浜市", "中区", west: 140.0003, east: 141.0)
         };
-        var resolver = new AreaNameResolver(new FakePrefectureLocator(candidates.Split(',')), source);
+        var resolver = new AreaNameResolver(new FakePrefectureLocator(candidates.Split(',')), new AreaDatasetCache(source));
 
         var areaName = await resolver.ResolveAsync(35.5, 140.0001, CancellationToken.None).ConfigureAwait(true);
 
@@ -111,7 +111,7 @@ public class AreaNameResolverTests
             ["13"] = CreateDataset("13", "東京都", "千代田区", "水面", west: 139.0, east: 140.0, isWater: true),
             ["14"] = CreateDataset("14", "神奈川県", "横浜市", "中区", west: 140.00015, east: 141.0)
         };
-        var resolver = new AreaNameResolver(new FakePrefectureLocator(candidates.Split(',')), source);
+        var resolver = new AreaNameResolver(new FakePrefectureLocator(candidates.Split(',')), new AreaDatasetCache(source));
 
         var areaName = await resolver.ResolveAsync(35.5, 140.0, CancellationToken.None).ConfigureAwait(true);
 
@@ -133,7 +133,7 @@ public class AreaNameResolverTests
             ["13"] = CreateDataset("13", "東京都", "千代田区", "水面", west: 139.0, east: 140.0, isWater: true),
             ["14"] = CreateDataset("14", "神奈川県", "横浜市", "中区", west: 140.0005, east: 141.0)
         };
-        var resolver = new AreaNameResolver(new FakePrefectureLocator(candidates.Split(',')), source);
+        var resolver = new AreaNameResolver(new FakePrefectureLocator(candidates.Split(',')), new AreaDatasetCache(source));
 
         var areaName = await resolver.ResolveAsync(35.5, 140.0, CancellationToken.None).ConfigureAwait(true);
 
@@ -149,7 +149,7 @@ public class AreaNameResolverTests
         source["01"] = CreateDataset("01", "A県", "A市", "A町", west: 139.0, east: 140.0);
         source["02"] = CreateDataset("02", "B県", "B市", "B町", west: 139.0, east: 140.0);
         var locator = new FakePrefectureLocator();
-        var resolver = new AreaNameResolver(locator, source, cacheCapacity: 1);
+        var resolver = new AreaNameResolver(locator, new AreaDatasetCache(source, capacity: 1));
 
         // 読み込みが終わらないうちに、容量（1）を超える A → B → A を要求する
         var pending = new List<Task<AreaName?>>();
@@ -176,7 +176,7 @@ public class AreaNameResolverTests
             ["13"] = CreateDataset("13", "東京都", "千代田区", "丸の内", west: 139.0, east: 140.0),
             ["14"] = CreateDataset("14", "神奈川県", "横浜市", "中区", west: 140.0, east: 141.0)
         };
-        var resolver = new AreaNameResolver(new FakePrefectureLocator("13", "14"), source);
+        var resolver = new AreaNameResolver(new FakePrefectureLocator("13", "14"), new AreaDatasetCache(source));
 
         for (var i = 0; i < 5; i++)
         {
@@ -197,7 +197,7 @@ public class AreaNameResolverTests
             ["03"] = CreateDataset("03", "C県", "C市", "C町", west: 139.0, east: 140.0)
         };
         var locator = new FakePrefectureLocator();
-        var resolver = new AreaNameResolver(locator, source, cacheCapacity: 2);
+        var resolver = new AreaNameResolver(locator, new AreaDatasetCache(source, capacity: 2));
 
         foreach (var code in new[] { "01", "02", "01", "03", "01", "02" })
         {
@@ -213,7 +213,7 @@ public class AreaNameResolverTests
     public async Task ResolveAsyncRetriesLoadingAfterAPrefectureIsInstalledLater()
     {
         var source = new FakeAreaDataSource();
-        var resolver = new AreaNameResolver(new FakePrefectureLocator("13"), source);
+        var resolver = new AreaNameResolver(new FakePrefectureLocator("13"), new AreaDatasetCache(source));
 
         Assert.Null(await resolver.ResolveAsync(35.5, 139.5, CancellationToken.None).ConfigureAwait(true));
         source["13"] = CreateDataset("13", "東京都", "千代田区", "丸の内", west: 139.0, east: 140.0);
@@ -227,7 +227,7 @@ public class AreaNameResolverTests
     public async Task ResolveAsyncPropagatesLoadFailuresAndRetriesOnTheNextCall()
     {
         var source = new FakeAreaDataSource { Failure = new IOException("broken data pack") };
-        var resolver = new AreaNameResolver(new FakePrefectureLocator("13"), source);
+        var resolver = new AreaNameResolver(new FakePrefectureLocator("13"), new AreaDatasetCache(source));
 
         var exception = await Assert.ThrowsAsync<IOException>(
             () => resolver.ResolveAsync(35.5, 139.5, CancellationToken.None)).ConfigureAwait(true);
@@ -243,7 +243,7 @@ public class AreaNameResolverTests
     {
         var source = new FakeAreaDataSource { HoldLoads = true };
         source["13"] = CreateDataset("13", "東京都", "千代田区", "丸の内", west: 139.0, east: 140.0);
-        var resolver = new AreaNameResolver(new FakePrefectureLocator("13"), source);
+        var resolver = new AreaNameResolver(new FakePrefectureLocator("13"), new AreaDatasetCache(source));
         using var cancellation = new CancellationTokenSource();
 
         var canceled = resolver.ResolveAsync(35.5, 139.5, cancellation.Token);
@@ -263,7 +263,7 @@ public class AreaNameResolverTests
     public async Task ResolveAsyncThrowsWhenAlreadyCanceled()
     {
         var source = new FakeAreaDataSource { ["13"] = CreateDataset("13", "東京都", "千代田区", "丸の内", west: 139.0, east: 140.0) };
-        var resolver = new AreaNameResolver(new FakePrefectureLocator("13"), source);
+        var resolver = new AreaNameResolver(new FakePrefectureLocator("13"), new AreaDatasetCache(source));
         using var cancellation = new CancellationTokenSource();
         await cancellation.CancelAsync().ConfigureAwait(true);
 
@@ -278,7 +278,7 @@ public class AreaNameResolverTests
     public void ConstructorRejectsANonPositiveCacheCapacity(int capacity)
     {
         Assert.Throws<ArgumentOutOfRangeException>(
-            () => new AreaNameResolver(new FakePrefectureLocator(), new FakeAreaDataSource(), capacity));
+            () => new AreaDatasetCache(new FakeAreaDataSource(), capacity));
     }
 
     [Fact]
@@ -288,7 +288,7 @@ public class AreaNameResolverTests
         {
             ["13"] = CreateDataset("13", "東京都", "千代田区", "水面", west: 139.0, east: 140.0, isWater: true)
         };
-        var resolver = new AreaNameResolver(new FakePrefectureLocator("13"), source);
+        var resolver = new AreaNameResolver(new FakePrefectureLocator("13"), new AreaDatasetCache(source));
 
         var areaName = await resolver.ResolveAsync(35.5, 139.5, CancellationToken.None).ConfigureAwait(true);
 
@@ -300,7 +300,7 @@ public class AreaNameResolverTests
     public async Task ResolveAsyncReadsTheNewDataAfterTheDataChanges()
     {
         var source = new FakeAreaDataSource { ["13"] = CreateDataset("13", "東京都", "千代田区", "丸の内", west: 139.0, east: 140.0) };
-        var resolver = new AreaNameResolver(new FakePrefectureLocator("13"), source);
+        var resolver = new AreaNameResolver(new FakePrefectureLocator("13"), new AreaDatasetCache(source));
         var invalidated = 0;
         resolver.ResultsInvalidated += (_, _) => invalidated++;
         Assert.Equal("丸の内", (await resolver.ResolveAsync(35.5, 139.5, CancellationToken.None).ConfigureAwait(true))?.Town);
@@ -320,7 +320,7 @@ public class AreaNameResolverTests
     public async Task ResolveAsyncStopsFindingADeletedDataset()
     {
         var source = new FakeAreaDataSource { ["13"] = CreateDataset("13", "東京都", "千代田区", "丸の内", west: 139.0, east: 140.0) };
-        var resolver = new AreaNameResolver(new FakePrefectureLocator("13"), source);
+        var resolver = new AreaNameResolver(new FakePrefectureLocator("13"), new AreaDatasetCache(source));
         Assert.NotNull(await resolver.ResolveAsync(35.5, 139.5, CancellationToken.None).ConfigureAwait(true));
 
         source.Remove("13");
@@ -337,7 +337,7 @@ public class AreaNameResolverTests
             HoldLoads = true,
             ["13"] = CreateDataset("13", "東京都", "千代田区", "丸の内", west: 139.0, east: 140.0)
         };
-        var resolver = new AreaNameResolver(new FakePrefectureLocator("13"), source);
+        var resolver = new AreaNameResolver(new FakePrefectureLocator("13"), new AreaDatasetCache(source));
         var stale = resolver.ResolveAsync(35.5, 139.5, CancellationToken.None);
 
         source.RaiseDataChanged();
@@ -376,6 +376,8 @@ public class AreaNameResolverTests
         public IReadOnlyList<string> Candidates { get; set; }
 
         public IReadOnlyList<string> FindCandidates(double latitude, double longitude) => Candidates;
+
+        public IReadOnlyList<string> FindCandidates(Envelope area) => Candidates;
     }
 
     private sealed class FakeAreaDataSource : IAreaDataSource

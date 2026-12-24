@@ -31,6 +31,18 @@ internal static class MapAttribution
     internal const string OpenMapTilesUrl = "https://www.openmaptiles.org/";
     internal const string OpenStreetMapDataText = "Data from OpenStreetMap";
 
+    internal const string EStatUrl = "https://www.e-stat.go.jp/";
+
+    /// <summary>
+    /// 字地名の境界を重ねている間、背景の帰属表示の上に 1 行ずつ足す項目（出典と、実際と一致しない場合がある旨）。
+    /// 帰属表示の書体は日本語の字形を持たないため、背景の帰属表示と同じく英語にする
+    /// </summary>
+    internal static IReadOnlyList<MapAttributionLink> AreaBoundaryLinks { get; } =
+    [
+        new("Boundaries: Census small areas, e-Stat (Japan), modified", EStatUrl),
+        new("Boundaries may not match actual town boundaries", EStatUrl)
+    ];
+
     /// <summary>
     /// 1 つの背景が持つ帰属項目の最大数
     /// </summary>

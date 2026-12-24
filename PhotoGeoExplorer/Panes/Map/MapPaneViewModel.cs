@@ -28,6 +28,7 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
     private readonly IMapImageService _mapImageService;
     private readonly WorkspaceState _workspaceState;
     private readonly MapMarkerPresenter _markerPresenter;
+    private readonly AreaBoundaryOverlay _areaBoundaryOverlay;
     private readonly MapViewController _viewController = new();
     private readonly ISecretStore _secretStore;
     private readonly FolderPickerHistory _saveFolderHistory = new();
@@ -80,7 +81,8 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
         IRoadNameSuggester? roadNameSuggester = null,
         IRoadNameConfirmationStore? roadNameConfirmationStore = null,
         AreaDataAcquisitionViewModel? areaDataAcquisition = null,
-        IUiDispatcher? uiDispatcher = null)
+        IUiDispatcher? uiDispatcher = null,
+        IAreaBoundaryProvider? areaBoundaryProvider = null)
     {
         LocationInfo = new MapLocationInfoViewModel(areaNameResolver, roadNameSuggester, roadNameConfirmationStore);
         AreaDataAcquisition = areaDataAcquisition ?? new AreaDataAcquisitionViewModel();
@@ -91,6 +93,11 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
         _dispatcherQueueAccessor = dispatcherQueueAccessor ?? DispatcherQueue.GetForCurrentThread;
         _uiDispatcher = uiDispatcher ?? new UiDispatcher();
         ZoomIndicator = new MapZoomIndicatorViewModel(_viewController, LocationInfo.DisplaySettings, _uiDispatcher);
+        _areaBoundaryOverlay = new AreaBoundaryOverlay(areaBoundaryProvider, areaNameResolver)
+        {
+            IsEnabled = LocationInfo.DisplaySettings.ShowAreaBoundaries
+        };
+        _areaBoundaryOverlay.VisibilityChanged += (_, _) => UpdateStatusPanelMargin();
         LocationInfo.DisplaySettings.PropertyChanged += OnDisplaySettingsPropertyChanged;
         _markerPresenter = new MapMarkerPresenter(_service);
         Title = "Map";
@@ -346,7 +353,7 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
         _mapUpdateCts = null;
         LocationInfo.Clear();
         ZoomIndicator.Dispose();
-
+        _areaBoundaryOverlay.Detach();
 
         var existingBackground = Interlocked.Exchange(ref _background, null);
         if (existingBackground is not null)
@@ -471,7 +478,8 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
             surface.View,
             GetPixelDensity(),
             surface.Markers.ToArray(),
-            surface.ShowsViewCones);
+            surface.ShowsViewCones,
+            _areaBoundaryOverlay.CreateLoader());
     }
 
     // 保存画像の背景の候補。設定画面で選べる背景と、いま表示している背景（その要求をそのまま使う）
@@ -512,6 +520,7 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
         // 前の選択の撮影位置情報を、新しい選択のメタデータ読み込みを待つ前に消す。
         // 読み込み中に前の写真の座標が表示・コピーできる状態を残さない
         LocationInfo.Clear();
+        _areaBoundaryOverlay.SetPhotoLocation(null);
 
         // 既存の更新をキャンセル
         var previousCts = _mapUpdateCts;
@@ -577,6 +586,7 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
         if (selectedItems.Count == 1 && points.Count == 1 && _surface is not null)
         {
             var selected = points[0];
+            _areaBoundaryOverlay.SetPhotoLocation(new GeoPoint(selected.Latitude, selected.Longitude));
             var photo = new PhotoIdentity(selected.Item.FilePath, selected.Item.SizeBytes, selected.Metadata.TakenAt);
             await LocationInfo.SetLocationAsync(selected.Latitude, selected.Longitude, photo).ConfigureAwait(true);
 
@@ -661,7 +671,7 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
             _displayedBackgroundRequest = background;
             CurrentTileSource = newSource;
             BackgroundNotice = notice;
-            StatusPanelMargin = CreateStatusPanelMargin(background.SourceType);
+            UpdateStatusPanelMargin();
             _viewController.UpdateTileSource(newSource, background.SourceType, newBackground.AttributionText, newBackground.IsBusy);
 
             AppLog.Info($"Switched map tile source to {newSource} (displaying {background.SourceType})");
@@ -719,6 +729,10 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
         {
             surface.ShowsViewCones = LocationInfo.DisplaySettings.ShowShotDirection;
         }
+        else if (e.PropertyName is nameof(MapHeaderDisplaySettings.ShowAreaBoundaries))
+        {
+            _areaBoundaryOverlay.IsEnabled = LocationInfo.DisplaySettings.ShowAreaBoundaries;
+        }
     }
 
     private void OnWorkspaceStatePropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -773,7 +787,8 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
         surface.ReplaceBackground(mapBackground);
         _displayedBackgroundRequest = background;
         BackgroundNotice = notice;
-        StatusPanelMargin = CreateStatusPanelMargin(background.SourceType);
+        _areaBoundaryOverlay.Attach(surface);
+        UpdateStatusPanelMargin();
 
         // Surface プロパティ経由で更新し、PropertyChanged を発火させる（View が地図を接続する）
         Surface = surface;
@@ -782,11 +797,20 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
     }
 
     // 引数は、実際に表示する背景（トークンがない Mapbox の代わりの背景を含む）
-    private static Thickness CreateStatusPanelMargin(MapTileSourceType displayedSource)
+    private static Thickness CreateStatusPanelMargin(MapTileSourceType displayedSource, bool showsAreaBoundaries = false)
     {
         const double margin = 8;
-        var bottom = MapAttributionLayout.GetReservedHeight(MapBackgroundCatalog.Get(displayedSource));
+        var descriptor = MapBackgroundCatalog.Get(displayedSource);
+        var bottom = MapAttributionLayout.GetReservedHeight(showsAreaBoundaries ? descriptor.WithAreaBoundaries() : descriptor);
         return new Thickness(margin, margin, margin, bottom);
+    }
+
+    private void UpdateStatusPanelMargin()
+    {
+        if (_displayedBackgroundRequest is { } displayed)
+        {
+            StatusPanelMargin = CreateStatusPanelMargin(displayed.SourceType, _areaBoundaryOverlay.IsVisible);
+        }
     }
 
     // 設定は Mapbox でもトークンがなければ既定の背景で表示する。保存済みの設定値（CurrentTileSource）は書き換えない。

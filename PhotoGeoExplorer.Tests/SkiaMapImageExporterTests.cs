@@ -11,6 +11,7 @@ using System.Threading.Tasks;
 using PhotoGeoExplorer.Models;
 using PhotoGeoExplorer.Panes.Map;
 using PhotoGeoExplorer.Panes.Map.SkiaAdapter;
+using PhotoGeoExplorer.Services;
 using PhotoGeoExplorer.Services.MapRendering;
 using PhotoMapStudio.Rendering;
 using SkiaSharp;
@@ -223,6 +224,60 @@ public sealed class SkiaMapImageExporterTests : IDisposable
 
         // 東向きの扇形は、ピンの右側に出る
         Assert.Equal(showsViewCones, bitmap.GetPixel((bitmap.Width / 2) + 60, bitmap.Height / 2) != TileColor);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RenderPngAsyncDrawsTheAreaBoundariesOfTheImageWithTheirCredits(bool hasBoundaries)
+    {
+        using var handler = new TileHandler(_ => HttpStatusCode.OK);
+        using var exporter = CreateExporter(handler);
+        var request = Request(zoom: 15);
+        MapViewState? loadedView = null;
+        var layer = new AreaBoundaryLayer([BoundaryAround(request, halfSize: 200)], null);
+
+        using var bitmap = await RenderAsync(exporter, request with
+        {
+            LoadAreaBoundaries = (view, _) =>
+            {
+                loadedView = view;
+                return Task.FromResult(hasBoundaries ? layer : null);
+            }
+        }).ConfigureAwait(true);
+
+        // 中心から左へ 200 論理ピクセルに、縦の線がある
+        var line = Enumerable.Range(198, 5).Any(x => bitmap.GetPixel(x, bitmap.Height / 2) != TileColor);
+        Assert.Equal(hasBoundaries, line);
+        Assert.Equal((800.0, 600.0), (loadedView!.Value.WidthDip, loadedView.Value.HeightDip));
+
+        // 出典は、背景の出典（1 行）の上に足す
+        var creditY = bitmap.Height - (int)(MapAttributionLayout.OuterMargin + (2.5 * MapAttributionLayout.StackedLineHeight));
+        Assert.Equal(hasBoundaries, bitmap.GetPixel(bitmap.Width - 6, creditY) != TileColor);
+    }
+
+    [Theory]
+    [InlineData(15, true)]
+    // 境界を出さないズームでは、出典の分の大きさを求めない
+    [InlineData(12, false)]
+    public void PlanReservesRoomForTheAreaBoundaryCredits(double zoom, bool reserves)
+    {
+        using var handler = new TileHandler(_ => HttpStatusCode.OK);
+        using var exporter = CreateExporter(handler);
+        var small = Request(zoom: zoom, width: 64, height: 64, density: 2);
+
+        var without = exporter.Plan(small);
+        var with = exporter.Plan(small with { LoadAreaBoundaries = (_, _) => Task.FromResult<AreaBoundaryLayer?>(null) });
+
+        Assert.Equal(reserves, with.MinimumPixelHeight > without.MinimumPixelHeight || with.MinimumPixelWidth > without.MinimumPixelWidth);
+    }
+
+    // 画像の中心を囲む正方形の境界
+    private static AreaBoundary BoundaryAround(MapImageExportRequest request, double halfSize)
+    {
+        var half = halfSize * WebMercator.ResolutionFromLogicalZoom(request.LogicalZoom);
+        var (x, y) = (request.CenterX, request.CenterY);
+        return new AreaBoundary("13000", [[new(x - half, y - half), new(x + half, y - half), new(x + half, y + half), new(x - half, y + half), new(x - half, y - half)]]);
     }
 
     [Fact]

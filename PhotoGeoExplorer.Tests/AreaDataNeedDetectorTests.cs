@@ -68,5 +68,7 @@ public sealed class AreaDataNeedDetectorTests
     private sealed class FixedLocator(IReadOnlyList<string> candidates) : IPrefectureLocator
     {
         public IReadOnlyList<string> FindCandidates(double latitude, double longitude) => candidates.ToList();
+
+        public IReadOnlyList<string> FindCandidates(NetTopologySuite.Geometries.Envelope area) => candidates.ToList();
     }
 }

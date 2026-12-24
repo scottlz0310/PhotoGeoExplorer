@@ -1532,4 +1532,13 @@
   <data name="SettingsPaneMapShotDirection.Content" xml:space="preserve">
     <value>Show the shooting direction on the map (when one photo is selected)</value>
   </data>
+  <data name="MapHeaderAreaBoundaries.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Town boundaries</value>
+  </data>
+  <data name="MapHeaderAreaBoundaries.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Show town boundaries on the map (prefectures with area data, at zoom 14 or higher)</value>
+  </data>
+  <data name="SettingsPaneMapAreaBoundaries.Content" xml:space="preserve">
+    <value>Show town boundaries on the map (prefectures with area data, at zoom 14 or higher)</value>
+  </data>
 </root>

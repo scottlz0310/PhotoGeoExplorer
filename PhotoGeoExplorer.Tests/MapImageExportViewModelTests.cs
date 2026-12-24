@@ -216,6 +216,21 @@ public sealed class MapImageExportViewModelTests
     }
 
     [Fact]
+    public async Task TheImageUsesTheAreaBoundaryLoaderOfTheMap()
+    {
+        AreaBoundaryLoader loader = (_, _) => Task.FromResult<AreaBoundaryLayer?>(null);
+        var exporter = new FakeMapImageExporter();
+        var viewModel = new MapImageExportViewModel(exporter, Source(1.0) with { LoadAreaBoundaries = loader }, NoDelay);
+        await using (viewModel.ConfigureAwait(true))
+        {
+            viewModel.Start();
+            await viewModel.PreviewTask.ConfigureAwait(true);
+
+            Assert.Same(loader, Assert.Single(exporter.Rendered).LoadAreaBoundaries);
+        }
+    }
+
+    [Fact]
     public void TheDisplayedBackgroundMustBeAmongTheChoices()
     {
         var source = Source(1.0, MapTileSourceType.EsriWorldImagery);

@@ -284,6 +284,21 @@
                     AutomationProperties.AutomationId="MapHeaderShotDirection">
                     <PathIcon Data="F1 M3,11 L5.9,0.4 A11,11 0 0 1 13.6,8.1 Z M3,8.5 A2.5,2.5 0 1 1 2.99,8.5 Z" />
                 </CheckBox>
+                <CheckBox
+                    x:Name="MapHeaderAreaBoundaries"
+                    x:Uid="MapHeaderAreaBoundaries"
+                    MinWidth="0"
+                    MinHeight="0"
+                    Margin="4,0,0,0"
+                    Padding="4,0,0,0"
+                    VerticalAlignment="Center"
+                    VerticalContentAlignment="Center"
+                    IsChecked="{Binding LocationInfo.DisplaySettings.ShowAreaBoundaries, Mode=TwoWay}"
+                    ToolTipService.ToolTip="Show the town boundaries"
+                    AutomationProperties.Name="Town boundaries"
+                    AutomationProperties.AutomationId="MapHeaderAreaBoundaries">
+                    <PathIcon Data="F0 M0,1 H14 V13 H0 Z M1.2,2.2 H6 V7 H1.2 Z M7.2,2.2 H12.8 V5 H7.2 Z M7.2,6.2 H12.8 V11.8 H7.2 Z M1.2,8.2 H6 V11.8 H1.2 Z" />
+                </CheckBox>
             </local:PriorityCollapsePanel>
             <Button
                 Grid.Column="2"

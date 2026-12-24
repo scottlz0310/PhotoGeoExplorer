@@ -76,7 +76,9 @@ public sealed partial class MainWindow : Window, IDisposable
         _viewModel = new MainViewModel();
         var dialogService = new DialogService(RootGrid, this);
         _areaDataArchivePicker = new AreaDataArchivePicker(dialogService);
-        _areaNameResolver = new AreaNameResolver(PrefectureLocator.CreateFromEmbeddedData(), _areaDataStore);
+        var prefectureLocator = PrefectureLocator.CreateFromEmbeddedData();
+        var areaDatasets = new AreaDatasetCache(_areaDataStore);
+        _areaNameResolver = new AreaNameResolver(prefectureLocator, areaDatasets);
         // 表示言語の上書きは、このウィンドウを作る前に適用されている。言語の変更は、再起動後に反映する
         _roadNameSuggester = new OpenFreeMapRoadNameSuggester(
             OpenFreeMapRoadNameSuggester.DefaultCacheDirectory,
@@ -111,7 +113,7 @@ public sealed partial class MainWindow : Window, IDisposable
         var areaDataAcquisition = areaDataDownloadDisabled
             ? new AreaDataAcquisitionViewModel()
             : new AreaDataAcquisitionViewModel(
-                new AreaDataNeedDetector(PrefectureLocator.CreateFromEmbeddedData(), _areaDataStore),
+                new AreaDataNeedDetector(prefectureLocator, _areaDataStore),
                 new AreaDataDownloadService(_areaDataHttpClient, _areaDataStore),
                 (prefectureNames, cancellationToken) => MapPaneControl.AskAreaDataConsentAsync(prefectureNames, cancellationToken),
                 (message, severity) => _viewModel.ShowNotificationMessage(message, severity),
@@ -125,7 +127,8 @@ public sealed partial class MainWindow : Window, IDisposable
             roadNameSuggester: _roadNameSuggester,
             roadNameConfirmationStore: _roadNameConfirmationStore,
             areaDataAcquisition: areaDataAcquisition,
-            uiDispatcher: new UiDispatcher());
+            uiDispatcher: new UiDispatcher(),
+            areaBoundaryProvider: new AreaBoundaryProvider(prefectureLocator, areaDatasets));
         // 書き出しは、設定の道路名表示（地図ヘッダーと共通）がオンのときだけ、未確定の写真の道路名の候補を通信して求める
         var headerSettings = _mapPaneViewModel.LocationInfo.DisplaySettings;
         _geoExportViewModel = new GeoExportViewModel(

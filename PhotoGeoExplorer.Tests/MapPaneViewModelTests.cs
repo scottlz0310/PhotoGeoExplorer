@@ -1000,6 +1000,34 @@ ext{index}.jpg", isFolder: false))
         }
     }
 
+    [Fact]
+    public void TheAreaBoundarySettingShowsTheBoundariesAndReservesRoomForTheirCredits()
+    {
+        var service = new MapImageMapPaneService();
+        service.Surface.View = new MapViewState(true, 0, 0, WebMercator.ResolutionFromLogicalZoom(15), 800, 600);
+        var viewModel = new MapPaneViewModel(
+            service, new WorkspaceState(), new RecordingMapImageService(), areaBoundaryProvider: new FakeAreaBoundaryProvider());
+
+        try
+        {
+            viewModel.CompleteMapInitialization();
+            Assert.Null(service.Surface.AreaBoundaries);
+            var margin = viewModel.StatusPanelMargin.Bottom;
+
+            viewModel.LocationInfo.DisplaySettings.ShowAreaBoundaries = true;
+            Assert.NotNull(service.Surface.AreaBoundaries);
+            Assert.True(viewModel.StatusPanelMargin.Bottom > margin);
+
+            viewModel.LocationInfo.DisplaySettings.ShowAreaBoundaries = false;
+            Assert.Null(service.Surface.AreaBoundaries);
+            Assert.Equal(margin, viewModel.StatusPanelMargin.Bottom);
+        }
+        finally
+        {
+            viewModel.Cleanup();
+        }
+    }
+
     private static PhotoListItem CreateListItem(string path, bool isFolder)
         => new(new PhotoItem(path, isFolder ? 0 : 1, DateTimeOffset.UtcNow, isFolder), thumbnail: null);
 

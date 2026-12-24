@@ -89,6 +89,12 @@ internal sealed class AreaDataset
         return nearby.Count > 0 ? ToSnappedMatch(nearby[0]) : null;
     }
 
+    /// <summary>
+    /// 範囲にかかる陸の小地域を返す。外接矩形で選ぶため、範囲のすぐ外のものを含むことがある
+    /// </summary>
+    public IEnumerable<AreaRegion> FindLandRegions(Envelope area)
+        => _index.Query(area).Where(region => !region.IsWater);
+
     private AreaMatch ToSnappedMatch(AreaMatchCandidate candidate)
         => new(candidate.Region.ToAreaName(snappedToNearest: true, CensusYear), candidate.DistanceMeters, candidate.Region.IsWater);
 

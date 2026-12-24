@@ -18,6 +18,7 @@ namespace PhotoGeoExplorer.Panes.Map;
 /// <param name="PixelDensity">文字や線の大きさの倍率（物理ピクセル／論理ピクセル）。大きいほど写る範囲は狭くなる</param>
 /// <param name="Markers">画像に載せる写真ピン</param>
 /// <param name="ShowsViewCones">撮影方向の扇形を画像に描くか</param>
+/// <param name="LoadAreaBoundaries">画像の範囲の字地名の境界の取得。境界を載せないときは <see langword="null"/></param>
 internal sealed record MapImageExportRequest(
     MapBackgroundRequest Background,
     double CenterX,
@@ -27,7 +28,8 @@ internal sealed record MapImageExportRequest(
     int PixelHeight,
     double PixelDensity,
     IReadOnlyList<MapMarker> Markers,
-    bool ShowsViewCones = false);
+    bool ShowsViewCones = false,
+    AreaBoundaryLoader? LoadAreaBoundaries = null);
 
 /// <summary>
 /// 条件のままでは画像を作れない理由
