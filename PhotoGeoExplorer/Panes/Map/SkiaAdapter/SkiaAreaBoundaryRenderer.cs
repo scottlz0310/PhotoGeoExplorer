@@ -46,6 +46,7 @@ internal sealed class SkiaAreaBoundaryRenderer : IDisposable
         var scale = (float)(1 / view.Resolution);
         canvas.Save();
         canvas.Translate((float)x, (float)y);
+        canvas.RotateDegrees((float)-view.Bearing);
         canvas.Scale(scale);
         foreach (var (_, path) in _paths)
         {

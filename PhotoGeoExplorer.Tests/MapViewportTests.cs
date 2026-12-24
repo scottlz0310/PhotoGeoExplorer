@@ -19,7 +19,7 @@ public sealed class MapViewportTests
         return viewport;
     }
 
-    private static void AssertSameWorldPoint((double X, double Y) expected, (double X, double Y) actual)
+    private static void AssertSameWorldPoint(WorldPoint expected, WorldPoint actual)
     {
         Assert.Equal(expected.X, actual.X, Epsilon);
         Assert.Equal(expected.Y, actual.Y, Epsilon);
@@ -322,9 +322,9 @@ public sealed class MapViewportTests
     {
         var viewport = CreateSized();
 
-        AssertSameWorldPoint((1_000_000, 2_000_000), viewport.ScreenToWorld(400, 300));
+        AssertSameWorldPoint(new WorldPoint(1_000_000, 2_000_000), viewport.ScreenToWorld(400, 300));
         // 右へ 100 DIP は東へ、下へ 100 DIP は南へ
-        AssertSameWorldPoint((1_000_000 + (100 * Level10), 2_000_000 - (100 * Level10)), viewport.ScreenToWorld(500, 400));
+        AssertSameWorldPoint(new WorldPoint(1_000_000 + (100 * Level10), 2_000_000 - (100 * Level10)), viewport.ScreenToWorld(500, 400));
     }
 
     [Fact]
@@ -351,5 +351,87 @@ public sealed class MapViewportTests
 
         Assert.Equal(WebMercator.ZoomZeroResolution, levels[0]);
         Assert.True(levels.Zip(levels.Skip(1), (coarse, fine) => coarse > fine).All(ok => ok));
+    }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(370, 10)]
+    [InlineData(-90, 270)]
+    [InlineData(-360, 0)]
+    [InlineData(-1e-20, 0)]
+    public void SetBearingKeepsTheCenterAndWrapsTheAngle(double bearing, double expected)
+    {
+        var viewport = CreateSized();
+        var before = viewport.View;
+
+        viewport.SetBearing(bearing);
+
+        Assert.Equal(before with { Bearing = expected }, viewport.View);
+    }
+
+    [Theory]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    public void SetBearingRejectsNonFiniteValues(double bearing)
+        => Assert.Throws<ArgumentOutOfRangeException>(() => CreateSized().SetBearing(bearing));
+
+    // 指の動きは画面の向きで受ける。東を上にした地図を右へ引くと、中心は北へ移る
+    [Fact]
+    public void DraggingATurnedMapMovesItInTheDirectionOfTheScreen()
+    {
+        var viewport = CreateSized();
+        viewport.SetBearing(90);
+
+        viewport.Apply(new PanZoomPoint(400, 300), 1, 100, 0);
+
+        Assert.Equal(1_000_000, viewport.View.CenterX, Epsilon);
+        Assert.Equal(2_000_000 + (100 * Level10), viewport.View.CenterY, Epsilon);
+    }
+
+    [Fact]
+    public void ZoomingATurnedMapKeepsThePointUnderThePivot()
+    {
+        var viewport = CreateSized();
+        viewport.SetBearing(35);
+        var before = viewport.ScreenToWorld(250, 400);
+
+        viewport.Apply(new PanZoomPoint(250, 400), 1.5, -40, 25);
+
+        AssertSameWorldPoint(before, viewport.ScreenToWorld(210, 425));
+        Assert.Equal(35, viewport.View.Bearing);
+    }
+
+    // 東西に長い範囲は、東を上にすると画面の縦に収める
+    [Theory]
+    [InlineData(0, 100)]
+    [InlineData(90, 80_000d / 600)]
+    public void FitBoundsUsesTheSpanAsSeenOnTheScreen(double bearing, double expectedResolution)
+    {
+        var viewport = CreateSized();
+        viewport.SetBearing(bearing);
+
+        viewport.FitBounds(0, 0, 80_000, 1_000);
+
+        Assert.Equal(expectedResolution, viewport.View.Resolution, Epsilon);
+        Assert.Equal(bearing, viewport.View.Bearing);
+    }
+
+    [Theory]
+    [InlineData(20)]
+    [InlineData(135)]
+    [InlineData(300)]
+    public void EveryCornerOfTheFittedBoundsIsOnTheTurnedScreen(double bearing)
+    {
+        var viewport = CreateSized();
+        viewport.SetBearing(bearing);
+
+        viewport.FitBounds(0, 0, 80_000, 30_000);
+
+        foreach (var corner in new WorldPoint[] { new(0, 0), new(80_000, 0), new(0, 30_000), new(80_000, 30_000) })
+        {
+            var (x, y) = MapViewProjection.ToScreen(viewport.View, corner);
+            Assert.InRange(x, -Epsilon, 800 + Epsilon);
+            Assert.InRange(y, -Epsilon, 600 + Epsilon);
+        }
     }
 }

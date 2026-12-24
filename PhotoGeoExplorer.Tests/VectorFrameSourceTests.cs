@@ -27,7 +27,7 @@ public sealed class VectorFrameSourceTests
         int expectedWidth,
         int expectedHeight)
     {
-        Assert.True(ViewExtentRequest.TryCreate(centerX, centerY, resolution, widthDip, heightDip, density, "test", out var request));
+        Assert.True(ViewExtentRequest.TryCreate(new MapViewState(true, centerX, centerY, resolution, widthDip, heightDip), density, "test", out var request));
 
         var view = VectorFrameSource.CreateViewRequest(request, allowIncompleteMaps: true);
 
@@ -42,13 +42,21 @@ public sealed class VectorFrameSourceTests
     }
 
     [Fact]
+    public void ViewRequestCarriesTheBearing()
+    {
+        Assert.True(ViewExtentRequest.TryCreate(new MapViewState(true, 0, 0, 1, 100, 80, 123.5), 1.0, "test", out var request));
+
+        Assert.Equal(123.5, VectorFrameSource.CreateViewRequest(request, allowIncompleteMaps: true).Bearing);
+    }
+
+    [Fact]
     public void ViewRequestKeepsTheCenterOfAnOffsetViewport()
     {
         const double longitude = 139.767;
         const double latitude = 35.681;
         var x = WebMercator.EarthRadius * longitude * Math.PI / 180;
         var y = WebMercator.EarthRadius * Math.Log(Math.Tan((Math.PI / 4) + (latitude * Math.PI / 360)));
-        Assert.True(ViewExtentRequest.TryCreate(x, y, 4.0, 800, 600, 1.0, "test", out var request));
+        Assert.True(ViewExtentRequest.TryCreate(new MapViewState(true, x, y, 4.0, 800, 600), 1.0, "test", out var request));
 
         var view = VectorFrameSource.CreateViewRequest(request, allowIncompleteMaps: true);
 
@@ -62,7 +70,7 @@ public sealed class VectorFrameSourceTests
     [InlineData(false)]
     public void IncompleteMapsAreAllowedOnlyWhenRequested(bool allow)
     {
-        Assert.True(ViewExtentRequest.TryCreate(0, 0, 1, 100, 80, 1.0, "test", out var request));
+        Assert.True(ViewExtentRequest.TryCreate(new MapViewState(true, 0, 0, 1, 100, 80), 1.0, "test", out var request));
 
         var view = VectorFrameSource.CreateViewRequest(request, allowIncompleteMaps: allow);
 
@@ -85,7 +93,7 @@ public sealed class VectorFrameSourceTests
         double expectedLongitude,
         double expectedZoom)
     {
-        Assert.True(ViewExtentRequest.TryCreate(centerX, centerY, resolution, 800, 600, density, "test", out var request));
+        Assert.True(ViewExtentRequest.TryCreate(new MapViewState(true, centerX, centerY, resolution, 800, 600), density, "test", out var request));
 
         var prefetch = VectorFrameSource.CreatePrefetchRequest(request);
 

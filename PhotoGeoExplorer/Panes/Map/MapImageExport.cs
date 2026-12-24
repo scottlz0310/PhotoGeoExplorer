@@ -20,6 +20,7 @@ namespace PhotoGeoExplorer.Panes.Map;
 /// <param name="Markers">画像に載せる写真ピン</param>
 /// <param name="ShowsViewCones">撮影方向の扇形を画像に描くか</param>
 /// <param name="AreaBoundaries">画像に描く字地名の境界。境界を載せないときは <see langword="null"/></param>
+/// <param name="Bearing">画像の上にする方位（度。北が 0、東が 90）</param>
 internal sealed record MapImageExportRequest(
     MapBackgroundRequest Background,
     double CenterX,
@@ -30,7 +31,8 @@ internal sealed record MapImageExportRequest(
     double PixelDensity,
     IReadOnlyList<MapMarker> Markers,
     bool ShowsViewCones = false,
-    AreaBoundaryLayer? AreaBoundaries = null)
+    AreaBoundaryLayer? AreaBoundaries = null,
+    double Bearing = 0)
 {
     /// <summary>画像に写る範囲</summary>
     internal MapViewState ToView()
@@ -40,7 +42,8 @@ internal sealed record MapImageExportRequest(
             CenterY,
             WebMercator.ResolutionFromLogicalZoom(LogicalZoom),
             PixelWidth / PixelDensity,
-            PixelHeight / PixelDensity);
+            PixelHeight / PixelDensity,
+            Bearing);
 }
 
 /// <summary>

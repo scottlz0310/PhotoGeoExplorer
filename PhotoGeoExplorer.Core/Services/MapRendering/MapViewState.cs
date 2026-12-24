@@ -10,10 +10,12 @@ namespace PhotoGeoExplorer.Services.MapRendering;
 /// <param name="Resolution">表示解像度（メートル／論理ピクセル）</param>
 /// <param name="WidthDip">表示面の幅（論理ピクセル）</param>
 /// <param name="HeightDip">表示面の高さ（論理ピクセル）</param>
+/// <param name="Bearing">画面の上にする方位（度。北が 0、東が 90 で時計回り）。地図は表示面の中心のまわりに、方位と逆向きに回る</param>
 internal readonly record struct MapViewState(
     bool HasSize,
     double CenterX,
     double CenterY,
     double Resolution,
     double WidthDip,
-    double HeightDip);
+    double HeightDip,
+    double Bearing = 0);

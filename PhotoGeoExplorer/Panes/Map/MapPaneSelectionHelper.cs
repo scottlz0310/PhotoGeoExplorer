@@ -9,11 +9,12 @@ namespace PhotoGeoExplorer.Panes.Map;
 internal static class MapPaneSelectionHelper
 {
     /// <summary>
-    /// 対角の 2 点で囲んだ矩形（境界を含む）の中にあるマーカーの写真を、重複なく返す。
-    /// 緯度・経度のまま比べても、Web メルカトルで比べても結果は同じ（どちらも単調な変換のため）。
+    /// 対角の 2 点で囲んだ、画面に見えている矩形（境界を含む）の中にあるマーカーの写真を、重複なく返す。
+    /// 地図が傾いていると緯度・経度の範囲とは一致しないので、画面上の位置で比べる。
     /// </summary>
     public static IReadOnlyList<PhotoItem> SelectPhotosInRectangle(
         IEnumerable<MapMarker>? markers,
+        MapViewState view,
         GeoPoint corner1,
         GeoPoint corner2)
     {
@@ -22,18 +23,16 @@ internal static class MapPaneSelectionHelper
             return Array.Empty<PhotoItem>();
         }
 
-        var minLatitude = Math.Min(corner1.Latitude, corner2.Latitude);
-        var maxLatitude = Math.Max(corner1.Latitude, corner2.Latitude);
-        var minLongitude = Math.Min(corner1.Longitude, corner2.Longitude);
-        var maxLongitude = Math.Max(corner1.Longitude, corner2.Longitude);
+        var (x1, y1) = MapViewProjection.ToScreen(view, corner1);
+        var (x2, y2) = MapViewProjection.ToScreen(view, corner2);
 
         var selectedPhotos = new List<PhotoItem>();
         var seenFilePaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var marker in markers)
         {
-            if (marker.Longitude < minLongitude || marker.Longitude > maxLongitude
-                || marker.Latitude < minLatitude || marker.Latitude > maxLatitude)
+            var (x, y) = MapViewProjection.ToScreen(view, new GeoPoint(marker.Latitude, marker.Longitude));
+            if (x < Math.Min(x1, x2) || x > Math.Max(x1, x2) || y < Math.Min(y1, y2) || y > Math.Max(y1, y2))
             {
                 continue;
             }

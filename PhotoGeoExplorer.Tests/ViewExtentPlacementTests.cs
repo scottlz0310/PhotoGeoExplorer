@@ -9,9 +9,9 @@ public sealed class ViewExtentPlacementTests
     [Fact]
     public void ImageDrawnForTheSameViewportFillsTheViewportExactly()
     {
-        Assert.True(ViewExtentRequest.TryCreate(1000, 2000, 2, 800, 600, 1.5, "src", out var request));
+        Assert.True(ViewExtentRequest.TryCreate(new MapViewState(true, 1000, 2000, 2, 800, 600), 1.5, "src", out var request));
 
-        var rect = ViewExtentPlacement.ToScreenRect(request.Extent, 1000, 2000, 2, 800, 600);
+        var rect = ViewExtentPlacement.ToScreenRect(request.View, request.View);
 
         Assert.Equal(0, rect.Left, 6);
         Assert.Equal(0, rect.Top, 6);
@@ -30,9 +30,9 @@ public sealed class ViewExtentPlacementTests
     [InlineData(1000, 2000, 4, 200, 150, 600, 450)]
     internal void StaleImageFollowsTheViewport(double viewX, double viewY, double viewResolution, double left, double top, double right, double bottom)
     {
-        Assert.True(ViewExtentRequest.TryCreate(1000, 2000, 2, 800, 600, 1, "src", out var request));
+        Assert.True(ViewExtentRequest.TryCreate(new MapViewState(true, 1000, 2000, 2, 800, 600), 1, "src", out var request));
 
-        var rect = ViewExtentPlacement.ToScreenRect(request.Extent, viewX, viewY, viewResolution, 800, 600);
+        var rect = ViewExtentPlacement.ToScreenRect(request.View, new MapViewState(true, viewX, viewY, viewResolution, 800, 600));
 
         Assert.Equal(left, rect.Left, 6);
         Assert.Equal(top, rect.Top, 6);
@@ -71,5 +71,21 @@ public sealed class ViewExtentPlacementTests
     internal void ComputeScaleRejectsEmptyImages(int width)
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => ViewExtentPlacement.ComputeScale(new ScreenRect(0, 0, 10, 10), 1, width));
+    }
+
+    // 描いた後に地図を回して東へ動かすと、画像の中心は地図と一緒に動き、画像は方位の差だけ反時計回りに回る
+    [Fact]
+    public void StaleImageTurnsWithTheMap()
+    {
+        var drawn = new MapViewState(true, 1000, 2000, 2, 800, 600, 10);
+        var current = drawn with { CenterX = 1200, Bearing = 90 };
+
+        var rect = ViewExtentPlacement.ToScreenRect(drawn, current);
+
+        Assert.Equal(-80, ViewExtentPlacement.RotationDegrees(drawn, current));
+        Assert.Equal(0, rect.Left, 6);
+        Assert.Equal(100, rect.Top, 6);
+        Assert.Equal(800, rect.Right, 6);
+        Assert.Equal(700, rect.Bottom, 6);
     }
 }

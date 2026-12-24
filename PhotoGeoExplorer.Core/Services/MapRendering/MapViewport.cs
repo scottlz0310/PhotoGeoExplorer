@@ -3,7 +3,7 @@ using PhotoGeoExplorer.Services.PanZoom;
 namespace PhotoGeoExplorer.Services.MapRendering;
 
 /// <summary>
-/// 自前の表示面の視点（中心・解像度・大きさ）と、その動かし方（#389 順序 3）。画面にも地図ライブラリにも依存しない。
+/// 自前の表示面の視点（中心・解像度・大きさ・向き）と、その動かし方（#389 順序 3）。画面にも地図ライブラリにも依存しない。
 /// ズームの上下限と世界の範囲を守って、ジェスチャー・ホイール・範囲への合わせ・段階への移動を視点へ反映する。
 /// </summary>
 /// <remarks>
@@ -73,7 +73,7 @@ internal sealed class MapViewport
         Update(next);
     }
 
-    /// <summary>中心と解像度を即座に置き換える。解像度はズームの範囲へ、中心は世界の範囲へ丸める。</summary>
+    /// <summary>中心と解像度を即座に置き換える。解像度はズームの範囲へ、中心は世界の範囲へ丸める。向きは変えない。</summary>
     internal void SetView(double centerX, double centerY, double resolution)
     {
         RequireFinite(centerX, nameof(centerX));
@@ -85,6 +85,15 @@ internal sealed class MapViewport
         _pendingFit = null;
         _initialFit = null;
         Update(ClampCenter(_view with { CenterX = centerX, CenterY = centerY, Resolution = Math.Clamp(resolution, _minResolution, _maxResolution) }));
+    }
+
+    /// <summary>
+    /// 中心と解像度を保って、画面の上にする方位（度。北が 0、東が 90）を置き換える。0 以上 360 未満へ直して持つ。
+    /// </summary>
+    internal void SetBearing(double bearing)
+    {
+        RequireFinite(bearing, nameof(bearing));
+        Update(_view with { Bearing = ((bearing % 360) + 360) % 360 });
     }
 
     /// <summary>
@@ -164,10 +173,7 @@ internal sealed class MapViewport
     /// <summary>
     /// 表示面上の位置（左上が原点、論理ピクセル）の、Web メルカトルの座標。
     /// </summary>
-    internal (double X, double Y) ScreenToWorld(double screenX, double screenY)
-        => (
-            _view.CenterX + ((screenX - (_view.WidthDip / 2)) * _view.Resolution),
-            _view.CenterY - ((screenY - (_view.HeightDip / 2)) * _view.Resolution));
+    internal WorldPoint ScreenToWorld(double screenX, double screenY) => MapViewProjection.ToWorld(_view, screenX, screenY);
 
     private static void RequireBounds(double minX, double minY, double maxX, double maxY)
     {
@@ -181,9 +187,10 @@ internal sealed class MapViewport
 
     private MapViewState FitTo(MapViewState view, FitRequest fit)
     {
+        var (width, height) = MapViewProjection.RotatedBounds(fit.MaxX - fit.MinX, fit.MaxY - fit.MinY, view.Bearing);
         var resolution = Math.Max(
-            AxisResolution(fit.MaxX - fit.MinX, view.WidthDip, fit),
-            AxisResolution(fit.MaxY - fit.MinY, view.HeightDip, fit));
+            AxisResolution(width, view.WidthDip, fit),
+            AxisResolution(height, view.HeightDip, fit));
         // 範囲が 1 点のときは、現在の解像度のまま中心だけ移す
         var next = resolution > 0
             ? view with { Resolution = Math.Clamp(resolution, _minResolution, _maxResolution) }

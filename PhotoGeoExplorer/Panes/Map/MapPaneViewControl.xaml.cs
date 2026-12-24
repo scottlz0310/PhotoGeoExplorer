@@ -753,7 +753,7 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
             return;
         }
 
-        var selectedPhotos = MapPaneSelectionHelper.SelectPhotosInRectangle(surface.Markers, corner1, corner2);
+        var selectedPhotos = MapPaneSelectionHelper.SelectPhotosInRectangle(surface.Markers, surface.View, corner1, corner2);
         var selectedFilePaths = selectedPhotos
             .Select(photo => photo.FilePath)
             .Where(filePath => !string.IsNullOrWhiteSpace(filePath))

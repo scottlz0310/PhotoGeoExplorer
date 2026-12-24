@@ -8,7 +8,7 @@ internal readonly record struct TileRect(double Left, double Top, double Width, 
 /// </summary>
 /// <param name="Source">描くタイル。必要な階層のタイルが無いときは、その祖先や子になる</param>
 /// <param name="SourceRect">タイルの画素（0 以上、タイルの大きさ以下）で切り出す範囲</param>
-/// <param name="Destination">表示面の論理ピクセルでの置き先</param>
+/// <param name="Destination">北を上にした表示面の論理ピクセルでの置き先。地図が傾いているときは、描く側が表示面の中心のまわりに回す</param>
 internal readonly record struct TileDraw(TileKey Source, TileRect SourceRect, TileRect Destination);
 
 /// <summary>

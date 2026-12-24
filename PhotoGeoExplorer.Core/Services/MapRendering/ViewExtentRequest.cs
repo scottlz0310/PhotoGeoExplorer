@@ -8,41 +8,30 @@ namespace PhotoGeoExplorer.Services.MapRendering;
 /// </summary>
 internal sealed class ViewExtentRequest
 {
-    private ViewExtentRequest(
-        double centerX,
-        double centerY,
-        double resolution,
-        double widthDip,
-        double heightDip,
-        double pixelDensity,
-        string sourceKey)
+    private ViewExtentRequest(MapViewState view, double pixelDensity, string sourceKey)
     {
-        CenterX = centerX;
-        CenterY = centerY;
-        Resolution = resolution;
-        WidthDip = widthDip;
-        HeightDip = heightDip;
+        View = view;
         PixelDensity = pixelDensity;
         SourceKey = sourceKey;
-
-        var halfWidth = widthDip * resolution / 2;
-        var halfHeight = heightDip * resolution / 2;
-        Extent = new GeoExtent(centerX - halfWidth, centerY - halfHeight, centerX + halfWidth, centerY + halfHeight);
-        ImageWidth = (int)Math.Round(widthDip * pixelDensity);
-        ImageHeight = (int)Math.Round(heightDip * pixelDensity);
+        Extent = GeoExtent.FromView(view);
+        ImageWidth = (int)Math.Round(view.WidthDip * pixelDensity);
+        ImageHeight = (int)Math.Round(view.HeightDip * pixelDensity);
     }
 
-    public double CenterX { get; }
+    /// <summary>描く視点。</summary>
+    public MapViewState View { get; }
 
-    public double CenterY { get; }
+    public double CenterX => View.CenterX;
+
+    public double CenterY => View.CenterY;
 
     /// <summary>表示解像度（m/論理ピクセル）。</summary>
-    public double Resolution { get; }
+    public double Resolution => View.Resolution;
 
     /// <summary>画面サイズ（論理ピクセル）。</summary>
-    public double WidthDip { get; }
+    public double WidthDip => View.WidthDip;
 
-    public double HeightDip { get; }
+    public double HeightDip => View.HeightDip;
 
     /// <summary>DPI 倍率（物理ピクセル／論理ピクセル）。</summary>
     public double PixelDensity { get; }
@@ -52,7 +41,7 @@ internal sealed class ViewExtentRequest
     /// </summary>
     public string SourceKey { get; }
 
-    /// <summary>画像が覆う地理範囲。</summary>
+    /// <summary>画像が覆う地理範囲を囲む矩形。地図が傾いているときは、画像より広い。</summary>
     public GeoExtent Extent { get; }
 
     /// <summary>描く画像の物理ピクセル寸法。</summary>
@@ -65,11 +54,7 @@ internal sealed class ViewExtentRequest
     /// 表示面はサイズ確定前にも視点変更を通知し得るため、通知側で例外にしないよう作成の失敗を戻り値で表す。
     /// </summary>
     public static bool TryCreate(
-        double centerX,
-        double centerY,
-        double resolution,
-        double widthDip,
-        double heightDip,
+        MapViewState view,
         double pixelDensity,
         string sourceKey,
         [NotNullWhen(true)] out ViewExtentRequest? request)
@@ -77,17 +62,19 @@ internal sealed class ViewExtentRequest
         ArgumentNullException.ThrowIfNull(sourceKey);
 
         request = null;
-        if (!double.IsFinite(centerX)
-            || !double.IsFinite(centerY)
-            || !IsPositive(resolution)
-            || !IsPositive(widthDip)
-            || !IsPositive(heightDip)
+        if (!view.HasSize
+            || !double.IsFinite(view.CenterX)
+            || !double.IsFinite(view.CenterY)
+            || !double.IsFinite(view.Bearing)
+            || !IsPositive(view.Resolution)
+            || !IsPositive(view.WidthDip)
+            || !IsPositive(view.HeightDip)
             || !IsPositive(pixelDensity))
         {
             return false;
         }
 
-        var candidate = new ViewExtentRequest(centerX, centerY, resolution, widthDip, heightDip, pixelDensity, sourceKey);
+        var candidate = new ViewExtentRequest(view, pixelDensity, sourceKey);
         if (candidate.ImageWidth <= 0 || candidate.ImageHeight <= 0)
         {
             return false;
@@ -104,15 +91,11 @@ internal sealed class ViewExtentRequest
         return string.Equals(SourceKey, other.SourceKey, StringComparison.Ordinal);
     }
 
-    /// <summary>描画元・視点（中心・解像度・画面サイズ）・画素密度がすべて同じか。同じなら、同じ画像になる要求。</summary>
+    /// <summary>描画元・視点（中心・解像度・画面サイズ・向き）・画素密度がすべて同じか。同じなら、同じ画像になる要求。</summary>
     public bool HasSameView(ViewExtentRequest other)
     {
         ArgumentNullException.ThrowIfNull(other);
-        return CenterX == other.CenterX
-            && CenterY == other.CenterY
-            && Resolution == other.Resolution
-            && WidthDip == other.WidthDip
-            && HeightDip == other.HeightDip
+        return View == other.View
             && PixelDensity == other.PixelDensity
             && IsCompatibleWith(other);
     }

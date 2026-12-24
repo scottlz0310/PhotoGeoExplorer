@@ -7,7 +7,7 @@ namespace PhotoGeoExplorer.Panes.Map.SkiaAdapter;
 
 /// <summary>
 /// 撮影方向と画角を示す扇形を、撮影位置から描く（#477）。撮影距離は分からないため、画面上の固定の大きさにする。
-/// キャンバスは論理ピクセルの座標系に拡大済みで、地図は北が上であること。ピンの下に描く。
+/// キャンバスは論理ピクセルの座標系に拡大済みであること。ピンの下に描く。
 /// </summary>
 internal static class SkiaViewConeRenderer
 {
@@ -41,17 +41,17 @@ internal static class SkiaViewConeRenderer
                 continue;
             }
 
-            DrawSector(canvas, new SKPoint((float)x, (float)y), (float)direction.Degrees, (float)direction.HorizontalFieldOfViewDegrees);
+            DrawSector(canvas, new SKPoint((float)x, (float)y), (float)(direction.Degrees - view.Bearing), (float)direction.HorizontalFieldOfViewDegrees);
         }
     }
 
-    private static void DrawSector(SKCanvas canvas, SKPoint center, float azimuth, float fieldOfView)
+    private static void DrawSector(SKCanvas canvas, SKPoint center, float screenAngle, float fieldOfView)
     {
         var bounds = new SKRect(center.X - Radius, center.Y - Radius, center.X + Radius, center.Y + Radius);
         using var builder = new SKPathBuilder();
         builder.MoveTo(center);
-        // Skia の角度は東が 0 度で時計回り。撮影方向は北が 0 度
-        builder.ArcTo(bounds, azimuth - 90 - (fieldOfView / 2), fieldOfView, forceMoveTo: false);
+        // Skia の角度は画面の右が 0 度で時計回り。screenAngle は画面の上が 0 度
+        builder.ArcTo(bounds, screenAngle - 90 - (fieldOfView / 2), fieldOfView, forceMoveTo: false);
         builder.Close();
         using var path = builder.Detach();
 

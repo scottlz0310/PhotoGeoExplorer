@@ -285,7 +285,7 @@ public sealed class ViewExtentPrefetchSchedulerTests
 
     private static ViewExtentRequest Request(double centerX, double centerY, double resolution, double density = 1.0)
     {
-        Assert.True(ViewExtentRequest.TryCreate(centerX, centerY, resolution, 800, 600, density, "test", out var request));
+        Assert.True(ViewExtentRequest.TryCreate(new MapViewState(true, centerX, centerY, resolution, 800, 600), density, "test", out var request));
         return request;
     }
 

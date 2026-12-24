@@ -11,7 +11,7 @@ public sealed class ViewExtentRequestTests
     [InlineData(0, 0, 4.777, 300.4, 200.6, 2.0)]
     internal void TryCreateSucceedsForRenderableViewports(double cx, double cy, double resolution, double width, double height, double density)
     {
-        Assert.True(ViewExtentRequest.TryCreate(cx, cy, resolution, width, height, density, "src", out var request));
+        Assert.True(ViewExtentRequest.TryCreate(new MapViewState(true, cx, cy, resolution, width, height), density, "src", out var request));
 
         Assert.Equal(cx, request.CenterX);
         Assert.Equal(cy, request.CenterY);
@@ -31,14 +31,14 @@ public sealed class ViewExtentRequestTests
     [InlineData(0, 0, 10, 0.2, 600, 1.0)]
     internal void TryCreateRejectsViewportsThatCannotBeRenderedWithoutThrowing(double cx, double cy, double resolution, double width, double height, double density)
     {
-        Assert.False(ViewExtentRequest.TryCreate(cx, cy, resolution, width, height, density, "src", out var request));
+        Assert.False(ViewExtentRequest.TryCreate(new MapViewState(true, cx, cy, resolution, width, height), density, "src", out var request));
         Assert.Null(request);
     }
 
     [Fact]
     public void ExtentIsCenteredAndScaledByResolution()
     {
-        Assert.True(ViewExtentRequest.TryCreate(1000, 2000, 2, 100, 50, 1, "src", out var request));
+        Assert.True(ViewExtentRequest.TryCreate(new MapViewState(true, 1000, 2000, 2, 100, 50), 1, "src", out var request));
 
         Assert.Equal(new GeoExtent(900, 1950, 1100, 2050), request.Extent);
     }
@@ -49,7 +49,7 @@ public sealed class ViewExtentRequestTests
     [InlineData(801, 601, 1.25, 1001, 751)]
     internal void ImageSizeIsLogicalSizeScaledToPhysicalPixels(double width, double height, double density, int expectedWidth, int expectedHeight)
     {
-        Assert.True(ViewExtentRequest.TryCreate(0, 0, 1, width, height, density, "src", out var request));
+        Assert.True(ViewExtentRequest.TryCreate(new MapViewState(true, 0, 0, 1, width, height), density, "src", out var request));
 
         Assert.Equal(expectedWidth, request.ImageWidth);
         Assert.Equal(expectedHeight, request.ImageHeight);
@@ -61,8 +61,8 @@ public sealed class ViewExtentRequestTests
     [InlineData("a", "A", false)]
     internal void CompatibilityDependsOnlyOnSourceKey(string first, string second, bool expected)
     {
-        Assert.True(ViewExtentRequest.TryCreate(0, 0, 1, 100, 100, 1, first, out var a));
-        Assert.True(ViewExtentRequest.TryCreate(500, 500, 9, 200, 300, 2, second, out var b));
+        Assert.True(ViewExtentRequest.TryCreate(new MapViewState(true, 0, 0, 1, 100, 100), 1, first, out var a));
+        Assert.True(ViewExtentRequest.TryCreate(new MapViewState(true, 500, 500, 9, 200, 300), 2, second, out var b));
 
         Assert.Equal(expected, a.IsCompatibleWith(b));
     }
@@ -86,8 +86,8 @@ public sealed class ViewExtentRequestTests
         string sourceKey,
         bool expected)
     {
-        Assert.True(ViewExtentRequest.TryCreate(1, 2, 3, 100, 200, 1.5, "a", out var baseline));
-        Assert.True(ViewExtentRequest.TryCreate(centerX, centerY, resolution, widthDip, heightDip, density, sourceKey, out var other));
+        Assert.True(ViewExtentRequest.TryCreate(new MapViewState(true, 1, 2, 3, 100, 200), 1.5, "a", out var baseline));
+        Assert.True(ViewExtentRequest.TryCreate(new MapViewState(true, centerX, centerY, resolution, widthDip, heightDip), density, sourceKey, out var other));
 
         Assert.Equal(expected, baseline.HasSameView(other));
     }
@@ -105,5 +105,19 @@ public sealed class ViewExtentRequestTests
 
         Assert.Equal(expected, a.Intersects(b));
         Assert.Equal(expected, b.Intersects(a));
+    }
+
+    [Fact]
+    public void TheBearingIsPartOfTheViewAndWidensOnlyTheExtent()
+    {
+        var view = new MapViewState(true, 0, 0, 1, 100, 50);
+        Assert.True(ViewExtentRequest.TryCreate(view, 1, "src", out var north));
+        Assert.True(ViewExtentRequest.TryCreate(view with { Bearing = 45 }, 1, "src", out var turned));
+
+        Assert.False(north.HasSameView(turned));
+        Assert.Equal((north.ImageWidth, north.ImageHeight), (turned.ImageWidth, turned.ImageHeight));
+        Assert.Equal(GeoExtent.FromView(turned.View), turned.Extent);
+        Assert.False(ViewExtentRequest.TryCreate(view with { Bearing = double.NaN }, 1, "src", out _));
+        Assert.False(ViewExtentRequest.TryCreate(view with { HasSize = false }, 1, "src", out _));
     }
 }

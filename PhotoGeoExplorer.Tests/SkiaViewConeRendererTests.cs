@@ -102,4 +102,14 @@ public sealed class SkiaViewConeRendererTests
 
         Assert.Equal(SKColors.White, bitmap.GetPixel(150, 100));
     }
+
+    // 東を上にした地図では、東を向いた扇形は上へ開く
+    [Fact]
+    public void TheConeTurnsWithTheMap()
+    {
+        using var bitmap = Paint(CreateMarker(new ShotDirection(90, ShotDirectionReference.TrueNorth, 60)), View with { Bearing = 90 });
+
+        Assert.NotEqual(SKColors.White, bitmap.GetPixel(150, 100));
+        Assert.Equal(SKColors.White, bitmap.GetPixel(200, 150));
+    }
 }

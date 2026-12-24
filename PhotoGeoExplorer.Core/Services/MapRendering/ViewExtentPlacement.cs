@@ -8,8 +8,8 @@ internal readonly record struct ScreenRect(double Left, double Top, double Right
 
 /// <summary>
 /// 表示範囲画像を、現在の視点の画面上のどこへ・どの品質で描くかの計算。
-/// 画像は描いた時点の視点で作られるため、操作中は視点とずれる。範囲から画面矩形を求めて拡大・移動させることで、
-/// 直前の画像が地図の動きに追従する。回転は扱わない（地図の回転は無効）。
+/// 画像は描いた時点の視点で作られるため、操作中は視点とずれる。画面での置き先を求めて拡大・移動・回転させることで、
+/// 直前の画像が地図の動きに追従する。
 /// </summary>
 internal static class ViewExtentPlacement
 {
@@ -19,21 +19,21 @@ internal static class ViewExtentPlacement
     /// </summary>
     internal const double MipmapScaleThreshold = 0.9;
 
-    /// <summary>範囲を、視点（中心・解像度・画面サイズ）での画面矩形へ変換する。</summary>
-    public static ScreenRect ToScreenRect(
-        GeoExtent extent,
-        double viewCenterX,
-        double viewCenterY,
-        double viewResolution,
-        double viewWidthDip,
-        double viewHeightDip)
+    /// <summary>
+    /// <paramref name="drawn"/> の視点で描いた画像を、<paramref name="current"/> の視点の画面へ置く矩形。
+    /// 向きが違うときは、この矩形を、その中心のまわりに <see cref="RotationDegrees"/> だけ回して描く。
+    /// </summary>
+    public static ScreenRect ToScreenRect(MapViewState drawn, MapViewState current)
     {
-        var left = ((extent.MinX - viewCenterX) / viewResolution) + (viewWidthDip / 2);
-        var right = ((extent.MaxX - viewCenterX) / viewResolution) + (viewWidthDip / 2);
-        var top = ((viewCenterY - extent.MaxY) / viewResolution) + (viewHeightDip / 2);
-        var bottom = ((viewCenterY - extent.MinY) / viewResolution) + (viewHeightDip / 2);
-        return new ScreenRect(left, top, right, bottom);
+        var (x, y) = MapViewProjection.ToScreen(current, new WorldPoint(drawn.CenterX, drawn.CenterY));
+        var scale = drawn.Resolution / current.Resolution;
+        var halfWidth = drawn.WidthDip * scale / 2;
+        var halfHeight = drawn.HeightDip * scale / 2;
+        return new ScreenRect(x - halfWidth, y - halfHeight, x + halfWidth, y + halfHeight);
     }
+
+    /// <summary>描いた時点の画像を、現在の視点の向きに合わせて回す角度（度。画面上で時計回りが正）。</summary>
+    public static double RotationDegrees(MapViewState drawn, MapViewState current) => drawn.Bearing - current.Bearing;
 
     /// <summary>
     /// 画像の拡大率（描画先の物理ピクセル幅 / 画像の画素幅）。論理ピクセルで比べない。DPI が 100% を超えると、

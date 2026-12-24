@@ -12,6 +12,7 @@
 
 ### Changed
 
+- 地図の回転（#475）の準備として、地図の視点に向き（画面の上にする方位）を加え、背景・境界・扇形の描画、当たり判定、矩形選択、範囲への合わせ、地図画像の保存を対応させた。向きを変える操作はまだ無く、北が上のままなので挙動は変わらない。`PhotoMapStudio.Rendering` を 0.8.0 に更新する。
 - `.gitignore` に `.env.*`（`.env.example` は除く）を追加し、`.env.production` などの環境変数ファイルを誤ってコミットしないようにした個別に並べていた `.env.*` の行（5 行）は、これに統合した。
 - lefthook の版を `mise.toml` で固定した（これまで、ローカルの導入手順は版を指定していなかった）。開発の準備に `mise install` が必要になる（`mise activate` で有効化するか、コマンドに `mise exec --` を付ける）。CI は lefthook を使わないため変更なし。
 - CI の Codecov アップロードの認証を、`CODECOV_TOKEN` から OIDC（`use_oidc: true`）に切り替えました。
