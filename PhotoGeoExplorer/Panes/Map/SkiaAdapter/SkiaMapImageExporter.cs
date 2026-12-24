@@ -38,12 +38,7 @@ internal sealed class SkiaMapImageExporter : IMapImageExporter
         }
 
         // 出典の表示は利用条件で求められるため、切れる大きさの画像は作らない
-        // 境界の有無は取得するまで分からないので、載せる条件なら出典の分も空ける
-        var descriptor = MapBackgroundCatalog.Get(request.Background.SourceType);
-        var (width, height) = MapAttributionLayout.GetRequiredSize(
-            request.LoadAreaBoundaries is not null && AreaBoundaryQuery.IsVisibleAt(request.LogicalZoom)
-                ? descriptor.WithAreaBoundaries()
-                : descriptor);
+        var (width, height) = MapAttributionLayout.GetRequiredSize(GetDescriptor(request));
         // 示す大きさは、画像の寸法の下限も満たす値にする
         var minimumWidth = Math.Max(MapImageExportLimits.MinPixelSize, (int)Math.Ceiling(width * request.PixelDensity));
         var minimumHeight = Math.Max(MapImageExportLimits.MinPixelSize, (int)Math.Ceiling(height * request.PixelDensity));
@@ -76,8 +71,7 @@ internal sealed class SkiaMapImageExporter : IMapImageExporter
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        var view = CreateView(request);
-        var descriptor = MapBackgroundCatalog.Get(request.Background.SourceType);
+        var view = request.ToView();
 
         using var bitmap = new SKBitmap(request.PixelWidth, request.PixelHeight);
         using var canvas = new SKCanvas(bitmap);
@@ -85,12 +79,10 @@ internal sealed class SkiaMapImageExporter : IMapImageExporter
         await DrawBackgroundAsync(background, canvas, view, request.PixelDensity, cancellationToken).ConfigureAwait(false);
 
         canvas.Scale((float)request.PixelDensity);
-        if (request.LoadAreaBoundaries is { } loadAreaBoundaries
-            && await loadAreaBoundaries(view, cancellationToken).ConfigureAwait(false) is { } areaBoundaries)
+        if (request.AreaBoundaries is { } areaBoundaries)
         {
             using var renderer = new SkiaAreaBoundaryRenderer();
             renderer.Draw(canvas, view, areaBoundaries);
-            descriptor = descriptor.WithAreaBoundaries();
         }
 
         if (request.ShowsViewCones)
@@ -99,7 +91,7 @@ internal sealed class SkiaMapImageExporter : IMapImageExporter
         }
 
         DrawMarkers(canvas, view, request);
-        DrawAttribution(canvas, view, descriptor);
+        DrawAttribution(canvas, view, GetDescriptor(request));
         cancellationToken.ThrowIfCancellationRequested();
         return Encode(bitmap);
     }
@@ -250,14 +242,12 @@ internal sealed class SkiaMapImageExporter : IMapImageExporter
         }
     }
 
-    private static MapViewState CreateView(MapImageExportRequest request)
-        => new(
-            HasSize: true,
-            request.CenterX,
-            request.CenterY,
-            WebMercator.ResolutionFromLogicalZoom(request.LogicalZoom),
-            request.PixelWidth / request.PixelDensity,
-            request.PixelHeight / request.PixelDensity);
+    // 画像に載せる出典。大きさの検査と描画で同じものを使う
+    private static MapBackgroundDescriptor GetDescriptor(MapImageExportRequest request)
+    {
+        var descriptor = MapBackgroundCatalog.Get(request.Background.SourceType);
+        return request.AreaBoundaries is null ? descriptor : descriptor.WithAreaBoundaries();
+    }
 
     private IMapBackground CreateBackground(MapBackgroundRequest request)
         // 保存用の背景は表示面へ載せないため、ベクター背景が画面の更新を UI スレッドへ渡すことはない
@@ -265,7 +255,7 @@ internal sealed class SkiaMapImageExporter : IMapImageExporter
 
     private static int CountTiles(MapImageExportRequest request)
     {
-        var view = CreateView(request);
+        var view = request.ToView();
         var descriptor = MapBackgroundCatalog.Get(request.Background.SourceType);
         return descriptor.Kind switch
         {

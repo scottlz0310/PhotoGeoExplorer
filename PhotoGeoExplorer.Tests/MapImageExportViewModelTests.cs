@@ -215,18 +215,94 @@ public sealed class MapImageExportViewModelTests
         }
     }
 
-    [Fact]
-    public async Task TheImageUsesTheAreaBoundaryLoaderOfTheMap()
+    // 境界があるときだけ出典が増え、必要な幅が 900 になる
+    private static MapImageExportPlan? RequireWidthForBoundaries(MapImageExportRequest request)
+        => request.AreaBoundaries is not null && request.PixelWidth < 900
+            ? new MapImageExportPlan(MapImageExportProblem.AttributionDoesNotFit, 0, 900, 64)
+            : null;
+
+    [Theory]
+    [InlineData(true, 900, 2)]
+    [InlineData(false, 800, 1)]
+    public async Task TheCurrentViewIsEnlargedForTheBoundaryCreditsOnlyWhenTheImageHasBoundaries(
+        bool hasBoundaries, int width, int loadCount)
     {
-        AreaBoundaryLoader loader = (_, _) => Task.FromResult<AreaBoundaryLayer?>(null);
-        var exporter = new FakeMapImageExporter();
+        var loaded = new List<(MapViewState View, AreaBoundaryLayer? Layer)>();
+        AreaBoundaryLoader loader = (view, _) =>
+        {
+            loaded.Add((view, hasBoundaries ? new AreaBoundaryLayer([], null) : null));
+            return Task.FromResult(loaded[^1].Layer);
+        };
+        var exporter = new FakeMapImageExporter { OverridePlan = RequireWidthForBoundaries };
         var viewModel = new MapImageExportViewModel(exporter, Source(1.0) with { LoadAreaBoundaries = loader }, NoDelay);
         await using (viewModel.ConfigureAwait(true))
         {
             viewModel.Start();
             await viewModel.PreviewTask.ConfigureAwait(true);
 
-            Assert.Same(loader, Assert.Single(exporter.Rendered).LoadAreaBoundaries);
+            // 描く画像の範囲で取得した境界を使う
+            var request = Assert.Single(exporter.Rendered);
+            Assert.Equal(width, request.PixelWidth);
+            Assert.Equal(width, viewModel.Width);
+            Assert.Equal(loadCount, loaded.Count);
+            Assert.Equal(request.ToView(), loaded[^1].View);
+            Assert.Same(loaded[^1].Layer, request.AreaBoundaries);
+            Assert.Equal(
+                hasBoundaries,
+                viewModel.StatusText.Contains("MapImageExport.Status.SizeEnlarged", StringComparison.Ordinal));
+            viewModel.NotifyPreviewShown(viewModel.PreviewPng!);
+            Assert.True(viewModel.CanSave);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ACustomSizeTooSmallForTheBoundaryCreditsIsAProblemOnlyWhenTheImageHasBoundaries(bool hasBoundaries)
+    {
+        AreaBoundaryLoader loader = (_, _) => Task.FromResult(hasBoundaries ? new AreaBoundaryLayer([], null) : null);
+        var exporter = new FakeMapImageExporter { OverridePlan = RequireWidthForBoundaries };
+        var viewModel = new MapImageExportViewModel(exporter, Source(1.0) with { LoadAreaBoundaries = loader }, NoDelay);
+        await using (viewModel.ConfigureAwait(true))
+        {
+            viewModel.SizeIndex = Custom;
+            await viewModel.PreviewTask.ConfigureAwait(true);
+            exporter.Rendered.Clear();
+            viewModel.Width = 300;
+            await viewModel.PreviewTask.ConfigureAwait(true);
+
+            Assert.Equal(300d, viewModel.Width);
+            Assert.False(viewModel.IsRendering);
+            Assert.Equal(hasBoundaries, viewModel.PreviewPng is null);
+            Assert.Equal(hasBoundaries ? 0 : 1, exporter.Rendered.Count);
+            Assert.Equal(
+                hasBoundaries,
+                viewModel.StatusText.Contains("MapImageExport.Problem.Attribution", StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
+    public async Task BoundariesThatArriveAfterTheConditionsChangedAreDiscarded()
+    {
+        var pending = new TaskCompletionSource<AreaBoundaryLayer?>();
+        var first = true;
+        AreaBoundaryLoader loader = (_, _) =>
+        {
+            var task = first ? pending.Task : Task.FromResult<AreaBoundaryLayer?>(null);
+            first = false;
+            return task;
+        };
+        var exporter = new FakeMapImageExporter { OverridePlan = RequireWidthForBoundaries };
+        var viewModel = new MapImageExportViewModel(exporter, Source(1.0) with { LoadAreaBoundaries = loader }, NoDelay);
+        await using (viewModel.ConfigureAwait(true))
+        {
+            viewModel.Start();
+            viewModel.BackgroundIndex = 1;
+            pending.SetResult(new AreaBoundaryLayer([], null));
+            await viewModel.PreviewTask.ConfigureAwait(true);
+
+            Assert.Equal(800d, viewModel.Width);
+            Assert.Null(Assert.Single(exporter.Rendered).AreaBoundaries);
         }
     }
 

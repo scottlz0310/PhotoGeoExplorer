@@ -234,42 +234,34 @@ public sealed class SkiaMapImageExporterTests : IDisposable
         using var handler = new TileHandler(_ => HttpStatusCode.OK);
         using var exporter = CreateExporter(handler);
         var request = Request(zoom: 15);
-        MapViewState? loadedView = null;
         var layer = new AreaBoundaryLayer([BoundaryAround(request, halfSize: 200)], null);
 
-        using var bitmap = await RenderAsync(exporter, request with
-        {
-            LoadAreaBoundaries = (view, _) =>
-            {
-                loadedView = view;
-                return Task.FromResult(hasBoundaries ? layer : null);
-            }
-        }).ConfigureAwait(true);
+        using var bitmap = await RenderAsync(exporter, request with { AreaBoundaries = hasBoundaries ? layer : null }).ConfigureAwait(true);
 
         // 中心から左へ 200 論理ピクセルに、縦の線がある
         var line = Enumerable.Range(198, 5).Any(x => bitmap.GetPixel(x, bitmap.Height / 2) != TileColor);
         Assert.Equal(hasBoundaries, line);
-        Assert.Equal((800.0, 600.0), (loadedView!.Value.WidthDip, loadedView.Value.HeightDip));
 
         // 出典は、背景の出典（1 行）の上に足す
         var creditY = bitmap.Height - (int)(MapAttributionLayout.OuterMargin + (2.5 * MapAttributionLayout.StackedLineHeight));
         Assert.Equal(hasBoundaries, bitmap.GetPixel(bitmap.Width - 6, creditY) != TileColor);
     }
 
-    [Theory]
-    [InlineData(15, true)]
-    // 境界を出さないズームでは、出典の分の大きさを求めない
-    [InlineData(12, false)]
-    public void PlanReservesRoomForTheAreaBoundaryCredits(double zoom, bool reserves)
+    [Fact]
+    public void PlanReservesRoomForTheCreditsOnlyWhenThereAreAreaBoundaries()
     {
         using var handler = new TileHandler(_ => HttpStatusCode.OK);
         using var exporter = CreateExporter(handler);
-        var small = Request(zoom: zoom, width: 64, height: 64, density: 2);
+        var request = Request(MapTileSourceType.OpenStreetMap, zoom: 15, width: 800, height: 64, density: 2);
+        var layer = new AreaBoundaryLayer([BoundaryAround(request, halfSize: 10)], null);
 
-        var without = exporter.Plan(small);
-        var with = exporter.Plan(small with { LoadAreaBoundaries = (_, _) => Task.FromResult<AreaBoundaryLayer?>(null) });
+        var without = exporter.Plan(request);
+        var with = exporter.Plan(request with { AreaBoundaries = layer });
 
-        Assert.Equal(reserves, with.MinimumPixelHeight > without.MinimumPixelHeight || with.MinimumPixelWidth > without.MinimumPixelWidth);
+        Assert.Equal(MapImageExportProblem.None, without.Problem);
+        Assert.Equal(MapImageExportProblem.AttributionDoesNotFit, with.Problem);
+        var fits = request with { AreaBoundaries = layer, PixelWidth = with.MinimumPixelWidth, PixelHeight = with.MinimumPixelHeight };
+        Assert.Equal(MapImageExportProblem.None, exporter.Plan(fits).Problem);
     }
 
     // 画像の中心を囲む正方形の境界

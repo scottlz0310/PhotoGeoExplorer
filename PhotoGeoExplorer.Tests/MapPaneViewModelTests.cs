@@ -1028,6 +1028,58 @@ ext{index}.jpg", isFolder: false))
         }
     }
 
+    [Fact]
+    public async Task TheSavedImageHighlightsTheAreaOfThePhotoSelectedWhenTheDialogOpened()
+    {
+        const double firstLatitude = 43;
+        var pendingArea = new TaskCompletionSource<string>();
+        var service = new MapImageMapPaneService
+        {
+            Latitudes = new Dictionary<string, double> { ["first.jpg"] = firstLatitude, ["second.jpg"] = 35 }
+        };
+        service.Surface.View = new MapViewState(true, 0, 0, WebMercator.ResolutionFromLogicalZoom(15), 800, 600);
+        var imageService = new RecordingMapImageService();
+        var viewModel = new MapPaneViewModel(
+            service,
+            new WorkspaceState(),
+            imageService,
+            areaNameResolver: new KeyCodeResolver(latitude => latitude == firstLatitude ? pendingArea.Task : Task.FromResult("second")),
+            areaBoundaryProvider: new FakeAreaBoundaryProvider());
+
+        try
+        {
+            viewModel.CompleteMapInitialization();
+            viewModel.UpdateMapImageSaveState(hasValidViewport: true, isTileLoading: false);
+            viewModel.LocationInfo.DisplaySettings.ShowAreaBoundaries = true;
+            var firstSelection = viewModel.UpdateMarkersFromSelectionAsync([CreateListItem("first.jpg", isFolder: false)]);
+            Assert.True(viewModel.CanSaveMapImage);
+
+            await viewModel.SaveMapImageAsync(
+                async (export, _) =>
+                {
+                    // 判定が終わる前にダイアログを開き、開いている間に選択が変わる
+                    var preview = ShowPreviewAsync(export);
+                    await viewModel.UpdateMarkersFromSelectionAsync([CreateListItem("second.jpg", isFolder: false)]).ConfigureAwait(true);
+                    Assert.False(preview.IsCompleted);
+                    pendingArea.SetResult("first");
+                    await preview.ConfigureAwait(true);
+                    return true;
+                },
+                (_, _) => Task.FromResult<string?>(@"C:\Exports\map.png")).ConfigureAwait(true);
+            await firstSelection.ConfigureAwait(true);
+
+            // 保存するのはプレビューの画像そのもので、描画は 1 回だけ
+            var rendered = Assert.Single(Assert.Single(service.Exporters).Rendered);
+            Assert.Equal("first", rendered.AreaBoundaries!.HighlightedKeyCode);
+            Assert.Equal(@"C:\Exports\map.png", imageService.SavedFilePath);
+            Assert.Equal("second", service.Surface.AreaBoundaries!.HighlightedKeyCode);
+        }
+        finally
+        {
+            viewModel.Cleanup();
+        }
+    }
+
     private static PhotoListItem CreateListItem(string path, bool isFolder)
         => new(new PhotoItem(path, isFolder ? 0 : 1, DateTimeOffset.UtcNow, isFolder), thumbnail: null);
 
@@ -1223,6 +1275,9 @@ ext{index}.jpg", isFolder: false))
 
         public List<FakeMapImageExporter> Exporters { get; } = [];
 
+        /// <summary>写真のパスごとの緯度</summary>
+        public Dictionary<string, double> Latitudes { get; init; } = new Dictionary<string, double>();
+
         public (IMapBackground Background, IMapSurface Surface) InitializeMap(MapBackgroundRequest background)
             => (CreateBackground(background), Surface);
 
@@ -1239,13 +1294,27 @@ ext{index}.jpg", isFolder: false))
         public Task<IReadOnlyList<(PhotoListItem Item, PhotoMetadata? Metadata)>> LoadPhotoMetadataAsync(
             IReadOnlyList<PhotoListItem> items,
             CancellationToken cancellationToken)
-            => throw new NotSupportedException();
+            => Task.FromResult<IReadOnlyList<(PhotoListItem Item, PhotoMetadata? Metadata)>>(
+                items.Select(item => (item, (PhotoMetadata?)new PhotoMetadata(
+                    DateTimeOffset.UtcNow, null, null, Latitudes[item.FilePath], longitude: 140))).ToArray());
 
         public string GetTileCacheRootDirectory() => Path.GetTempPath();
 
-        public string GetPinImagePath(PhotoMetadata metadata) => throw new NotSupportedException();
+        public string GetPinImagePath(PhotoMetadata metadata) => "pin.png";
 
         public bool FileExistsAtPath(string path) => false;
+    }
+
+    private sealed class KeyCodeResolver(Func<double, Task<string>> resolve) : IAreaNameResolver
+    {
+        public event EventHandler? ResultsInvalidated
+        {
+            add { }
+            remove { }
+        }
+
+        public async Task<AreaName?> ResolveAsync(double latitude, double longitude, CancellationToken cancellationToken)
+            => new(await resolve(latitude).WaitAsync(cancellationToken).ConfigureAwait(false), "北海道", "札幌市", "町", false, 2020, IsWater: false);
     }
 
     private sealed class RecordingMapImageService : IMapImageService

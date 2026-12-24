@@ -214,6 +214,25 @@ public sealed class AreaBoundaryOverlayTests : IDisposable
     }
 
     [Fact]
+    public async Task TheLoaderForImagesWaitsForTheHighlightOfThePhotoSelectedWhenItWasCreated()
+    {
+        var pending = new TaskCompletionSource<string>();
+        _resolver.Respond = latitude => latitude == Photo.Latitude ? pending.Task : Task.FromResult("other");
+        var overlay = CreateAttached();
+        overlay.SetPhotoLocation(Photo);
+        var load = overlay.CreateLoader()!;
+
+        var layer = load(View(15), CancellationToken.None);
+        overlay.SetPhotoLocation(new GeoPoint(35, 135));
+        Assert.False(layer.IsCompleted);
+        pending.SetResult("photo");
+
+        Assert.Equal("photo", (await layer.ConfigureAwait(true))!.HighlightedKeyCode);
+        Assert.Equal("photo", (await load(View(15), CancellationToken.None).ConfigureAwait(true))!.HighlightedKeyCode);
+        Assert.Equal("other", _surface.AreaBoundaries!.HighlightedKeyCode);
+    }
+
+    [Fact]
     public async Task ImagesHaveNoBoundariesWhenTurnedOffOrWithoutData()
     {
         Assert.Null(CreateAttached(enabled: false).CreateLoader());
@@ -246,10 +265,14 @@ public sealed class AreaBoundaryOverlayTests : IDisposable
 
         internal bool IsWater { get; set; }
 
-        public Task<AreaName?> ResolveAsync(double latitude, double longitude, CancellationToken cancellationToken)
+        /// <summary>緯度に対する小地域のコード。既定は、すぐに <see cref="KeyCode"/> を返す</summary>
+        internal Func<double, Task<string>> Respond { get; set; } = static _ => Task.FromResult(KeyCode);
+
+        public async Task<AreaName?> ResolveAsync(double latitude, double longitude, CancellationToken cancellationToken)
         {
             Count++;
-            return Task.FromResult<AreaName?>(new AreaName(KeyCode, "北海道", "札幌市", "町", false, 2020, IsWater));
+            var keyCode = await Respond(latitude).ConfigureAwait(false);
+            return new AreaName(keyCode, "北海道", "札幌市", "町", false, 2020, IsWater);
         }
     }
 }

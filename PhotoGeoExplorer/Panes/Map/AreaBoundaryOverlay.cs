@@ -89,7 +89,8 @@ internal sealed class AreaBoundaryOverlay
             return null;
         }
 
-        var highlighted = _highlightedKeyCode;
+        // 画面の強調の判定は終わっていないことがあり、後で別の写真に変わることもある。いまの写真の位置で判定し、結果を待つ
+        var photoLocation = _photoLocation;
         return async (view, cancellationToken) =>
         {
             if (!AreaBoundaryQuery.IsVisibleAt(view))
@@ -99,7 +100,15 @@ internal sealed class AreaBoundaryOverlay
 
             var query = AreaBoundaryQuery.For(view);
             var boundaries = await provider.GetBoundariesAsync(GeoExtent.FromView(view), query.Tolerance, cancellationToken).ConfigureAwait(false);
-            return boundaries.Count == 0 ? null : new AreaBoundaryLayer(boundaries, highlighted);
+            if (boundaries.Count == 0)
+            {
+                return null;
+            }
+
+            var highlighted = photoLocation is { } location && _areaNameResolver is { } resolver
+                ? await ResolveKeyCodeAsync(resolver, location, cancellationToken).ConfigureAwait(false)
+                : null;
+            return new AreaBoundaryLayer(boundaries, highlighted);
         };
     }
 
@@ -193,21 +202,28 @@ internal sealed class AreaBoundaryOverlay
         }
     }
 
-    // 地図の見出しの字地名と同じ判定を使い、強調する小地域を一致させる
     private async Task ResolveHighlightAsync(IAreaNameResolver resolver, GeoPoint location, int generation)
+    {
+        var keyCode = await ResolveKeyCodeAsync(resolver, location, CancellationToken.None).ConfigureAwait(true);
+        if (generation == _highlightGeneration && keyCode is not null)
+        {
+            _highlightedKeyCode = keyCode;
+            Refresh();
+        }
+    }
+
+    // 地図の見出しの字地名と同じ判定を使い、強調する小地域を一致させる
+    private static async Task<string?> ResolveKeyCodeAsync(IAreaNameResolver resolver, GeoPoint location, CancellationToken cancellationToken)
     {
         try
         {
-            var areaName = await resolver.ResolveAsync(location.Latitude, location.Longitude, CancellationToken.None).ConfigureAwait(true);
-            if (generation == _highlightGeneration && areaName is { IsWater: false })
-            {
-                _highlightedKeyCode = areaName.KeyCode;
-                Refresh();
-            }
+            var areaName = await resolver.ResolveAsync(location.Latitude, location.Longitude, cancellationToken).ConfigureAwait(false);
+            return areaName is { IsWater: false } ? areaName.KeyCode : null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             AppLog.Error("Failed to resolve the area to highlight.", ex);
+            return null;
         }
     }
 
