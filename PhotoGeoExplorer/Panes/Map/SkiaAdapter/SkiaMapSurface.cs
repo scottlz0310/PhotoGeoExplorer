@@ -74,7 +74,7 @@ internal sealed class SkiaMapSurface : IMapSurface
     public IReadOnlyList<MapMarker> Markers => _markers;
 
     /// <summary>
-    /// 拡大・縮小の操作の途中なら、その状態。ホイールの補間中と、拡大を含むジェスチャーの指を離すまで。途中でなければ <see langword="null"/>。
+    /// 拡大・縮小の操作の途中なら、その状態。ホイールや向きの補間中と、拡大を含むジェスチャーの指を離すまで。途中でなければ <see langword="null"/>。
     /// </summary>
     internal MapZooming? Zooming
     {
@@ -85,8 +85,8 @@ internal sealed class SkiaMapSurface : IMapSurface
                 return new MapZooming(Destination: null);
             }
 
-            return _motion.ZoomTarget is { } target
-                ? new MapZooming(View with { CenterX = target.CenterX, CenterY = target.CenterY, Resolution = target.Resolution })
+            return _motion.TransitionTarget is { } target
+                ? new MapZooming(View with { CenterX = target.CenterX, CenterY = target.CenterY, Resolution = target.Resolution, Bearing = target.Bearing })
                 : null;
         }
     }
@@ -249,7 +249,7 @@ internal sealed class SkiaMapSurface : IMapSurface
 
     public void RestorePan() => _panSuspended = false;
 
-    public void ApplyGesture(PanZoomPoint pivot, double scaleFactor, double translationX, double translationY)
+    public void ApplyGesture(PanZoomPoint pivot, double scaleFactor, double translationX, double translationY, double rotation = 0)
     {
         var view = _viewport.View;
         if (!view.HasSize)
@@ -268,13 +268,14 @@ internal sealed class SkiaMapSurface : IMapSurface
             pivot = new PanZoomPoint(view.WidthDip / 2, view.HeightDip / 2);
             translationX = 0;
             translationY = 0;
+            rotation = 0;
         }
         else
         {
             _fling.AddEvent(pivot.X + translationX, pivot.Y + translationY);
         }
 
-        _viewport.Apply(pivot, scaleFactor, translationX, translationY);
+        _viewport.Apply(pivot, scaleFactor, translationX, translationY, rotation);
     }
 
     public void CompleteGesture()
@@ -314,6 +315,24 @@ internal sealed class SkiaMapSurface : IMapSurface
         // 逆向きのノッチで相殺すると、補間はここで終わり、視点は動かない
         NotifyIfZoomEnded(wasZooming);
     }
+
+    public void TurnTo(double bearing)
+    {
+        if (_panSuspended)
+        {
+            return;
+        }
+
+        var wasZooming = Zooming is not null;
+        if (_motion.StartTurn(bearing))
+        {
+            AnimationStarted?.Invoke(this, EventArgs.Empty);
+        }
+
+        NotifyIfZoomEnded(wasZooming);
+    }
+
+    public void TurnBy(double degrees) => TurnTo((_motion.TransitionTarget?.Bearing ?? View.Bearing) + degrees);
 
     public void ShowSelectionRectangle(WorldPoint corner1, WorldPoint corner2)
     {

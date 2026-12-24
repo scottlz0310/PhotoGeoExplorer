@@ -85,6 +85,46 @@ public sealed class SkiaVectorBackgroundTests
         Assert.Equal(Drawn, bitmap.GetPixel(expectedPixels / 2, expectedPixels / 2));
     }
 
+    // 回している間は対角線の大きさで描いて隅の欠けを防ぎ、止まったら画面の大きさで描き直す
+    [Fact]
+    public async Task WhileTurningTheImageCoversTheCornersAndTheFinalImageHasTheScreenSize()
+    {
+        using var renderer = new FakeRenderer();
+        using var background = Create(renderer);
+        var invalidated = new SemaphoreSlim(0);
+        background.Invalidated += (_, _) => invalidated.Release();
+        using (Render(background, View()))
+        {
+        }
+
+        await renderer.NextRequestAsync().ConfigureAwait(true);
+        Assert.True(await invalidated.WaitAsync(Timeout).ConfigureAwait(true));
+
+        using (Render(background, View() with { Bearing = 45 }))
+        {
+        }
+
+        var turning = await renderer.NextRequestAsync().ConfigureAwait(true);
+        Assert.Equal((142, 142, 45.0), (turning.PixelWidth, turning.PixelHeight, turning.Bearing));
+        Assert.True(await invalidated.WaitAsync(Timeout).ConfigureAwait(true));
+
+        // 続けて回しても、描けている画像だけで隅まで埋まる
+        using (var bitmap = Render(background, View() with { Bearing = 90 }))
+        {
+            Assert.Equal(Drawn, bitmap.GetPixel(1, 1));
+            Assert.Equal(Drawn, bitmap.GetPixel(Size - 2, Size - 2));
+        }
+
+        await renderer.NextRequestAsync().ConfigureAwait(true);
+        Assert.True(await invalidated.WaitAsync(Timeout).ConfigureAwait(true));
+        using (Render(background, View() with { Bearing = 90 }))
+        {
+        }
+
+        var settled = await renderer.NextRequestAsync().ConfigureAwait(true);
+        Assert.Equal((Size, Size, 90.0), (settled.PixelWidth, settled.PixelHeight, settled.Bearing));
+    }
+
     [Fact]
     public async Task DrawingTheSameViewAgainDoesNotRequestAnotherImage()
     {

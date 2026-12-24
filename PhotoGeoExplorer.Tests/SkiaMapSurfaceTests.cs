@@ -763,4 +763,25 @@ public sealed class SkiaMapSurfaceTests
         {
         }
     }
+
+    [Fact]
+    public void GesturesAndTurnsChangeTheBearingUnlessPanningIsLocked()
+    {
+        using var surface = CreateSized();
+
+        surface.ApplyGesture(new PanZoomPoint(400, 300), 1, 0, 0, rotation: 30);
+        Assert.Equal(330, surface.View.Bearing, 1e-9);
+
+        var started = 0;
+        surface.AnimationStarted += (_, _) => started++;
+        surface.LockPan();
+        surface.ApplyGesture(new PanZoomPoint(400, 300), 1, 0, 0, rotation: 30);
+        surface.TurnTo(0);
+        Assert.Equal(330, surface.View.Bearing, 1e-9);
+        Assert.Equal(0, started);
+
+        surface.RestorePan();
+        surface.TurnBy(15);
+        Assert.Equal(1, started);
+    }
 }

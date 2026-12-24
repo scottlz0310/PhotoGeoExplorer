@@ -93,25 +93,26 @@ internal sealed class MapViewport
     internal void SetBearing(double bearing)
     {
         RequireFinite(bearing, nameof(bearing));
-        Update(_view with { Bearing = ((bearing % 360) + 360) % 360 });
+        Update(_view with { Bearing = MapViewProjection.NormalizeBearing(bearing) });
     }
 
     /// <summary>
     /// ドラッグ・ピンチ 1 回分を適用する。<paramref name="pivot"/> の下にある地点が、拡大のあと <c>pivot + 移動量</c> へ移る。
     /// ズームの上下限で丸められたときは、実際に反映された倍率で基準を保つ。大きさが未確定なら何もしない。
+    /// <paramref name="rotation"/>（度。画面上で時計回りが正）は、<paramref name="pivot"/> のまわりに地図を回す。
     /// </summary>
-    internal void Apply(PanZoomPoint pivot, double scaleFactor, double translationX, double translationY)
+    internal void Apply(PanZoomPoint pivot, double scaleFactor, double translationX, double translationY, double rotation = 0)
     {
         if (!_view.HasSize)
         {
             return;
         }
 
-        var next = MapViewGesture.Apply(_view, pivot, scaleFactor, translationX, translationY);
+        var next = MapViewGesture.Apply(_view, pivot, scaleFactor, translationX, translationY, rotation);
         var clamped = Math.Clamp(next.Resolution, _minResolution, _maxResolution);
         if (clamped != next.Resolution)
         {
-            next = MapViewGesture.Apply(_view, pivot, _view.Resolution / clamped, translationX, translationY);
+            next = MapViewGesture.Apply(_view, pivot, _view.Resolution / clamped, translationX, translationY, rotation);
             next = next with { Resolution = clamped };
         }
 

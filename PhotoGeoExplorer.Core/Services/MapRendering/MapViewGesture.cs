@@ -6,10 +6,24 @@ namespace PhotoGeoExplorer.Services.MapRendering;
 /// 地図の視点へ、ジェスチャー 1 回分を適用する純粋な計算（#362 段階 1）。視点の状態は持たない。
 /// </summary>
 /// <remarks>
-/// 視点の向きは変えない。向きのついた視点でも、移動量は画面の向きで受ける。
+/// 向きのついた視点でも、移動量は画面の向きで受ける。
 /// </remarks>
 internal static class MapViewGesture
 {
+    // 表示面の中心の近くを引いたときに、わずかな動きで大きく回らないようにする距離（論理ピクセル）
+    private const double MinRotationRadius = 100;
+
+    /// <summary>
+    /// 表示面の中心をつまんで回すように引いたときの、地図の回転（度。画面上で時計回りが正）。引いた地点は、指やポインターについて動く。
+    /// </summary>
+    internal static double RotationFromDrag(MapViewState view, PanZoomPoint from, PanZoomPoint to)
+    {
+        var x = from.X - (view.WidthDip / 2);
+        var y = from.Y - (view.HeightDip / 2);
+        var radiusSquared = Math.Max((x * x) + (y * y), MinRotationRadius * MinRotationRadius);
+        return ((x * (to.Y - from.Y)) - (y * (to.X - from.X))) / radiusSquared * 180 / Math.PI;
+    }
+
     /// <summary>
     /// <paramref name="pivot"/> の下にある地点が、拡大のあと <c>pivot + 移動量</c> の位置へ移る視点を返す。
     /// </summary>
@@ -18,12 +32,13 @@ internal static class MapViewGesture
     /// <param name="scaleFactor">倍率の変化（2 なら 2 倍に拡大）</param>
     /// <param name="translationX">X の移動量（論理ピクセル）</param>
     /// <param name="translationY">Y の移動量（論理ピクセル）</param>
-    /// <exception cref="ArgumentOutOfRangeException">倍率が正の有限値でないか、座標・移動量が有限でないとき</exception>
-    internal static MapViewState Apply(MapViewState view, PanZoomPoint pivot, double scaleFactor, double translationX, double translationY)
+    /// <param name="rotation">地図の回転（度。画面上で時計回りが正）。方位は、その分だけ小さくなる</param>
+    /// <exception cref="ArgumentOutOfRangeException">倍率が正の有限値でないか、座標・移動量・回転が有限でないとき</exception>
+    internal static MapViewState Apply(MapViewState view, PanZoomPoint pivot, double scaleFactor, double translationX, double translationY, double rotation = 0)
     {
-        if (!PanZoomController.IsValidManipulation(pivot, scaleFactor, translationX, translationY))
+        if (!PanZoomController.IsValidManipulation(pivot, scaleFactor, translationX, translationY) || !double.IsFinite(rotation))
         {
-            throw new ArgumentOutOfRangeException(nameof(scaleFactor), "The pivot, scale factor, and translation must be finite, and the scale factor must be positive.");
+            throw new ArgumentOutOfRangeException(nameof(scaleFactor), "The pivot, scale factor, translation, and rotation must be finite, and the scale factor must be positive.");
         }
 
         if (!view.HasSize)
@@ -33,7 +48,7 @@ internal static class MapViewGesture
 
         var world = MapViewProjection.ToWorld(view, pivot.X, pivot.Y);
         return MapViewProjection.PlaceAt(
-            view with { Resolution = view.Resolution / scaleFactor },
+            view with { Resolution = view.Resolution / scaleFactor, Bearing = MapViewProjection.NormalizeBearing(view.Bearing - rotation) },
             world,
             pivot.X + translationX,
             pivot.Y + translationY);

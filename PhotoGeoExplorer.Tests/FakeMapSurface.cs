@@ -79,14 +79,20 @@ internal sealed class FakeMapSurface : IMapSurface
 
     public void RestorePan() => RestorePanCount++;
 
-    internal List<(PanZoomPoint Pivot, double Scale, double TranslationX, double TranslationY)> Gestures { get; } = [];
+    internal List<(PanZoomPoint Pivot, double Scale, double TranslationX, double TranslationY, double Rotation)> Gestures { get; } = [];
 
     internal List<(int Delta, PanZoomPoint Anchor)> Wheels { get; } = [];
 
     internal int CompleteGestureCount { get; private set; }
 
-    public void ApplyGesture(PanZoomPoint pivot, double scaleFactor, double translationX, double translationY)
-        => Gestures.Add((pivot, scaleFactor, translationX, translationY));
+    public void ApplyGesture(PanZoomPoint pivot, double scaleFactor, double translationX, double translationY, double rotation = 0)
+        => Gestures.Add((pivot, scaleFactor, translationX, translationY, rotation));
+
+    internal List<double> Turns { get; } = [];
+
+    public void TurnTo(double bearing) => Turns.Add(bearing);
+
+    public void TurnBy(double degrees) => Turns.Add(View.Bearing + degrees);
 
     public void CompleteGesture() => CompleteGestureCount++;
 

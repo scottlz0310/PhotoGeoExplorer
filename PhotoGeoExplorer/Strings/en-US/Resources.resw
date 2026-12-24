@@ -456,6 +456,15 @@
   <data name="MapHeader.Text" xml:space="preserve">
     <value>Map</value>
   </data>
+  <data name="MapCompassButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Turn the map back to north up</value>
+  </data>
+  <data name="MapCompassButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Turn the map back to north up</value>
+  </data>
+  <data name="MapView.AutomationName" xml:space="preserve">
+    <value>Map</value>
+  </data>
   <data name="MapImageSaveButton.ToolTipService.ToolTip" xml:space="preserve">
     <value>Save map image</value>
   </data>

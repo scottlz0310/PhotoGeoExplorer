@@ -93,6 +93,7 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
         _dispatcherQueueAccessor = dispatcherQueueAccessor ?? DispatcherQueue.GetForCurrentThread;
         _uiDispatcher = uiDispatcher ?? new UiDispatcher();
         ZoomIndicator = new MapZoomIndicatorViewModel(_viewController, LocationInfo.DisplaySettings, _uiDispatcher);
+        Compass = new MapCompassViewModel(_viewController, _uiDispatcher, () => Surface?.TurnTo(0));
         _areaBoundaryOverlay = new AreaBoundaryOverlay(areaBoundaryProvider, areaNameResolver)
         {
             IsEnabled = LocationInfo.DisplaySettings.ShowAreaBoundaries
@@ -254,6 +255,9 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
     /// </summary>
     public MapZoomIndicatorViewModel ZoomIndicator { get; }
 
+    /// <summary>地図が傾いている間だけ出す方位ボタン</summary>
+    public MapCompassViewModel Compass { get; }
+
     /// <summary>字地名の地域データが無い地域の写真を選んだときの、ダウンロードの案内と取得</summary>
     public AreaDataAcquisitionViewModel AreaDataAcquisition { get; }
 
@@ -353,6 +357,7 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
         _mapUpdateCts = null;
         LocationInfo.Clear();
         ZoomIndicator.Dispose();
+        Compass.Dispose();
         _areaBoundaryOverlay.Detach();
 
         var existingBackground = Interlocked.Exchange(ref _background, null);

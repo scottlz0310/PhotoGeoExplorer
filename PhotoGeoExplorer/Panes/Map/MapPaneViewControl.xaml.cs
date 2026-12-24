@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
@@ -20,7 +21,11 @@ namespace PhotoGeoExplorer.Panes.Map;
 
 internal sealed partial class MapPaneViewControl : UserControl, IDisposable
 {
+    // キー 1 回で変える向き（度）
+    private const double TurnStepDegrees = 15;
+
     private readonly MapExifLocationPicker _exifLocationPicker;
+    private readonly MapRotationDrag _rotationDrag;
     private IDialogService _dialogService = null!;
     private MapPaneViewModel? _viewModel;
     private XamlRoot? _observedXamlRoot;
@@ -36,6 +41,7 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
         _mapView.Element.SizeChanged += OnMapControlSizeChanged;
         MapHost.Children.Add(_mapView.Element);
         ConfigureMapHeaderCollapse();
+        _rotationDrag = new MapRotationDrag(() => _viewModel?.Surface);
         ConnectMapView();
         _exifLocationPicker = new MapExifLocationPicker(
             canPick: () => _mapView.Surface is not null,
@@ -292,6 +298,33 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
         _mapView.InputElement.PointerMoved += OnMapPointerMoved;
         _mapView.InputElement.PointerPressed += OnMapPointerPressed;
         _mapView.InputElement.PointerReleased += OnMapPointerReleased;
+
+        // キーで回せるように、Tab キーで地図へ移れるようにする。クリックでは移さない（ファイル一覧のキー操作を続けられるようにする）
+        var element = _mapView.Element;
+        element.IsTabStop = true;
+        element.UseSystemFocusVisuals = true;
+        element.AllowFocusOnInteraction = false;
+        AutomationProperties.SetName(element, LocalizationService.GetString("MapView.AutomationName"));
+        element.KeyDown += OnMapKeyDown;
+    }
+
+    private void OnMapKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        var step = e.Key switch
+        {
+            VirtualKey.Left => -TurnStepDegrees,
+            VirtualKey.Right => TurnStepDegrees,
+            _ => 0
+        };
+        if (step == 0
+            || !Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(CoreVirtualKeyStates.Down)
+            || _viewModel?.Surface is not { } surface)
+        {
+            return;
+        }
+
+        surface.TurnBy(step);
+        e.Handled = true;
     }
 
     // データ・視点・レイヤー構成のどれが変わっても保存可否を再評価する。
@@ -624,6 +657,14 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
             return;
         }
 
+        if (point.Properties.IsRightButtonPressed)
+        {
+            _rotationDrag.Begin(point.Position);
+            _mapView.InputElement.CapturePointer(e.Pointer);
+            e.Handled = true;
+            return;
+        }
+
         if (!point.Properties.IsLeftButtonPressed)
         {
             return;
@@ -651,6 +692,13 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
 
     private void OnMapPointerMoved(object sender, PointerRoutedEventArgs e)
     {
+        if (_rotationDrag.IsActive)
+        {
+            _rotationDrag.Move(e.GetCurrentPoint(_mapView.InputElement).Position);
+            e.Handled = true;
+            return;
+        }
+
         var rectangleStart = _mapRectangleStart;
         if (!_mapRectangleSelecting || _viewModel?.Surface is null || rectangleStart is null)
         {
@@ -669,6 +717,14 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
 
     private void OnMapPointerReleased(object sender, PointerRoutedEventArgs e)
     {
+        if (_rotationDrag.IsActive)
+        {
+            _rotationDrag.End();
+            _mapView.InputElement.ReleasePointerCapture(e.Pointer);
+            e.Handled = true;
+            return;
+        }
+
         if (_viewModel?.Surface is null)
         {
             return;
@@ -713,6 +769,7 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
     private void OnMapPointerCaptureLost(object sender, PointerRoutedEventArgs e)
     {
         _exifLocationPicker.HandlePointerCaptureLost();
+        _rotationDrag.End();
         AbortRectangleSelection();
     }
 

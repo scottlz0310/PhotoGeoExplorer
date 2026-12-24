@@ -54,7 +54,7 @@ internal sealed class SkiaMapView : UserControl, IMapView
         _canvas.PaintSurface += OnPaintSurface;
         _canvas.SizeChanged += OnCanvasSizeChanged;
         _canvas.Tapped += OnCanvasTapped;
-        _ = new PanZoomInputAdapter(_canvas, new MapSurfaceInputTarget(() => _surface), useSystemInertia: false);
+        _ = new PanZoomInputAdapter(_canvas, new MapSurfaceInputTarget(() => _surface), useSystemInertia: false, acceptsRotation: true);
     }
 
     public event EventHandler<MapMarker>? MarkerClicked;
