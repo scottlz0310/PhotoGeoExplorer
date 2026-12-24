@@ -31,7 +31,7 @@ internal sealed class SkiaMapSurface : IMapSurface
     private MapViewState _publishedView;
     private IReadOnlyList<MapMarker> _markers = [];
     private ISkiaMapBackground? _background;
-    private (GeoPoint Corner1, GeoPoint Corner2)? _selection;
+    private (WorldPoint Corner1, WorldPoint Corner2)? _selection;
     private double _pixelDensity = 1.0;
     private bool _showsViewCones = true;
     private AreaBoundaryLayer? _areaBoundaries;
@@ -95,7 +95,7 @@ internal sealed class SkiaMapSurface : IMapSurface
     internal ISkiaMapBackground? Background => Volatile.Read(ref _background);
 
     /// <summary>表示中の選択枠の対角の 2 点。無いときは <see langword="null"/>。</summary>
-    internal (GeoPoint Corner1, GeoPoint Corner2)? SelectionRectangle => _selection;
+    internal (WorldPoint Corner1, WorldPoint Corner2)? SelectionRectangle => _selection;
 
     public double PixelDensity
     {
@@ -315,7 +315,7 @@ internal sealed class SkiaMapSurface : IMapSurface
         NotifyIfZoomEnded(wasZooming);
     }
 
-    public void ShowSelectionRectangle(GeoPoint corner1, GeoPoint corner2)
+    public void ShowSelectionRectangle(WorldPoint corner1, WorldPoint corner2)
     {
         _selection = (corner1, corner2);
         Invalidated?.Invoke(this, EventArgs.Empty);

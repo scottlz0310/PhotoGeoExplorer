@@ -20,7 +20,7 @@ internal sealed class FakeMapSurface : IMapSurface
 
     internal List<IReadOnlyList<MapMarker>> ShowMarkersCalls { get; } = [];
 
-    internal List<(GeoPoint Corner1, GeoPoint Corner2)> SelectionRectangles { get; } = [];
+    internal List<(WorldPoint Corner1, WorldPoint Corner2)> SelectionRectangles { get; } = [];
 
     internal int ClearMarkersCount { get; private set; }
 
@@ -92,7 +92,7 @@ internal sealed class FakeMapSurface : IMapSurface
 
     public void ZoomByWheel(int wheelDelta, PanZoomPoint anchor) => Wheels.Add((wheelDelta, anchor));
 
-    public void ShowSelectionRectangle(GeoPoint corner1, GeoPoint corner2)
+    public void ShowSelectionRectangle(WorldPoint corner1, WorldPoint corner2)
         => SelectionRectangles.Add((corner1, corner2));
 
     public void ClearSelectionRectangle() => ClearSelectionRectangleCount++;

@@ -10,7 +10,13 @@ internal static class MapViewProjection
     /// 地球上の位置を、表示面上の位置へ変換する。
     /// </summary>
     internal static (double X, double Y) ToScreen(MapViewState view, GeoPoint position)
-        => ToScreen(view, new WorldPoint(WebMercator.FromLongitude(position.Longitude), WebMercator.FromLatitude(position.Latitude)));
+        => ToScreen(view, ToWorld(position));
+
+    /// <summary>
+    /// 地球上の位置を、投影座標系での位置へ変換する。緯度は Web メルカトルの上限で丸められる。
+    /// </summary>
+    internal static WorldPoint ToWorld(GeoPoint position)
+        => new(WebMercator.FromLongitude(position.Longitude), WebMercator.FromLatitude(position.Latitude));
 
     /// <summary>
     /// 投影座標系での位置を、表示面上の位置へ変換する。

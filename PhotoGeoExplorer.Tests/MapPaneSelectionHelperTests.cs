@@ -8,8 +8,8 @@ namespace PhotoGeoExplorer.Tests;
 
 public sealed class MapPaneSelectionHelperTests
 {
-    private static readonly GeoPoint LowerLeft = new(Latitude: 0, Longitude: 0);
-    private static readonly GeoPoint UpperRight = new(Latitude: 20, Longitude: 20);
+    private static readonly WorldPoint LowerLeft = World(0, 0);
+    private static readonly WorldPoint UpperRight = World(20, 20);
 
     private static readonly MapViewState NorthUp = new(true, 0, 0, 10_000, 800, 600);
 
@@ -32,9 +32,32 @@ public sealed class MapPaneSelectionHelperTests
             CreateMarker(outside.Latitude, outside.Longitude, CreatePhotoItem(@"C:\Photos\outside.jpg"))
         };
 
-        var result = MapPaneSelectionHelper.SelectPhotosInRectangle(markers, view, At(300, 280), At(500, 320));
+        var result = MapPaneSelectionHelper.SelectPhotosInRectangle(markers, view, MapViewProjection.ToWorld(view, 300, 280), MapViewProjection.ToWorld(view, 500, 320));
 
         Assert.Equal(@"C:\Photos\inside.jpg", Assert.Single(result).FilePath);
+    }
+
+    // 角が Web メルカトルの緯度の上限（地図の北端）を越えても、角は画面で引いた位置のまま
+    [Fact]
+    public void SelectPhotosInRectangleKeepsCornersBeyondTheLatitudeLimit()
+    {
+        var north = MapViewProjection.ToWorld(new GeoPoint(90, 0)).Y;
+        var view = new MapViewState(true, 0, north, 1_000, 800, 600, Bearing: 45);
+        var world = MapViewProjection.ToWorld(view, 410, 300);
+        Assert.True(world.Y < north);
+        Assert.True(MapViewProjection.ToWorld(view, 400, 200).Y > north);
+        var markers = new[]
+        {
+            CreateMarker(WebMercator.ToLatitude(world.Y), WebMercator.ToLongitude(world.X), CreatePhotoItem(@"C:\Photos\a.jpg"))
+        };
+
+        var result = MapPaneSelectionHelper.SelectPhotosInRectangle(
+            markers,
+            view,
+            MapViewProjection.ToWorld(view, 400, 200),
+            MapViewProjection.ToWorld(view, 600, 400));
+
+        Assert.Single(result);
     }
 
     [Fact]
@@ -99,8 +122,8 @@ public sealed class MapPaneSelectionHelperTests
         var result = MapPaneSelectionHelper.SelectPhotosInRectangle(
             markers,
             NorthUp,
-            new GeoPoint(latitude1, longitude1),
-            new GeoPoint(latitude2, longitude2));
+            World(latitude1, longitude1),
+            World(latitude2, longitude2));
 
         Assert.Single(result);
     }
@@ -150,6 +173,8 @@ public sealed class MapPaneSelectionHelperTests
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             MapPaneSelectionHelper.IsPointerMovementWithinThreshold(start, current, -1));
     }
+
+    private static WorldPoint World(double latitude, double longitude) => MapViewProjection.ToWorld(new GeoPoint(latitude, longitude));
 
     private static PhotoItem CreatePhotoItem(string filePath)
     {

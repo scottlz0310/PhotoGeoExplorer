@@ -26,7 +26,7 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
     private XamlRoot? _observedXamlRoot;
     private PhotoMetadata? _flyoutMetadata;
     private bool _mapRectangleSelecting;
-    private GeoPoint? _mapRectangleStart;
+    private WorldPoint? _mapRectangleStart;
     private readonly MapPaneViewLifecycle _lifecycle = new(AppLog.Info);
     private readonly IMapView _mapView = MapEngines.Current.CreateView();
 
@@ -636,15 +636,15 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
             return;
         }
 
-        var geoStart = GetGeoPosition(e);
-        if (geoStart is null)
+        var start = GetWorldPosition(e);
+        if (start is null)
         {
             return;
         }
 
         _viewModel?.Surface?.LockPan();
         _mapRectangleSelecting = true;
-        _mapRectangleStart = geoStart;
+        _mapRectangleStart = start;
         _mapView.InputElement.CapturePointer(e.Pointer);
         e.Handled = true;
     }
@@ -657,13 +657,13 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
             return;
         }
 
-        var geoEnd = GetGeoPosition(e);
-        if (geoEnd is null)
+        var end = GetWorldPosition(e);
+        if (end is null)
         {
             return;
         }
 
-        _viewModel?.Surface?.ShowSelectionRectangle(rectangleStart.Value, geoEnd.Value);
+        _viewModel?.Surface?.ShowSelectionRectangle(rectangleStart.Value, end.Value);
         e.Handled = true;
     }
 
@@ -698,14 +698,14 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
             return;
         }
 
-        var geoEnd = GetGeoPosition(e);
-        if (geoEnd is null)
+        var end = GetWorldPosition(e);
+        if (end is null)
         {
             surface?.ClearSelectionRectangle();
             return;
         }
 
-        SelectPhotosInRectangle(rectangleStart.Value, geoEnd.Value);
+        SelectPhotosInRectangle(rectangleStart.Value, end.Value);
         surface?.ClearSelectionRectangle();
         e.Handled = true;
     }
@@ -724,6 +724,17 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
         var surface = _viewModel?.Surface;
         surface?.ClearSelectionRectangle();
         surface?.RestorePan();
+    }
+
+    private WorldPoint? GetWorldPosition(PointerRoutedEventArgs e)
+    {
+        if (_viewModel?.Surface?.View is not { HasSize: true } view)
+        {
+            return null;
+        }
+
+        var screenPosition = e.GetCurrentPoint(_mapView.InputElement).Position;
+        return MapViewProjection.ToWorld(view, screenPosition.X, screenPosition.Y);
     }
 
     private GeoPoint? GetGeoPosition(PointerRoutedEventArgs e)
@@ -745,7 +756,7 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
         GC.SuppressFinalize(this);
     }
 
-    private void SelectPhotosInRectangle(GeoPoint corner1, GeoPoint corner2)
+    private void SelectPhotosInRectangle(WorldPoint corner1, WorldPoint corner2)
     {
         if (_viewModel?.Surface is not { } surface)
         {

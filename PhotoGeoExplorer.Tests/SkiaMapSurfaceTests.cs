@@ -459,8 +459,8 @@ public sealed class SkiaMapSurfaceTests
         var invalidated = 0;
         surface.Invalidated += (_, _) => invalidated++;
 
-        surface.ShowSelectionRectangle(new GeoPoint(1, 2), new GeoPoint(3, 4));
-        Assert.Equal((new GeoPoint(1, 2), new GeoPoint(3, 4)), surface.SelectionRectangle);
+        surface.ShowSelectionRectangle(new WorldPoint(1, 2), new WorldPoint(3, 4));
+        Assert.Equal((new WorldPoint(1, 2), new WorldPoint(3, 4)), surface.SelectionRectangle);
 
         surface.ClearSelectionRectangle();
         surface.ClearSelectionRectangle();

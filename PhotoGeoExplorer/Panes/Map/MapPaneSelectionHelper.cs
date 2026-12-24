@@ -11,12 +11,13 @@ internal static class MapPaneSelectionHelper
     /// <summary>
     /// 対角の 2 点で囲んだ、画面に見えている矩形（境界を含む）の中にあるマーカーの写真を、重複なく返す。
     /// 地図が傾いていると緯度・経度の範囲とは一致しないので、画面上の位置で比べる。
+    /// 角は投影座標系で受ける。緯度経度にすると Web メルカトルの上限で丸められ、傾いた地図では角が画面の斜めにずれる。
     /// </summary>
     public static IReadOnlyList<PhotoItem> SelectPhotosInRectangle(
         IEnumerable<MapMarker>? markers,
         MapViewState view,
-        GeoPoint corner1,
-        GeoPoint corner2)
+        WorldPoint corner1,
+        WorldPoint corner2)
     {
         if (markers is null)
         {

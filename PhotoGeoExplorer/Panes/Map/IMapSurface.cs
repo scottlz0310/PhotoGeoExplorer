@@ -84,7 +84,7 @@ internal interface IMapSurface : IDisposable
     void ZoomByWheel(int wheelDelta, PanZoomPoint anchor);
 
     /// <summary>矩形選択の枠（対角の 2 点）を表示する。表示中なら置き換える。</summary>
-    void ShowSelectionRectangle(GeoPoint corner1, GeoPoint corner2);
+    void ShowSelectionRectangle(WorldPoint corner1, WorldPoint corner2);
 
     /// <summary>矩形選択の枠を消す。表示していなければ何もしない。</summary>
     void ClearSelectionRectangle();
