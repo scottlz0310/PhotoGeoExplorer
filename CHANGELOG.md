@@ -6,6 +6,7 @@
 
 ### Added
 
+- 導入済みの地域データ（国勢調査 小地域）を使い、字地名の境界を地図に重ねて表示できるようにした。ズーム 14 以上で表示範囲の境界を描き、写真を 1 枚選んでいるときは撮影位置の小地域を強調する。地図の見出しの区画アイコンのチェックボックスか設定の「地図」で切り替えられ（既定はオフ）、地図画像の保存にも出典とともに含まれる。境界の表示のために通信はしない (#476)。
 - 共有 lint（`scottlz0310/.github` の `workflow-lint` と `data-lint`）を、commit 時（lefthook）と CI に導入した。ワークフローの構文と意味、JSON / YAML の構文を検査する。
 - `.gitattributes` を追加し、改行を LF に固定した（Windows でも作業ツリーを LF でチェックアウトする）。`.editorconfig` に `end_of_line = lf` を指定し、`dotnet format` も LF を期待するようにした。Microsoft Store の提出用 CSV（`PhotoGeoExplorer/Assets/propose/listingData-*.csv`）は、Partner Center の要件のため CRLF でチェックアウトする。
 

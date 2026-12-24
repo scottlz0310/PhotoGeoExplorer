@@ -175,6 +175,11 @@
                             Content="撮影方向を地図に表示"
                             IsChecked="{Binding MapHeader.ShowShotDirection, Mode=TwoWay}"
                             AutomationProperties.AutomationId="SettingsMapShotDirection" />
+                        <CheckBox
+                            x:Uid="SettingsPaneMapAreaBoundaries"
+                            Content="字地名の境界を地図に表示"
+                            IsChecked="{Binding MapHeader.ShowAreaBoundaries, Mode=TwoWay}"
+                            AutomationProperties.AutomationId="SettingsMapAreaBoundaries" />
 
                         <!-- 地図ヘッダーの表示項目 -->
                         <TextBlock

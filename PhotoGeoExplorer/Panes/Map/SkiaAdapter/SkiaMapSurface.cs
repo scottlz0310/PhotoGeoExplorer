@@ -34,6 +34,7 @@ internal sealed class SkiaMapSurface : IMapSurface
     private (GeoPoint Corner1, GeoPoint Corner2)? _selection;
     private double _pixelDensity = 1.0;
     private bool _showsViewCones = true;
+    private AreaBoundaryLayer? _areaBoundaries;
     private bool _panSuspended;
     private bool _flingBlocked;
     private bool _pinching;
@@ -114,6 +115,36 @@ internal sealed class SkiaMapSurface : IMapSurface
 
             _showsViewCones = value;
             Invalidated?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    public AreaBoundaryLayer? AreaBoundaries
+    {
+        get => _areaBoundaries;
+        set
+        {
+            if (ReferenceEquals(_areaBoundaries, value))
+            {
+                return;
+            }
+
+            _areaBoundaries = value;
+            Invalidated?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>いま地図に出す帰属表示。背景がまだ無いときは <see langword="null"/>。</summary>
+    internal MapBackgroundDescriptor? Attribution
+    {
+        get
+        {
+            if (Background is not { } background)
+            {
+                return null;
+            }
+
+            var descriptor = MapBackgroundCatalog.Get(background.SourceType);
+            return _areaBoundaries is null ? descriptor : descriptor.WithAreaBoundaries();
         }
     }
 

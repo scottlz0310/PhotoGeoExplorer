@@ -194,7 +194,8 @@ public sealed class SettingsCoordinatorTests : IDisposable
             ShowMapHeaderCoordinates = false,
             ShowMapHeaderZoom = false,
             MapHeaderIncludePrefecture = true,
-            ShowMapShotDirection = false
+            ShowMapShotDirection = false,
+            ShowMapAreaBoundaries = true
         };
         await context.SettingsService.SaveAsync(persisted).ConfigureAwait(true);
 
@@ -208,6 +209,7 @@ public sealed class SettingsCoordinatorTests : IDisposable
         Assert.False(display.ShowZoom);
         Assert.True(display.IncludePrefecture);
         Assert.False(display.ShowShotDirection);
+        Assert.True(display.ShowAreaBoundaries);
     }
 
     [Theory]
@@ -272,6 +274,7 @@ public sealed class SettingsCoordinatorTests : IDisposable
         Assert.True(saved.ShowMapHeaderZoom);
         Assert.False(saved.MapHeaderIncludePrefecture);
         Assert.True(saved.ShowMapShotDirection);
+        Assert.False(saved.ShowMapAreaBoundaries);
     }
 
     [Fact]
@@ -285,6 +288,7 @@ public sealed class SettingsCoordinatorTests : IDisposable
         context.Coordinator.MapHeaderDisplay.ShowZoom = false;
         context.Coordinator.MapHeaderDisplay.IncludePrefecture = true;
         context.Coordinator.MapHeaderDisplay.ShowShotDirection = false;
+        context.Coordinator.MapHeaderDisplay.ShowAreaBoundaries = true;
 
         context.Debounce.Elapse();
         var saved = await WaitForSavedSettingsAsync(context, settings => settings.MapHeaderIncludePrefecture).ConfigureAwait(true);
@@ -295,6 +299,7 @@ public sealed class SettingsCoordinatorTests : IDisposable
         Assert.False(saved.ShowMapHeaderZoom);
         Assert.True(saved.MapHeaderIncludePrefecture);
         Assert.False(saved.ShowMapShotDirection);
+        Assert.True(saved.ShowMapAreaBoundaries);
     }
 
     [Fact]

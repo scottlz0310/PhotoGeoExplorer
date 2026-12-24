@@ -35,16 +35,33 @@ internal sealed class PrefectureLocator : IPrefectureLocator
     public IReadOnlyList<string> FindCandidates(double latitude, double longitude)
     {
         var coordinate = new Coordinate(longitude, latitude);
-        var nearby = _index.Value.Query(new Envelope(coordinate));
+        return FindCandidates(
+            new Envelope(coordinate),
+            factory => factory.CreatePoint(coordinate),
+            static (polygon, point) => polygon.Covers(point));
+    }
+
+    public IReadOnlyList<string> FindCandidates(Envelope area)
+        => FindCandidates(
+            area,
+            factory => factory.ToGeometry(area),
+            static (polygon, rectangle) => polygon.Intersects(rectangle));
+
+    private List<string> FindCandidates(
+        Envelope searchArea,
+        Func<GeometryFactory, Geometry> createTarget,
+        Func<IPreparedGeometry, Geometry, bool> matches)
+    {
+        var nearby = _index.Value.Query(searchArea);
         if (nearby.Count == 0)
         {
             return [];
         }
 
-        var point = nearby[0].Polygon.Geometry.Factory.CreatePoint(coordinate);
+        var target = createTarget(nearby[0].Polygon.Geometry.Factory);
         return nearby
-            .Where(area => area.Polygon.Covers(point))
-            .Select(area => area.Code)
+            .Where(prefecture => matches(prefecture.Polygon, target))
+            .Select(prefecture => prefecture.Code)
             .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal)
             .ToList();

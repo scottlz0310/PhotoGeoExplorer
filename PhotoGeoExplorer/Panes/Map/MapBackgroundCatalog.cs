@@ -33,6 +33,7 @@ internal enum MapBackgroundKind
 /// <param name="RequiresMapboxAccessToken">Mapbox のアクセストークンがないと表示できない</param>
 /// <param name="ShowsMapboxLogo">帰属表示に Mapbox のロゴが必須</param>
 /// <param name="ImagerySource">合成の背景で、下に敷く航空写真（ラスタ）の背景</param>
+/// <param name="ShowsAreaBoundaries">字地名の境界を重ねていて、その出典を先頭の行に足している（<see cref="WithAreaBoundaries"/> で作る）</param>
 /// <param name="RoadNamePriority">OpenFreeMap の描き方を、施設名より道路名を優先するものにする（タイルは OpenFreeMap と共有する）</param>
 internal sealed record MapBackgroundDescriptor(
     MapTileSourceType Type,
@@ -43,7 +44,8 @@ internal sealed record MapBackgroundDescriptor(
     bool ShowsMapboxLogo = false,
     bool RequiresJapanMapSources = false,
     MapTileSourceType? ImagerySource = null,
-    bool RoadNamePriority = false)
+    bool RoadNamePriority = false,
+    bool ShowsAreaBoundaries = false)
 {
     internal string DisplayName => LocalizationService.GetString(DisplayNameKey);
 
@@ -55,19 +57,33 @@ internal sealed record MapBackgroundDescriptor(
     {
         get
         {
-            if (RequiresJapanMapSources)
-            {
-                return Enumerable.Repeat(1, AttributionLinks.Count).ToArray();
-            }
-
-            if (ImagerySource is { } imagery)
-            {
-                var imageryCount = MapBackgroundCatalog.Get(imagery).AttributionLinks.Count;
-                return [imageryCount, AttributionLinks.Count - imageryCount];
-            }
-
-            return [AttributionLinks.Count];
+            var overlayCount = ShowsAreaBoundaries ? MapAttribution.AreaBoundaryLinks.Count : 0;
+            return [.. Enumerable.Repeat(1, overlayCount), .. GetBackgroundRows(AttributionLinks.Count - overlayCount)];
         }
+    }
+
+    /// <summary>
+    /// 字地名の境界を重ねたときの定義を返す。描画・押せる範囲・必要な大きさは、背景の帰属表示と同じ計算で決まる
+    /// </summary>
+    internal MapBackgroundDescriptor WithAreaBoundaries()
+        => ShowsAreaBoundaries
+            ? this
+            : this with { ShowsAreaBoundaries = true, AttributionLinks = [.. MapAttribution.AreaBoundaryLinks, .. AttributionLinks] };
+
+    private int[] GetBackgroundRows(int linkCount)
+    {
+        if (RequiresJapanMapSources)
+        {
+            return Enumerable.Repeat(1, linkCount).ToArray();
+        }
+
+        if (ImagerySource is { } imagery)
+        {
+            var imageryCount = MapBackgroundCatalog.Get(imagery).AttributionLinks.Count;
+            return [imageryCount, linkCount - imageryCount];
+        }
+
+        return [linkCount];
     }
 }
 

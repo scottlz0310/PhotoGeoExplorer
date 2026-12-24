@@ -103,6 +103,8 @@ internal sealed class FakeMapSurface : IMapSurface
 
     public bool ShowsViewCones { get; set; } = true;
 
+    public AreaBoundaryLayer? AreaBoundaries { get; set; }
+
     internal List<IMapBackground> ReplacedBackgrounds { get; } = [];
 
 

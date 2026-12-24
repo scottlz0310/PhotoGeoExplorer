@@ -8,4 +8,19 @@ internal readonly record struct GeoExtent(double MinX, double MinY, double MaxX,
     /// <summary>辺が接するだけの範囲は重なりとみなさない。</summary>
     public bool Intersects(GeoExtent other)
         => MinX < other.MaxX && MaxX > other.MinX && MinY < other.MaxY && MaxY > other.MinY;
+
+    public bool Contains(GeoExtent other)
+        => other.MinX >= MinX && other.MaxX <= MaxX && other.MinY >= MinY && other.MaxY <= MaxY;
+
+    /// <summary>
+    /// 表示面に写る範囲を返す。大きさが確定する前の視点では、結果を信用しない。
+    /// </summary>
+    /// <param name="view">視点</param>
+    /// <param name="marginRatio">上下左右へ広げる量（表示面の幅・高さに対する割合）</param>
+    internal static GeoExtent FromView(MapViewState view, double marginRatio = 0)
+    {
+        var halfWidth = view.WidthDip * view.Resolution * (0.5 + marginRatio);
+        var halfHeight = view.HeightDip * view.Resolution * (0.5 + marginRatio);
+        return new GeoExtent(view.CenterX - halfWidth, view.CenterY - halfHeight, view.CenterX + halfWidth, view.CenterY + halfHeight);
+    }
 }

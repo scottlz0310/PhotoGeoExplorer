@@ -35,6 +35,7 @@ internal sealed class SkiaMapView : UserControl, IMapView
     private readonly SKXamlCanvas _canvas = new();
     private readonly SKPaint _selectionFillPaint = new() { Color = SelectionFill, IsAntialias = true };
     private readonly SKPaint _selectionOutlinePaint = new() { Color = SelectionOutline, IsStroke = true, IsAntialias = true };
+    private readonly SkiaAreaBoundaryRenderer _areaBoundaryRenderer = new();
     private readonly SkiaMarkerRenderer _markerRenderer = new();
     private readonly SkiaAttributionRenderer _attributionRenderer = new();
     private readonly FrameRepaintCoalescer _repaint;
@@ -167,8 +168,8 @@ internal sealed class SkiaMapView : UserControl, IMapView
         var position = e.GetPosition(_canvas);
 
         // 帰属表示は地図の最前面にあるので、マーカーより先に判定する
-        if (surface.Background is { } background
-            && MapAttributionHitTester.FindUrl(MapBackgroundCatalog.Get(background.SourceType), surface.View, position.X, position.Y) is { } url)
+        if (surface.Attribution is { } attribution
+            && MapAttributionHitTester.FindUrl(attribution, surface.View, position.X, position.Y) is { } url)
         {
             _ = LaunchAttributionLinkAsync(url);
             return;
@@ -222,6 +223,7 @@ internal sealed class SkiaMapView : UserControl, IMapView
             canvas.Clear();
         }
 
+        _areaBoundaryRenderer.Draw(canvas, view, surface.AreaBoundaries);
         if (surface.ShowsViewCones)
         {
             SkiaViewConeRenderer.Draw(canvas, view, surface.Markers);
@@ -229,9 +231,9 @@ internal sealed class SkiaMapView : UserControl, IMapView
 
         _markerRenderer.Draw(canvas, view, surface.Markers);
         DrawSelection(canvas, surface, view, density);
-        if (surface.Background is { } attributed && view.HasSize)
+        if (surface.Attribution is { } attribution && view.HasSize)
         {
-            _attributionRenderer.Draw(canvas, view, MapBackgroundCatalog.Get(attributed.SourceType));
+            _attributionRenderer.Draw(canvas, view, attribution);
         }
 
         canvas.Restore();

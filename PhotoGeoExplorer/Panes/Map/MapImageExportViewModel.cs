@@ -28,13 +28,15 @@ internal sealed record MapImageBackgroundChoice(string Label, MapBackgroundReque
 /// <param name="PixelDensity">表示倍率（物理ピクセル／論理ピクセル）</param>
 /// <param name="Markers">表示中の写真ピン</param>
 /// <param name="ShowsViewCones">撮影方向の扇形を表示しているか</param>
+/// <param name="LoadAreaBoundaries">字地名の境界の取得。境界の表示がオフのときは <see langword="null"/></param>
 internal sealed record MapImageExportSource(
     IReadOnlyList<MapImageBackgroundChoice> Backgrounds,
     MapTileSourceType DisplayedSource,
     MapViewState View,
     double PixelDensity,
     IReadOnlyList<MapMarker> Markers,
-    bool ShowsViewCones = false);
+    bool ShowsViewCones = false,
+    AreaBoundaryLoader? LoadAreaBoundaries = null);
 
 /// <summary>
 /// 保存ダイアログを出し、保存へ進むときに <see langword="true"/> を返す
@@ -400,10 +402,7 @@ internal sealed class MapImageExportViewModel : BindableBase, IAsyncDisposable
         var plan = _exporter.Plan(request);
         InvalidatePreview();
         RetryVisibility = Visibility.Collapsed;
-        StatusText = _currentViewEnlarged && plan.Problem == MapImageExportProblem.None
-            ? Describe(plan) + Environment.NewLine
-                + LocalizationService.Format("MapImageExport.Status.SizeEnlarged", ToPixels(_width), ToPixels(_height))
-            : Describe(plan);
+        ShowPlan(plan);
         if (plan.Problem != MapImageExportProblem.None)
         {
             IsRendering = false;
@@ -415,6 +414,44 @@ internal sealed class MapImageExportViewModel : BindableBase, IAsyncDisposable
         _previewCts = cts;
         IsRendering = true;
         _previewTask = RenderPreviewAsync(_previewTask, request, delay, cts);
+    }
+
+    private void ShowPlan(MapImageExportPlan plan)
+        => StatusText = _currentViewEnlarged && plan.Problem == MapImageExportProblem.None
+            ? Describe(plan) + Environment.NewLine
+                + LocalizationService.Format("MapImageExport.Status.SizeEnlarged", ToPixels(_width), ToPixels(_height))
+            : Describe(plan);
+
+    /// <summary>
+    /// 画像の範囲の境界を取得して条件に加える。境界があるときだけ出典が増えるため、必要な大きさは取得してから調べ直す
+    /// </summary>
+    /// <returns>描く条件。出典が入らないなどで画像を作れないときは <see langword="null"/></returns>
+    private async Task<MapImageExportRequest?> AddAreaBoundariesAsync(MapImageExportRequest request, CancellationToken cancellationToken)
+    {
+        if (_source.LoadAreaBoundaries is not { } load
+            || await load(request.ToView(), cancellationToken).ConfigureAwait(true) is not { } boundaries)
+        {
+            return request;
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        request = request with { AreaBoundaries = boundaries };
+        var plan = _exporter.Plan(request);
+        if (plan.Problem == MapImageExportProblem.AttributionDoesNotFit && _sizeIndex == CurrentViewSizeIndex)
+        {
+            _currentViewEnlarged = true;
+            SetProperty(ref _width, Math.Max(_width, plan.MinimumPixelWidth), nameof(Width));
+            SetProperty(ref _height, Math.Max(_height, plan.MinimumPixelHeight), nameof(Height));
+
+            // 広げた分の範囲にも境界を描く
+            request = request with { PixelWidth = ToPixels(_width), PixelHeight = ToPixels(_height) };
+            request = request with { AreaBoundaries = await load(request.ToView(), cancellationToken).ConfigureAwait(true) };
+            cancellationToken.ThrowIfCancellationRequested();
+            plan = _exporter.Plan(request);
+        }
+
+        ShowPlan(plan);
+        return plan.Problem == MapImageExportProblem.None ? request : null;
     }
 
     private async Task RenderPreviewAsync(
@@ -429,7 +466,13 @@ internal sealed class MapImageExportViewModel : BindableBase, IAsyncDisposable
             await previous.ConfigureAwait(true);
             await _delay(delay, cts.Token).ConfigureAwait(true);
 
-            using var stream = await _exporter.RenderPngAsync(request, cts.Token).ConfigureAwait(true);
+            if (await AddAreaBoundariesAsync(request, cts.Token).ConfigureAwait(true) is not { } prepared)
+            {
+                PreviewPng = null;
+                return;
+            }
+
+            using var stream = await _exporter.RenderPngAsync(prepared, cts.Token).ConfigureAwait(true);
             using var buffer = new MemoryStream();
             await stream.CopyToAsync(buffer, cts.Token).ConfigureAwait(true);
             cts.Token.ThrowIfCancellationRequested();

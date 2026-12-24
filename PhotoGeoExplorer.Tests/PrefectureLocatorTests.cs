@@ -40,6 +40,21 @@ public class PrefectureLocatorTests
         Assert.Equal(expected, string.Join(',', locator.FindCandidates(latitude, longitude)));
     }
 
+    [Theory]
+    // 1 つの県の中、県境をまたぐ範囲、県を丸ごと含む範囲
+    [InlineData(139.2, 139.5, "01")]
+    [InlineData(139.5, 140.5, "01,02")]
+    [InlineData(130.0, 160.0, "01,02")]
+    // 飛び地だけにかかる範囲と、外接矩形には入るが県にはかからない範囲
+    [InlineData(149.5, 150.5, "02")]
+    [InlineData(145.0, 146.0, "")]
+    public void FindCandidatesReturnsThePrefecturesIntersectingTheArea(double west, double east, string expected)
+    {
+        var locator = new PrefectureLocator(() => new StringReader(SyntheticData));
+
+        Assert.Equal(expected, string.Join(',', locator.FindCandidates(new NetTopologySuite.Geometries.Envelope(west, east, 35.4, 35.6))));
+    }
+
     [Fact]
     public void DataIsLoadedOnceOnTheFirstSearch()
     {

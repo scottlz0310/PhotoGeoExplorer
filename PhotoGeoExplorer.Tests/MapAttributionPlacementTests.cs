@@ -72,8 +72,15 @@ public sealed class MapAttributionPlacementTests
     [Theory]
     [MemberData(nameof(AllBackgrounds))]
     public void AttributionFitsTheRequiredSizeWithoutOverlap(int type)
+        => AssertFitsWithoutOverlap(MapBackgroundCatalog.Get((MapTileSourceType)type));
+
+    [Theory]
+    [MemberData(nameof(AllBackgrounds))]
+    public void AttributionWithAreaBoundariesFitsTheRequiredSizeWithoutOverlap(int type)
+        => AssertFitsWithoutOverlap(MapBackgroundCatalog.Get((MapTileSourceType)type).WithAreaBoundaries());
+
+    private static void AssertFitsWithoutOverlap(MapBackgroundDescriptor descriptor)
     {
-        var descriptor = MapBackgroundCatalog.Get((MapTileSourceType)type);
         var (width, height) = MapAttributionLayout.GetRequiredSize(descriptor);
 
         var boxes = MapAttributionLayout.PlaceLinks(descriptor)
