@@ -531,8 +531,9 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
         var generation = ++_selectionGeneration;
 
         // 前の選択の撮影位置情報を、新しい選択のメタデータ読み込みを待つ前に消す。
-        // 読み込み中に前の写真の座標が表示・コピーできる状態を残さない
+        // 読み込み中に、前の写真の座標を表示・コピーしたり、前の写真の撮影方向へ回したりできる状態を残さない
         LocationInfo.Clear();
+        ShotDirection.Direction = null;
         _areaBoundaryOverlay.SetPhotoLocation(null);
 
         // 既存の更新をキャンセル
@@ -549,7 +550,6 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
         var imageItems = selectedItems.Where(item => !item.IsFolder).ToList();
         if (imageItems.Count == 0)
         {
-            ShotDirection.Direction = null;
             // await 中に Cleanup() が走り破棄されている可能性があるため、ここで現在のフィールドを再取得する
             if (_surface is { } surfaceAfterCancel)
             {

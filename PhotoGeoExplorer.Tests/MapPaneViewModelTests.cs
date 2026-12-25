@@ -1013,6 +1013,47 @@ ext{index}.jpg", isFolder: false))
     }
 
     [Theory]
+    [InlineData(1, 200)]
+    [InlineData(2, 0)]
+    public async Task ThePreviousShotDirectionCannotBeUsedWhileTheNextSelectionLoads(int nextPhotoCount, double expectedBearing)
+    {
+        var service = new ControlledLoadMapPaneService();
+        var viewModel = new MapPaneViewModel(service);
+#pragma warning disable CA2000 // ownership is transferred to viewModel and disposed via viewModel.Cleanup.
+        var surface = SetMapInitializedForTest(viewModel);
+#pragma warning restore CA2000 // ownership is transferred to viewModel and disposed via viewModel.Cleanup.
+        surface.SetSize(800, 600);
+        var next = Enumerable.Range(0, nextPhotoCount)
+            .Select(index => CreateListItem($@"C:\Photos\next{index}.jpg", isFolder: false))
+            .ToArray();
+
+        try
+        {
+            var first = viewModel.UpdateMarkersFromSelectionAsync([CreateListItem(@"C:\Photos\a.jpg", isFolder: false)]);
+            service.CompleteLoad(0, 35.0, 139.0, new ShotDirection(30, ShotDirectionReference.TrueNorth, 60));
+            await first.ConfigureAwait(true);
+            Assert.Equal(Microsoft.UI.Xaml.Visibility.Visible, viewModel.ShotDirection.Visibility);
+
+            // 次の選択のメタデータ読み込みを保留する
+            var second = viewModel.UpdateMarkersFromSelectionAsync(next);
+            await service.WaitForLoadAsync(1).ConfigureAwait(true);
+
+            Assert.Equal(Microsoft.UI.Xaml.Visibility.Collapsed, viewModel.ShotDirection.Visibility);
+            viewModel.ShotDirection.ToggleCommand.Execute(null);
+            Assert.Equal(0, surface.TargetBearing);
+
+            service.CompleteLoad(1, 35.0, 139.0, new ShotDirection(200, ShotDirectionReference.TrueNorth, 60));
+            await second.ConfigureAwait(true);
+            viewModel.ShotDirection.ToggleCommand.Execute(null);
+            Assert.Equal(expectedBearing, surface.TargetBearing);
+        }
+        finally
+        {
+            viewModel.Cleanup();
+        }
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public void TheMapFollowsTheShotDirectionSetting(bool initiallyShown)
@@ -1525,10 +1566,10 @@ ext{index}.jpg", isFolder: false))
 
         public Task WaitForLoadAsync(int index) => GetLoad(index).Started.Task;
 
-        public void CompleteLoad(int index, double latitude, double longitude)
+        public void CompleteLoad(int index, double latitude, double longitude, ShotDirection? shotDirection = null)
         {
             var load = GetLoad(index);
-            var metadata = new PhotoMetadata(DateTimeOffset.UtcNow, null, null, latitude, longitude);
+            var metadata = new PhotoMetadata(DateTimeOffset.UtcNow, null, null, latitude, longitude, shotDirection: shotDirection);
             load.Completion.TrySetResult(load.Items!.Select(item => (item, (PhotoMetadata?)metadata)).ToArray());
         }
 

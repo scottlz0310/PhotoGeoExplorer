@@ -47,7 +47,10 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
         ConnectMapView();
         _viewConeHover = new MapViewConeHover(
             _mapView.InputElement,
-            (x, y) => _exifLocationPicker?.IsPicking != true && _viewModel?.Surface?.HitsViewCone(x, y) == true,
+            // 次の写真を読み込んでいる間は、前の写真の扇形が残っていても押せない
+            (x, y) => _exifLocationPicker?.IsPicking != true
+                && _viewModel is { ShotDirection.Direction: not null, Surface: { } surface }
+                && surface.HitsViewCone(x, y),
             () => _viewModel?.ShotDirection.ActionText ?? string.Empty,
             cursor => ProtectedCursor = cursor);
         _exifLocationPicker = new MapExifLocationPicker(
