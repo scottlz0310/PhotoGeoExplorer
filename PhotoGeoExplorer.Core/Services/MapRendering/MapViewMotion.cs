@@ -3,7 +3,7 @@ using PhotoGeoExplorer.Services.PanZoom;
 namespace PhotoGeoExplorer.Services.MapRendering;
 
 /// <summary>
-/// 視点（<see cref="MapViewport"/>）を、時間をかけて動かす（#389 順序 6）。ドラッグの終わりの慣性と、ホイールのズームの補間を 1 つずつ持ち、
+/// 視点（<see cref="MapViewport"/>）を、時間をかけて動かす（#389 順序 6）。ドラッグの終わりの慣性と、ホイールのズーム・向きの補間を 1 つずつ持ち、
 /// 描画の周期のたびに <see cref="Advance"/> を呼ぶと、その時刻の視点を反映する。
 /// </summary>
 /// <remarks>
@@ -14,6 +14,9 @@ internal sealed class MapViewMotion
 {
     /// <summary>慣性で滑る時間の上限。</summary>
     internal static readonly TimeSpan FlingMaxDuration = TimeSpan.FromMilliseconds(1000);
+
+    /// <summary>向きを変える補間の長さ。</summary>
+    internal static readonly TimeSpan TurnDuration = TimeSpan.FromMilliseconds(250);
 
     private readonly MapViewport _viewport;
     private readonly TimeProvider _timeProvider;
@@ -32,11 +35,11 @@ internal sealed class MapViewMotion
         _wheel = new WheelZoomPlanner(timeProvider, TimeSpan.FromMilliseconds(WheelZoomPlanner.DefaultAnimationMilliseconds));
     }
 
-    /// <summary>慣性またはホイールの補間が動いているか。</summary>
+    /// <summary>慣性または補間が動いているか。</summary>
     internal bool IsRunning => _fling is not null || _transition is not null;
 
-    /// <summary>ホイールのズームの補間の行き先。補間していなければ <see langword="null"/>（慣性は、拡大・縮小しない）。</summary>
-    internal MapViewPose? ZoomTarget => _transition?.End;
+    /// <summary>ホイールのズームや向きの補間の行き先。補間していなければ <see langword="null"/>（慣性は、拡大・縮小しない）。</summary>
+    internal MapViewPose? TransitionTarget => _transition?.End;
 
     /// <summary>
     /// 慣性で滑らせる。速さが小さければ何もしない。動いていたものは止める。
@@ -73,27 +76,56 @@ internal sealed class MapViewMotion
             return false;
         }
 
+        var bearing = _transition?.End.Bearing ?? view.Bearing;
         var target = _wheel.NextResolution(wheelDelta, view.Resolution, _viewport.Levels, _viewport.MinResolution, _viewport.MaxResolution);
         if (target == view.Resolution)
         {
-            // 補間の開始直後に逆向きへ回して、目標がいまの解像度に戻った。相殺したので、走っている補間はここで止める
+            // 補間の開始直後に逆向きへ回して、目標がいまの解像度に戻った。相殺したので、走っている拡大・縮小はここで止める。
+            // 向きを変えている途中なら、半端な向きで止まらないように、向きだけ続ける
+            _transition = null;
+            return bearing != view.Bearing && StartTurn(bearing);
+        }
+
+        var zoomed = MapViewProjection.PlaceAt(
+            view with { Resolution = target, Bearing = bearing },
+            _viewport.ScreenToWorld(anchor.X, anchor.Y),
+            anchor.X,
+            anchor.Y);
+        StartTransition(view, ToPose(zoomed), TimeSpan.FromMilliseconds(WheelZoomPlanner.DefaultAnimationMilliseconds));
+        return true;
+    }
+
+    /// <summary>
+    /// 画面の上にする方位（度）まで、表示面の中心のまわりに補間つきで回す。ホイールの補間の途中なら、その行き先の中心と解像度を引き継ぐ。
+    /// </summary>
+    /// <returns>補間を始めたとき true。大きさが未確定か、行き先がいまの視点と同じときは false</returns>
+    internal bool StartTurn(double bearing)
+    {
+        var view = _viewport.View;
+        if (!view.HasSize)
+        {
+            return false;
+        }
+
+        var end = (_transition?.End ?? ToPose(view)) with { Bearing = MapViewProjection.NormalizeBearing(bearing) };
+        if (end == ToPose(view))
+        {
             _transition = null;
             return false;
         }
 
-        var (anchorX, anchorY) = _viewport.ScreenToWorld(anchor.X, anchor.Y);
-        var ratio = target / view.Resolution;
-        _fling = null;
-        _transition = new ViewTransition(
-            new MapViewPose(view.CenterX, view.CenterY, view.Resolution),
-            new MapViewPose(
-                anchorX - ((anchorX - view.CenterX) * ratio),
-                anchorY - ((anchorY - view.CenterY) * ratio),
-                target),
-            TimeSpan.FromMilliseconds(WheelZoomPlanner.DefaultAnimationMilliseconds));
-        _startTimestamp = _timeProvider.GetTimestamp();
+        StartTransition(view, end, TurnDuration);
         return true;
     }
+
+    private void StartTransition(MapViewState view, MapViewPose end, TimeSpan duration)
+    {
+        _fling = null;
+        _transition = new ViewTransition(ToPose(view), end, duration);
+        _startTimestamp = _timeProvider.GetTimestamp();
+    }
+
+    private static MapViewPose ToPose(MapViewState view) => new(view.CenterX, view.CenterY, view.Resolution, view.Bearing);
 
     /// <summary>
     /// 動いているものを、その場で止める。視点は動かさない。ホイールの次のノッチは、前の目標でなく、いまの解像度から数える。
@@ -115,6 +147,7 @@ internal sealed class MapViewMotion
         {
             var elapsed = _timeProvider.GetElapsedTime(_startTimestamp);
             var pose = transition.At(elapsed);
+            _viewport.SetBearing(pose.Bearing);
             _viewport.SetView(pose.CenterX, pose.CenterY, pose.Resolution);
             if (elapsed < transition.Duration)
             {

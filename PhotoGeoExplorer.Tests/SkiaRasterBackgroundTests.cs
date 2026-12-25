@@ -184,6 +184,27 @@ public sealed class SkiaRasterBackgroundTests
         Assert.Equal(SKColors.Red, bitmap.GetPixel(128, 128));
     }
 
+    // 90 度から 0 度へ戻す途中の 45 度では、両端の向きでは見えないタイルが隅に見える
+    [Fact]
+    public void WhileTurningRequestsTheTilesOfBothTheCurrentAndTheDestinationBearing()
+    {
+        var fetched = new List<TileKey>();
+        using var background = CreateImmediate(_ => SolidPng(SKColors.Red), fetched);
+        var destination = new MapViewState(true, 0, 0, WebMercator.ZoomZeroResolution / 1024, 1024, 1024);
+        var halfway = destination with { Bearing = 45 };
+        using var bitmap = new SKBitmap(1024, 1024);
+        using var canvas = new SKCanvas(bitmap);
+
+        background.Draw(canvas, halfway, 1.0, new MapZooming(destination));
+
+        var planner = new RasterTilePlanner(0, 19);
+        var atHalfway = planner.Plan(halfway, _ => false).Requests;
+        var atDestination = planner.Plan(destination, _ => false).Requests;
+        Assert.NotEmpty(atHalfway.Except(atDestination));
+        Assert.Equal(atHalfway.Union(atDestination).ToHashSet(), fetched.ToHashSet());
+        Assert.Equal(fetched.Count, fetched.Distinct().Count());
+    }
+
     [Fact]
     public void RaisesFrameRenderedOnlyForTheFirstCompletePaintOfAView()
     {

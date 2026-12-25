@@ -12,7 +12,8 @@ internal interface IPanZoomTarget
     /// <param name="scaleFactor">倍率の変化</param>
     /// <param name="translationX">X の移動量</param>
     /// <param name="translationY">Y の移動量</param>
-    void Manipulate(PanZoomPoint pivot, double scaleFactor, double translationX, double translationY);
+    /// <param name="rotation">回転（度。時計回りが正）。回転を受けない入力アダプタでは 0</param>
+    void Manipulate(PanZoomPoint pivot, double scaleFactor, double translationX, double translationY, double rotation);
 
     /// <summary>ジェスチャーが終わった（指やボタンが離れた。OS の慣性を使う場合は、慣性の終了）。</summary>
     void CompleteManipulation();

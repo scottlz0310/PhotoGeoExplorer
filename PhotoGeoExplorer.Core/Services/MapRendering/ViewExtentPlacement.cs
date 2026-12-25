@@ -32,6 +32,15 @@ internal static class ViewExtentPlacement
         return new ScreenRect(x - halfWidth, y - halfHeight, x + halfWidth, y + halfHeight);
     }
 
+    /// <summary>
+    /// 中心のまわりにどれだけ回しても、画面の隅が欠けない大きさ（対角線を一辺とする正方形）の視点。回転中の画像に使う。
+    /// </summary>
+    public static MapViewState CoverAnyBearing(MapViewState view)
+    {
+        var diagonal = Math.Ceiling(Math.Sqrt((view.WidthDip * view.WidthDip) + (view.HeightDip * view.HeightDip)));
+        return view with { WidthDip = diagonal, HeightDip = diagonal };
+    }
+
     /// <summary>描いた時点の画像を、現在の視点の向きに合わせて回す角度（度。画面上で時計回りが正）。</summary>
     public static double RotationDegrees(MapViewState drawn, MapViewState current) => drawn.Bearing - current.Bearing;
 

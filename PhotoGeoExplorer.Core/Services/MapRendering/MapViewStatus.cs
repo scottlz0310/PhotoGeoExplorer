@@ -34,7 +34,8 @@ internal sealed record MapViewStatus(
     MapViewSize ViewportSize,
     MapViewTileSource TileSource,
     bool IsBusy,
-    long RenderedSeq)
+    long RenderedSeq,
+    double Bearing = 0)
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -74,7 +75,8 @@ internal sealed record MapViewStatus(
         MapTileSourceType displayedTileSource,
         string attributionText,
         bool isBusy,
-        long renderedSeq)
+        long renderedSeq,
+        double bearing = 0)
     {
         var safeDensity = double.IsFinite(pixelDensity) && pixelDensity > 0 ? pixelDensity : 1.0;
         var tileSource = new MapViewTileSource(
@@ -137,7 +139,8 @@ internal sealed record MapViewStatus(
             ViewportSize: new MapViewSize(widthDip, heightDip, physicalWidth, physicalHeight),
             TileSource: tileSource,
             IsBusy: isBusy,
-            RenderedSeq: renderedSeq);
+            RenderedSeq: renderedSeq,
+            Bearing: bearing);
     }
 
     internal string ToJson() => JsonSerializer.Serialize(this, JsonOptions);

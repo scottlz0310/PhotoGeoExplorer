@@ -285,11 +285,54 @@ public sealed class MapViewMotionTests
         var before = viewport.ScreenToWorld(100, 500);
 
         Assert.True(motion.StartWheelZoom(120, new PanZoomPoint(100, 500)));
-        viewport.SetView(motion.ZoomTarget!.Value.CenterX, motion.ZoomTarget.Value.CenterY, motion.ZoomTarget.Value.Resolution);
+        viewport.SetView(motion.TransitionTarget!.Value.CenterX, motion.TransitionTarget.Value.CenterY, motion.TransitionTarget.Value.Resolution);
 
         var after = viewport.ScreenToWorld(100, 500);
         Assert.Equal(before.X, after.X, 1e-6);
         Assert.Equal(before.Y, after.Y, 1e-6);
         Assert.Equal(50, viewport.View.Bearing);
+    }
+
+    [Theory]
+    // 近い側へ回す。350 度から北へは 10 度だけ、時計回りに進む
+    [InlineData(350, 0, 350, 360)]
+    [InlineData(20, 0, 0, 20)]
+    [InlineData(5, -10, 350, 360)]
+    public void TurningTakesTheShorterWayAndKeepsTheCenter(double from, double to, double min, double max)
+    {
+        var harness = new Harness();
+        harness.Viewport.SetBearing(from);
+        var before = harness.Viewport.View;
+
+        Assert.True(harness.Motion.StartTurn(to));
+        harness.Run(MapViewMotion.TurnDuration / 2);
+        Assert.InRange(harness.Viewport.View.Bearing, min, max);
+        Assert.NotEqual(from, harness.Viewport.View.Bearing);
+
+        harness.Run(TimeSpan.FromSeconds(1));
+        var after = harness.Viewport.View;
+        Assert.Equal(MapViewProjection.NormalizeBearing(to), after.Bearing, 1e-9);
+        Assert.Equal((before.CenterX, before.CenterY, before.Resolution), (after.CenterX, after.CenterY, after.Resolution));
+        Assert.False(harness.Motion.StartTurn(to));
+    }
+
+    // 回している途中のホイールは、向きの行き先を引き継ぐ。逆も同じ
+    [Fact]
+    public void TurningAndWheelZoomContinueEachOther()
+    {
+        var harness = new Harness();
+        Assert.True(harness.Motion.StartTurn(90));
+        harness.Run(Tick);
+        Assert.True(harness.Motion.StartWheelZoom(120, new PanZoomPoint(100, 100)));
+        var target = harness.Motion.TransitionTarget!.Value;
+        Assert.Equal(90, target.Bearing);
+
+        harness.Run(Tick);
+        Assert.True(harness.Motion.StartTurn(0));
+        Assert.Equal(target.Resolution, harness.Motion.TransitionTarget!.Value.Resolution);
+
+        harness.Run(TimeSpan.FromSeconds(1));
+        Assert.Equal(0, harness.Viewport.View.Bearing, 1e-9);
+        Assert.Equal(target.Resolution, harness.Viewport.View.Resolution, 1e-9);
     }
 }

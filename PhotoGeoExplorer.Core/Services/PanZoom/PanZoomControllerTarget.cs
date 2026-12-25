@@ -21,7 +21,8 @@ internal sealed class PanZoomControllerTarget : IPanZoomTarget
         _wheelFactorPerNotch = wheelFactorPerNotch;
     }
 
-    public void Manipulate(PanZoomPoint pivot, double scaleFactor, double translationX, double translationY)
+    // 画像プレビューは回転しない
+    public void Manipulate(PanZoomPoint pivot, double scaleFactor, double translationX, double translationY, double rotation)
         => _controller.Manipulate(pivot, scaleFactor, translationX, translationY);
 
     // 慣性は OS が移動量として届けるため、終了時にすることはない

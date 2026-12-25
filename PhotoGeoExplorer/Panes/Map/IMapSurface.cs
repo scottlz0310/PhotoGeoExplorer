@@ -68,7 +68,8 @@ internal interface IMapSurface : IDisposable
     /// <param name="scaleFactor">倍率の変化。正の有限値</param>
     /// <param name="translationX">X の移動量（論理ピクセル）</param>
     /// <param name="translationY">Y の移動量（論理ピクセル）</param>
-    void ApplyGesture(PanZoomPoint pivot, double scaleFactor, double translationX, double translationY);
+    /// <param name="rotation"><paramref name="pivot"/> のまわりの回転（度。画面上で時計回りが正）。パンを止めている間は回さない</param>
+    void ApplyGesture(PanZoomPoint pivot, double scaleFactor, double translationX, double translationY, double rotation = 0);
 
     /// <summary>
     /// ドラッグ・ピンチが終わった。直前の動きが速ければ、慣性で滑らせる。
@@ -82,6 +83,16 @@ internal interface IMapSurface : IDisposable
     /// <param name="wheelDelta">回転量。正で拡大、負で縮小</param>
     /// <param name="anchor">拡大の基準（表示面の左上が原点、論理ピクセル）。パンを止めている間は中心を基準にする</param>
     void ZoomByWheel(int wheelDelta, PanZoomPoint anchor);
+
+    /// <summary>
+    /// 画面の上にする方位（度。北が 0、東が 90）まで、表示面の中心のまわりに補間つきで回す。パンを止めている間は回さない。UI スレッドから呼ぶ。
+    /// </summary>
+    void TurnTo(double bearing);
+
+    /// <summary>
+    /// 画面の上にする方位を、指定の角度（度。正で時計回りの方位へ）だけ補間つきで変える。補間の途中で続けて呼ぶと、行き先に足す。UI スレッドから呼ぶ。
+    /// </summary>
+    void TurnBy(double degrees);
 
     /// <summary>矩形選択の枠（対角の 2 点）を表示する。表示中なら置き換える。</summary>
     void ShowSelectionRectangle(WorldPoint corner1, WorldPoint corner2);

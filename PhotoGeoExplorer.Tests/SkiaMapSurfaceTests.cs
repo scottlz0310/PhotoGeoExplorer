@@ -702,6 +702,26 @@ public sealed class SkiaMapSurfaceTests
         Assert.Equal(new MapZooming(Destination: null), surface.Zooming);
     }
 
+    // 回すだけのジェスチャーは、終えるまで操作の途中として扱う。階層は変わらないので、行き先はいまの視点
+    [Fact]
+    public void ATurningGestureIsInProgressAtTheCurrentViewUntilItCompletes()
+    {
+        using var surface = CreateSized(new ManualTimestampProvider());
+        surface.SetView(0, 0, WebMercator.ZoomZeroResolution / 1024);
+        var invalidatedCount = 0;
+        surface.Invalidated += (_, _) => invalidatedCount++;
+
+        surface.ApplyGesture(new PanZoomPoint(400, 300), 1, 0, 0, rotation: 30);
+
+        Assert.Equal(new MapZooming(surface.View), surface.Zooming);
+        Assert.Equal(0, invalidatedCount);
+
+        surface.CompleteGesture();
+
+        Assert.Null(surface.Zooming);
+        Assert.Equal(1, invalidatedCount);
+    }
+
     private sealed class RaisingBackground : ISkiaMapBackground
     {
         public MapTileSourceType SourceType => MapTileSourceType.OpenStreetMap;
@@ -762,5 +782,26 @@ public sealed class SkiaMapSurfaceTests
         public void Dispose()
         {
         }
+    }
+
+    [Fact]
+    public void GesturesAndTurnsChangeTheBearingUnlessPanningIsLocked()
+    {
+        using var surface = CreateSized();
+
+        surface.ApplyGesture(new PanZoomPoint(400, 300), 1, 0, 0, rotation: 30);
+        Assert.Equal(330, surface.View.Bearing, 1e-9);
+
+        var started = 0;
+        surface.AnimationStarted += (_, _) => started++;
+        surface.LockPan();
+        surface.ApplyGesture(new PanZoomPoint(400, 300), 1, 0, 0, rotation: 30);
+        surface.TurnTo(0);
+        Assert.Equal(330, surface.View.Bearing, 1e-9);
+        Assert.Equal(0, started);
+
+        surface.RestorePan();
+        surface.TurnBy(15);
+        Assert.Equal(1, started);
     }
 }

@@ -456,6 +456,15 @@
   <data name="MapHeader.Text" xml:space="preserve">
     <value>地図</value>
   </data>
+  <data name="MapCompassButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>地図の北を上に戻す</value>
+  </data>
+  <data name="MapCompassButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>地図の北を上に戻す</value>
+  </data>
+  <data name="MapView.AutomationName" xml:space="preserve">
+    <value>地図</value>
+  </data>
   <data name="MapImageSaveButton.ToolTipService.ToolTip" xml:space="preserve">
     <value>地図画像を保存</value>
   </data>

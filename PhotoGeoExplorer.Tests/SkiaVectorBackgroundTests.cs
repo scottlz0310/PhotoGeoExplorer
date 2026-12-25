@@ -25,12 +25,12 @@ public sealed class SkiaVectorBackgroundTests
     private static SkiaVectorBackground Create(FakeRenderer renderer, bool opaque = true)
         => new(renderer, static action => { action(); return true; }, MapTileSourceType.OpenFreeMapVector, "OpenFreeMap", opaque);
 
-    private static SKBitmap Render(SkiaVectorBackground background, MapViewState view, double density = 1)
+    private static SKBitmap Render(SkiaVectorBackground background, MapViewState view, double density = 1, MapZooming? zooming = null)
     {
         var bitmap = new SKBitmap((int)(view.WidthDip * density), (int)(view.HeightDip * density));
         using var canvas = new SKCanvas(bitmap);
         canvas.Scale((float)density);
-        background.Draw(canvas, view, density);
+        background.Draw(canvas, view, density, zooming);
         return bitmap;
     }
 
@@ -49,7 +49,8 @@ public sealed class SkiaVectorBackgroundTests
     [InlineData(false, 0)]
     public void BeforeTheFirstImageTheOpaqueBackgroundIsWhiteAndTheOverlayIsTransparent(bool opaque, byte expectedAlpha)
     {
-        using var renderer = new FakeRenderer();
+        // 描画が即座に終わると、最初の Draw の途中で画像が届くことがある
+        using var renderer = new FakeRenderer { BlockNextCall = new TaskCompletionSource().Task };
         using var background = Create(renderer, opaque);
 
         using var bitmap = Render(background, View());
@@ -83,6 +84,75 @@ public sealed class SkiaVectorBackgroundTests
 
         using var bitmap = Render(background, View(), density);
         Assert.Equal(Drawn, bitmap.GetPixel(expectedPixels / 2, expectedPixels / 2));
+    }
+
+    // 回している間は対角線の大きさで描いて隅の欠けを防ぎ、止まったら画面の大きさで描き直す
+    [Fact]
+    public async Task WhileTurningTheImageCoversTheCornersAndTheFinalImageHasTheScreenSize()
+    {
+        using var renderer = new FakeRenderer();
+        using var background = Create(renderer);
+        var invalidated = new SemaphoreSlim(0);
+        background.Invalidated += (_, _) => invalidated.Release();
+        using (Render(background, View()))
+        {
+        }
+
+        await renderer.NextRequestAsync().ConfigureAwait(true);
+        Assert.True(await invalidated.WaitAsync(Timeout).ConfigureAwait(true));
+
+        using (Render(background, View() with { Bearing = 45 }))
+        {
+        }
+
+        var turning = await renderer.NextRequestAsync().ConfigureAwait(true);
+        Assert.Equal((142, 142, 45.0), (turning.PixelWidth, turning.PixelHeight, turning.Bearing));
+        Assert.True(await invalidated.WaitAsync(Timeout).ConfigureAwait(true));
+
+        // 続けて回しても、描けている画像だけで隅まで埋まる
+        using (var bitmap = Render(background, View() with { Bearing = 90 }))
+        {
+            Assert.Equal(Drawn, bitmap.GetPixel(1, 1));
+            Assert.Equal(Drawn, bitmap.GetPixel(Size - 2, Size - 2));
+        }
+
+        await renderer.NextRequestAsync().ConfigureAwait(true);
+        Assert.True(await invalidated.WaitAsync(Timeout).ConfigureAwait(true));
+        using (Render(background, View() with { Bearing = 90 }))
+        {
+        }
+
+        var settled = await renderer.NextRequestAsync().ConfigureAwait(true);
+        Assert.Equal((Size, Size, 90.0), (settled.PixelWidth, settled.PixelHeight, settled.Bearing));
+    }
+
+    // 回転の途中で、描けた画像の反映などのために同じ向きのまま描き直しても、画面の大きさへ戻さない。戻すと、続きを回したときに隅が欠ける
+    [Fact]
+    public async Task RedrawingAtTheSameBearingKeepsTheCoveringSizeUntilTheOperationEnds()
+    {
+        using var renderer = new FakeRenderer();
+        using var background = Create(renderer);
+        using (Render(background, View()))
+        {
+        }
+
+        await renderer.NextRequestAsync().ConfigureAwait(true);
+        var turned = View() with { Bearing = 45 };
+        using (Render(background, turned, zooming: new MapZooming(turned)))
+        {
+        }
+
+        Assert.Equal(142, (await renderer.NextRequestAsync().ConfigureAwait(true)).PixelWidth);
+        using (Render(background, turned, zooming: new MapZooming(turned)))
+        {
+        }
+
+        using (Render(background, turned))
+        {
+        }
+
+        Assert.Equal(Size, (await renderer.NextRequestAsync().ConfigureAwait(true)).PixelWidth);
+        Assert.Equal(3, renderer.CallCount);
     }
 
     [Fact]

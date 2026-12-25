@@ -38,6 +38,7 @@ internal sealed class SkiaMapSurface : IMapSurface
     private bool _panSuspended;
     private bool _flingBlocked;
     private bool _pinching;
+    private bool _turning;
 
     /// <param name="timeProvider">慣性・補間の時刻を測る時計。<see langword="null"/> なら実際の時計</param>
     internal SkiaMapSurface(TimeProvider? timeProvider = null)
@@ -74,7 +75,7 @@ internal sealed class SkiaMapSurface : IMapSurface
     public IReadOnlyList<MapMarker> Markers => _markers;
 
     /// <summary>
-    /// 拡大・縮小の操作の途中なら、その状態。ホイールの補間中と、拡大を含むジェスチャーの指を離すまで。途中でなければ <see langword="null"/>。
+    /// 拡大・縮小や回転の操作の途中なら、その状態。ホイールや向きの補間中と、拡大・回転を含むジェスチャーを終えるまで。途中でなければ <see langword="null"/>。
     /// </summary>
     internal MapZooming? Zooming
     {
@@ -85,9 +86,13 @@ internal sealed class SkiaMapSurface : IMapSurface
                 return new MapZooming(Destination: null);
             }
 
-            return _motion.ZoomTarget is { } target
-                ? new MapZooming(View with { CenterX = target.CenterX, CenterY = target.CenterY, Resolution = target.Resolution })
-                : null;
+            if (_motion.TransitionTarget is { } target)
+            {
+                return new MapZooming(View with { CenterX = target.CenterX, CenterY = target.CenterY, Resolution = target.Resolution, Bearing = target.Bearing });
+            }
+
+            // 回すだけなら階層は変わらないので、いまの視点を行き先として、見えてきたタイルの取得を続ける
+            return _turning ? new MapZooming(View) : null;
         }
     }
 
@@ -249,7 +254,7 @@ internal sealed class SkiaMapSurface : IMapSurface
 
     public void RestorePan() => _panSuspended = false;
 
-    public void ApplyGesture(PanZoomPoint pivot, double scaleFactor, double translationX, double translationY)
+    public void ApplyGesture(PanZoomPoint pivot, double scaleFactor, double translationX, double translationY, double rotation = 0)
     {
         var view = _viewport.View;
         if (!view.HasSize)
@@ -268,19 +273,22 @@ internal sealed class SkiaMapSurface : IMapSurface
             pivot = new PanZoomPoint(view.WidthDip / 2, view.HeightDip / 2);
             translationX = 0;
             translationY = 0;
+            rotation = 0;
         }
         else
         {
             _fling.AddEvent(pivot.X + translationX, pivot.Y + translationY);
         }
 
-        _viewport.Apply(pivot, scaleFactor, translationX, translationY);
+        _turning |= rotation != 0;
+        _viewport.Apply(pivot, scaleFactor, translationX, translationY, rotation);
     }
 
     public void CompleteGesture()
     {
         var wasZooming = Zooming is not null;
         _pinching = false;
+        _turning = false;
 
         // 矩形選択は、ボタンを離すとパンの停止を解いてからここへ来るため、操作の途中で止めたことを覚えておく
         if (!_flingBlocked && !_panSuspended && _fling.TryGetVelocity(out var velocityX, out var velocityY)
@@ -314,6 +322,24 @@ internal sealed class SkiaMapSurface : IMapSurface
         // 逆向きのノッチで相殺すると、補間はここで終わり、視点は動かない
         NotifyIfZoomEnded(wasZooming);
     }
+
+    public void TurnTo(double bearing)
+    {
+        if (_panSuspended)
+        {
+            return;
+        }
+
+        var wasZooming = Zooming is not null;
+        if (_motion.StartTurn(bearing))
+        {
+            AnimationStarted?.Invoke(this, EventArgs.Empty);
+        }
+
+        NotifyIfZoomEnded(wasZooming);
+    }
+
+    public void TurnBy(double degrees) => TurnTo((_motion.TransitionTarget?.Bearing ?? View.Bearing) + degrees);
 
     public void ShowSelectionRectangle(WorldPoint corner1, WorldPoint corner2)
     {
@@ -373,15 +399,20 @@ internal sealed class SkiaMapSurface : IMapSurface
     private void OnBackgroundInvalidated(object? sender, EventArgs e) => Invalidated?.Invoke(this, EventArgs.Empty);
 
     /// <summary>
-    /// 続いているピンチを忘れる。表示を取り外すと指を離した通知が届かないので、タイルの取得が止まったままにならないようにする。
+    /// 続いているピンチと回転を忘れる。表示を取り外すと指を離した通知が届かないので、タイルの取得が止まったままにならないようにする。
     /// </summary>
-    internal void AbandonPinch() => _pinching = false;
+    internal void AbandonPinch()
+    {
+        _pinching = false;
+        _turning = false;
+    }
 
     // アプリが視点を指定するときは、ピンチの途中の扱いもやめる（指がまだ触れていれば、次の拡大で戻る）
     private void StopMotionAndPinch()
     {
         var wasZooming = Zooming is not null;
         _pinching = false;
+        _turning = false;
         _motion.Cancel();
         NotifyIfZoomEnded(wasZooming);
     }

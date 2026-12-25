@@ -63,4 +63,19 @@ public sealed class MapViewProjectionTests
         Assert.Equal(2000 - heightDip, extent.MinY, Epsilon);
         Assert.Equal(2000 + heightDip, extent.MaxY, Epsilon);
     }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(37)]
+    [InlineData(143)]
+    public void ACoverForAnyBearingContainsTheTurnedScreen(double bearing)
+    {
+        var view = new MapViewState(true, 0, 0, 1, 1920, 1000);
+
+        var cover = ViewExtentPlacement.CoverAnyBearing(view);
+        var bounds = MapViewProjection.RotatedBounds(view.WidthDip, view.HeightDip, bearing);
+
+        Assert.True(cover.WidthDip >= bounds.Width && cover.HeightDip >= bounds.Height);
+        Assert.Equal((view.CenterX, view.CenterY, view.Resolution), (cover.CenterX, cover.CenterY, cover.Resolution));
+    }
 }
