@@ -527,11 +527,10 @@ public sealed partial class MainWindow : Window, IDisposable
             Content = content,
             CloseButtonText = LocalizationService.GetString("Common.Ok")
         };
-        dialog.AttachTo(RootGrid);
 
         try
         {
-            await dialog.ShowAsync().AsTask().ConfigureAwait(true);
+            await dialog.ShowOnAsync(RootGrid).ConfigureAwait(true);
             await viewModel.SaveIfDirtyAsync().ConfigureAwait(true);
         }
         finally
@@ -688,9 +687,8 @@ public sealed partial class MainWindow : Window, IDisposable
             },
             CloseButtonText = LocalizationService.GetString("Common.Ok")
         };
-        dialog.AttachTo(RootGrid);
 
-        await dialog.ShowAsync().AsTask().ConfigureAwait(true);
+        await dialog.ShowOnAsync(RootGrid).ConfigureAwait(true);
     }
 
     /// <summary>

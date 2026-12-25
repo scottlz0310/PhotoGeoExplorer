@@ -149,6 +149,45 @@ public sealed class AppE2ETests : IClassFixture<AppE2ETests.WarmupFixture>
             StringComparison.Ordinal);
     }
 
+    // 設定画面を開いたまま別のメッセージを出す操作（表示言語を変えるリセット）でアプリが終了せず、
+    // 設定画面を閉じたあとにメッセージが出ること（#510）
+    [E2EFact]
+    public async Task ResettingTheLanguageInSettingsShowsTheNoticeAfterSettingsClose()
+    {
+        using var settings = new UserSettingsOverride("language", "ja-JP");
+        var testData = await E2ETestData.CreateAsync(_output).ConfigureAwait(true);
+        await using (testData.ConfigureAwait(true))
+        {
+            using var automation = new UIA3Automation();
+            using var app = Application.Launch(testData.StartInfo);
+            try
+            {
+                var window = WaitForMainWindow(app, automation);
+                window.Focus();
+                AutomationElement Find(string automationId) => WaitForElementByAutomationId(window, automation, app.ProcessId, automationId);
+
+                Find("MenuSettings").Click();
+                Find("MenuSettingsOpenPane").Click();
+                Find("SettingsResetButton").AsButton().Invoke();
+
+                // 落ちる場合は、リセットの直後に例外で終了する
+                await Task.Delay(TimeSpan.FromSeconds(2)).ConfigureAwait(true);
+                Assert.False(app.HasExited, "The app exited after resetting the settings.");
+                Assert.Null(FindByAutomationId(automation.GetDesktop(), "DialogService.Message", app.ProcessId));
+
+                Find("CloseButton").AsButton().Invoke();
+                _ = Find("DialogService.Message");
+                Find("CloseButton").AsButton().Invoke();
+                WaitForElementGone(window, automation, app.ProcessId, "DialogService.Message");
+                Assert.False(app.HasExited, "The app exited after closing the notice.");
+            }
+            finally
+            {
+                TerminateApp(app);
+            }
+        }
+    }
+
     [E2EFact]
     [Trait("Suite", "1")]
     public async Task LaunchOpenFolderPreviewMetadataAndMap()

@@ -245,9 +245,7 @@ internal sealed class SettingsCoordinator : ISettingsCoordinator
         var settings = await SettingsService.ImportAsync(file.Path).ConfigureAwait(true);
         if (settings is null)
         {
-            await _dialogService.ShowMessageDialogAsync(
-                LocalizationService.GetString("Dialog.ImportFailed.Title"),
-                LocalizationService.GetString("Dialog.ImportFailed.Detail")).ConfigureAwait(true);
+            _ = ShowNoticeAsync("Dialog.ImportFailed.Title", "Dialog.ImportFailed.Detail");
             return;
         }
 
@@ -371,9 +369,23 @@ internal sealed class SettingsCoordinator : ISettingsCoordinator
             await SaveAsync().ConfigureAwait(true);
         }
 
-        await _dialogService.ShowMessageDialogAsync(
-            LocalizationService.GetString("Dialog.LanguageChanged.Title"),
-            LocalizationService.GetString("Dialog.LanguageChanged.Detail")).ConfigureAwait(true);
+        _ = ShowNoticeAsync("Dialog.LanguageChanged.Title", "Dialog.LanguageChanged.Detail");
+    }
+
+    // 設定画面（ダイアログ）の中から呼ばれると、設定画面が閉じるまで表示されない。
+    // 待つと残りの設定の適用と画面の更新が止まるため、呼び出し側は完了を待たない（#510）
+    private async Task ShowNoticeAsync(string titleKey, string detailKey)
+    {
+        try
+        {
+            await _dialogService.ShowMessageDialogAsync(
+                LocalizationService.GetString(titleKey),
+                LocalizationService.GetString(detailKey)).ConfigureAwait(true);
+        }
+        catch (System.Runtime.InteropServices.COMException ex)
+        {
+            AppLog.Error($"Failed to show the notice '{titleKey}'.", ex);
+        }
     }
 
     private void ApplyThemePreference(ThemePreference preference, bool saveSettings)

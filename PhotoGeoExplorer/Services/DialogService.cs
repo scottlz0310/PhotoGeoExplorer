@@ -4,6 +4,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using AppSdkFileSavePicker = Microsoft.Windows.Storage.Pickers.FileSavePicker;
 using AppSdkPickerLocationId = Microsoft.Windows.Storage.Pickers.PickerLocationId;
@@ -35,8 +36,7 @@ internal sealed class DialogService : IDialogService
             return null;
         }
 
-        dialog.AttachTo(_dialogHost);
-        return await dialog.ShowAsync().AsTask(cancellationToken).ConfigureAwait(true);
+        return await dialog.ShowOnAsync(_dialogHost, cancellationToken).ConfigureAwait(true);
     }
 
     public async Task ShowMessageDialogAsync(string title, string message, CancellationToken cancellationToken = default)
@@ -44,14 +44,18 @@ internal sealed class DialogService : IDialogService
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
         ArgumentNullException.ThrowIfNull(message);
 
+        var messageBlock = new TextBlock
+        {
+            Text = message,
+            TextWrapping = TextWrapping.Wrap
+        };
+        // E2E がメッセージの出現を検証できるよう ID を付与する
+        AutomationProperties.SetAutomationId(messageBlock, "DialogService.Message");
+
         var dialog = new ContentDialog
         {
             Title = title,
-            Content = new TextBlock
-            {
-                Text = message,
-                TextWrapping = TextWrapping.Wrap
-            },
+            Content = messageBlock,
             CloseButtonText = LocalizationService.GetString("Common.Ok")
         };
 

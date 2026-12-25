@@ -91,10 +91,14 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
             CloseButtonText = LocalizationService.GetString("AreaData.Download.Prompt.Decline"),
             DefaultButton = ContentDialogButton.Primary
         };
-        dialog.AttachTo(this);
         try
         {
-            var result = await dialog.ShowAsync().AsTask(cancellationToken).ConfigureAwait(true);
+            var result = await dialog.ShowOnIfIdleAsync(this, cancellationToken).ConfigureAwait(true);
+            if (result is null)
+            {
+                AppLog.Info("Skipped the area data download dialog because another dialog is open.");
+            }
+
             return result switch
             {
                 ContentDialogResult.Primary => remember.IsChecked == true ? AreaDataConsent.AcceptAndRemember : AreaDataConsent.Accept,
@@ -104,7 +108,7 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
         }
         catch (System.Runtime.InteropServices.COMException ex)
         {
-            // 別のダイアログが開いているときは開けない。取得しない扱いにして、選択の処理を止めない
+            // 開けなかったときは取得しない扱いにして、選択の処理を止めない
             AppLog.Error("Failed to show the area data download dialog.", ex);
             return AreaDataConsent.Decline;
         }

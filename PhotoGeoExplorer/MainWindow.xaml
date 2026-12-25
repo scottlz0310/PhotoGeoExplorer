@@ -48,8 +48,8 @@
                 <MenuFlyoutSeparator />
                 <MenuFlyoutItem x:Name="ToggleImagesOnlyMenuItem" Text="Show images only" Command="{x:Bind FileBrowserPaneViewModel.ToggleImagesOnlyCommand, Mode=OneWay}" x:Uid="MenuViewImagesOnly" />
             </MenuBarItem>
-            <MenuBarItem Title="Settings" x:Uid="MenuSettings">
-                <MenuFlyoutItem Text="Settings..." Click="OnOpenSettingsPaneClicked" x:Uid="MenuSettingsOpenPane" />
+            <MenuBarItem Title="Settings" x:Uid="MenuSettings" AutomationProperties.AutomationId="MenuSettings">
+                <MenuFlyoutItem Text="Settings..." Click="OnOpenSettingsPaneClicked" x:Uid="MenuSettingsOpenPane" AutomationProperties.AutomationId="MenuSettingsOpenPane" />
                 <MenuFlyoutSeparator />
                 <MenuFlyoutItem Text="Reset filters" Command="{x:Bind FileBrowserPaneViewModel.ResetFiltersCommand, Mode=OneWay}" IsEnabled="{x:Bind FileBrowserPaneViewModel.HasActiveFilters, Mode=OneWay}" x:Uid="MenuSettingsResetFilters" />
             </MenuBarItem>
