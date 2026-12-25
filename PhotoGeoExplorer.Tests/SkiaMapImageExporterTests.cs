@@ -19,13 +19,29 @@ using Xunit;
 
 namespace PhotoGeoExplorer.Tests;
 
-public sealed class SkiaMapImageExporterTests : IDisposable
+public sealed class SkiaMapImageExporterTests : IAsyncLifetime
 {
     private static readonly SKColor TileColor = new(30, 140, 70);
 
     private readonly DirectoryInfo _cache = Directory.CreateTempSubdirectory("pge-skia-export-");
 
-    public void Dispose() => _cache.Delete(recursive: true);
+    private readonly ConcurrentQueue<SkiaRasterBackground> _rasters = new();
+
+    public Task InitializeAsync() => Task.CompletedTask;
+
+    // 保存が失敗すると、エクスポーターは取得を取り消すだけで、終わりを待たずに背景を破棄する。
+    // キャッシュへの書き込みが残っている間はフォルダーを消せないので、取得がすべて終わるのを待つ
+    public async Task DisposeAsync()
+    {
+        var deadline = Environment.TickCount64 + 10_000;
+        while (_rasters.Any(raster => raster.IsBusy))
+        {
+            Assert.True(Environment.TickCount64 < deadline, "Timed out waiting for the tile fetches to finish.");
+            await Task.Delay(5).ConfigureAwait(true);
+        }
+
+        _cache.Delete(recursive: true);
+    }
 
     [Theory]
     [InlineData(800, 600, 1.0)]
@@ -433,7 +449,7 @@ public sealed class SkiaMapImageExporterTests : IDisposable
     }
 
     // ラスタは本物の背景を使い（通信だけを差し替える）、ベクターは描画器を差し替える（OpenFreeMap へ通信しない）
-    private static IMapBackground CreateBackground(
+    private IMapBackground CreateBackground(
         MapBackgroundRequest request,
         string root,
         TileHandler handler,
@@ -442,14 +458,14 @@ public sealed class SkiaMapImageExporterTests : IDisposable
         var descriptor = MapBackgroundCatalog.Get(request.SourceType);
         return descriptor.Kind switch
         {
-            MapBackgroundKind.Raster => SkiaRasterBackgroundFactory.Create(request, root, handler),
+            MapBackgroundKind.Raster => CreateRaster(request, root, handler),
             MapBackgroundKind.Vector => new SkiaVectorBackground(
                 renderer ?? throw new InvalidOperationException("A vector renderer is required."),
                 request.TryPostToUi!,
                 request.SourceType,
                 string.Empty),
             _ => new SkiaCompositeBackground(
-                SkiaRasterBackgroundFactory.Create(request with { SourceType = descriptor.ImagerySource!.Value }, root, handler),
+                CreateRaster(request with { SourceType = descriptor.ImagerySource!.Value }, root, handler),
                 new SkiaVectorBackground(
                     renderer ?? throw new InvalidOperationException("A vector renderer is required."),
                     request.TryPostToUi!,
@@ -459,6 +475,13 @@ public sealed class SkiaMapImageExporterTests : IDisposable
                 request.SourceType,
                 string.Empty)
         };
+    }
+
+    private SkiaRasterBackground CreateRaster(MapBackgroundRequest request, string root, TileHandler handler)
+    {
+        var raster = SkiaRasterBackgroundFactory.Create(request, root, handler);
+        _rasters.Enqueue(raster);
+        return raster;
     }
 
     private string PinPath()

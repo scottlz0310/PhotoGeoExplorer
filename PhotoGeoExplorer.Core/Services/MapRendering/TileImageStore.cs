@@ -228,6 +228,10 @@ internal sealed class TileImageStore<TImage> : IDisposable
         }
     }
 
+    /// <summary>
+    /// 手元の画像を破棄し、取得を取り消す。取り消した取得の終わりは待たない。取得が使う資源は、<see cref="IsBusy"/> が偽になってから破棄すること
+    /// （終わるたびに <see cref="FetchCompleted"/> で知らせる）。
+    /// </summary>
     public void Dispose()
     {
         List<CancellationTokenSource> cancellations;
@@ -240,6 +244,12 @@ internal sealed class TileImageStore<TImage> : IDisposable
 
             _disposed = true;
             _wanted = [];
+            // 予約しただけで始めていない取得は、終わりの処理が来ない。残すと IsBusy が偽に戻らない
+            foreach (var (key, _) in _startQueue)
+            {
+                _inFlight.Remove(key);
+            }
+
             _startQueue.Clear();
             cancellations = [.. _inFlight.Values];
             foreach (var entry in _loaded.Values)

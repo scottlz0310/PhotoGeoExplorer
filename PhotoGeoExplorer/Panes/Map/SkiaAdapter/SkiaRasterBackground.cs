@@ -28,9 +28,9 @@ internal sealed class SkiaRasterBackground : ISkiaMapBackground
 
     private readonly RasterTilePlanner _planner;
     private readonly TileImageStore<SKImage> _store;
-    private readonly IDisposable? _owned;
     private readonly SKPaint _paint = new() { IsAntialias = false };
     private readonly SKSamplingOptions _sampling = new(SKFilterMode.Linear, SKMipmapMode.None);
+    private IDisposable? _owned;
     private MapViewState _lastView;
     private bool _lastPlanComplete;
     private int _dirty;
@@ -44,7 +44,7 @@ internal sealed class SkiaRasterBackground : ISkiaMapBackground
     /// <param name="maxConcurrent">同時に取得するタイルの数</param>
     /// <param name="fetch">タイルの画像データを取得する。提供範囲外（無い）なら <see langword="null"/>、失敗は例外</param>
     /// <param name="reportFailure">取得・復号の失敗の通知。任意のスレッドから呼ばれる</param>
-    /// <param name="owned">取得に使う資源。この背景を破棄するときに一緒に破棄する</param>
+    /// <param name="owned">取得に使う資源。この背景を破棄したとき、取り消した取得がすべて終わってから破棄する</param>
     /// <param name="timeProvider">失敗の時刻を測る時計</param>
     internal SkiaRasterBackground(
         MapTileSourceType sourceType,
@@ -157,9 +157,21 @@ internal sealed class SkiaRasterBackground : ISkiaMapBackground
         _disposed = true;
         _store.TileLoaded -= OnTileLoaded;
         _store.FetchCompleted -= OnFetchCompleted;
+        _store.FetchCompleted += OnFetchCompletedAfterDispose;
         _store.Dispose();
-        _owned?.Dispose();
+        DisposeOwnedWhenIdle();
         _paint.Dispose();
+    }
+
+    private void OnFetchCompletedAfterDispose(object? sender, EventArgs e) => DisposeOwnedWhenIdle();
+
+    // 取得の途中で通信やキャッシュを破棄すると、書き込み中の取得は失敗としてログに残り、順番待ちの取得は取り消しても終わらなくなる
+    private void DisposeOwnedWhenIdle()
+    {
+        if (!_store.IsBusy)
+        {
+            Interlocked.Exchange(ref _owned, null)?.Dispose();
+        }
     }
 
     private bool HasTile(TileKey key) => _store.TryGet(key, out _);

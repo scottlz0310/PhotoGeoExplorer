@@ -27,6 +27,16 @@ public sealed class SkiaRasterBackgroundTests
         return data.ToArray();
     }
 
+    private static async Task WaitForAsync(Func<bool> condition)
+    {
+        var deadline = Environment.TickCount64 + 5_000;
+        while (!condition())
+        {
+            Assert.True(Environment.TickCount64 < deadline, "Timed out waiting for the condition.");
+            await Task.Delay(5).ConfigureAwait(true);
+        }
+    }
+
     private sealed class Owned : IDisposable
     {
         internal bool Disposed { get; private set; }
@@ -356,6 +366,48 @@ public sealed class SkiaRasterBackgroundTests
         using var bitmap = new SKBitmap(256, 256);
         using var canvas = new SKCanvas(bitmap);
         Assert.Throws<ObjectDisposedException>(() => background.Draw(canvas, WholeWorld, 1.0));
+    }
+
+    // 取得が使う資源は、取り消した取得がすべて終わるまで破棄しない
+    [Fact]
+    public async Task DisposeKeepsTheOwnedResourcesUntilTheCanceledFetchesFinish()
+    {
+        using var owned = new Owned();
+        var pending = new List<TaskCompletionSource<byte[]?>>();
+        var tokens = new List<CancellationToken>();
+        var failures = new List<TileKey>();
+        using var background = new SkiaRasterBackground(
+            MapTileSourceType.OpenStreetMap,
+            "OSM",
+            minLevel: 1,
+            maxLevel: 19,
+            maxConcurrent: 2,
+            (_, cancellationToken) =>
+            {
+                var completion = new TaskCompletionSource<byte[]?>();
+                pending.Add(completion);
+                tokens.Add(cancellationToken);
+                return completion.Task;
+            },
+            (key, _) => failures.Add(key),
+            owned);
+        using (Render(background, new MapViewState(true, 0, 0, WebMercator.ZoomZeroResolution / 2, 200, 200), 1.0))
+        {
+            Assert.Equal(2, pending.Count);
+        }
+
+        background.Dispose();
+
+        Assert.All(tokens, token => Assert.True(token.IsCancellationRequested));
+        Assert.False(owned.Disposed);
+
+        pending[0].SetCanceled(tokens[0]);
+        Assert.False(owned.Disposed);
+
+        pending[1].SetCanceled(tokens[1]);
+        await WaitForAsync(() => owned.Disposed).ConfigureAwait(true);
+        Assert.False(background.IsBusy);
+        Assert.Empty(failures);
     }
 
     // 階層 1 の 4 枚（左上から赤・緑・青・黄）は、東を上にすると反時計回りに 1 つずつずれて見える
