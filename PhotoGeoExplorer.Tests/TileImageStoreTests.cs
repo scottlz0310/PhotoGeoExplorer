@@ -413,6 +413,33 @@ public sealed class TileImageStoreTests
         Assert.Equal(0, harness.LoadedCount);
     }
 
+    // 1 件目の取得を始めている間に破棄されると、2 件目は予約されたまま始まらない
+    [Fact]
+    public void IsNotBusyAfterDisposeEvenWhenAReservedFetchNeverStarted()
+    {
+        var fetched = new List<TileKey>();
+        Action disposeStore = () => { };
+        using var store = new TileImageStore<FakeImage>(
+            (key, cancellationToken) =>
+            {
+                fetched.Add(key);
+                disposeStore();
+                return Task.FromCanceled<byte[]?>(cancellationToken);
+            },
+            data => new FakeImage(data),
+            (_, _) => { },
+            maxConcurrent: 2,
+            capacity: 10,
+            RetryDelay,
+            new ManualTimestampProvider());
+        disposeStore = store.Dispose;
+
+        store.Request([A, B]);
+
+        Assert.Equal([A], fetched);
+        Assert.False(store.IsBusy);
+    }
+
     [Fact]
     public void IgnoresRequestsAfterDispose()
     {
