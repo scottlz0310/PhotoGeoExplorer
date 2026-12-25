@@ -13,6 +13,8 @@ internal sealed class PanZoomInputAdapter
     private readonly UIElement _target;
     private readonly IPanZoomTarget _receiver;
     private readonly ManipulationModes _previousManipulationMode;
+    private readonly PointerEventHandler? _pointerPressedHandler;
+    private bool _isRightButtonDrag;
     private bool _isAttached = true;
 
     /// <param name="target">入力を受ける要素</param>
@@ -20,7 +22,9 @@ internal sealed class PanZoomInputAdapter
     /// <param name="useSystemInertia">
     /// 離した後の慣性を OS に任せる（移動量として受け手へ届く）か。受け手が自分で慣性を持つ場合は <see langword="false"/>
     /// </param>
-    /// <param name="acceptsRotation">2 本指の回転を受けるか</param>
+    /// <param name="acceptsRotation">
+    /// 2 本指の回転を受けるか。受ける場合、マウスの右ドラッグは回転の操作に使うものとし、移動としては受け手へ渡さない
+    /// </param>
     internal PanZoomInputAdapter(UIElement target, IPanZoomTarget receiver, bool useSystemInertia = true, bool acceptsRotation = false)
     {
         _target = target ?? throw new ArgumentNullException(nameof(target));
@@ -36,6 +40,10 @@ internal sealed class PanZoomInputAdapter
         if (acceptsRotation)
         {
             mode |= ManipulationModes.Rotate;
+
+            // 右ボタンのドラッグも、OS は左ボタンと同じ移動として知らせる。見分けるために、押されたボタンを控える
+            _pointerPressedHandler = OnPointerPressed;
+            _target.AddHandler(UIElement.PointerPressedEvent, _pointerPressedHandler, handledEventsToo: true);
         }
 
         _target.ManipulationMode = mode;
@@ -58,11 +66,25 @@ internal sealed class PanZoomInputAdapter
         _target.ManipulationDelta -= OnManipulationDelta;
         _target.ManipulationCompleted -= OnManipulationCompleted;
         _target.PointerWheelChanged -= OnPointerWheelChanged;
+        if (_pointerPressedHandler is not null)
+        {
+            _target.RemoveHandler(UIElement.PointerPressedEvent, _pointerPressedHandler);
+        }
+
         _target.ManipulationMode = _previousManipulationMode;
     }
 
+    private void OnPointerPressed(object sender, PointerRoutedEventArgs e)
+        => _isRightButtonDrag = e.GetCurrentPoint(_target).Properties.IsRightButtonPressed;
+
     private void OnManipulationDelta(object sender, ManipulationDeltaRoutedEventArgs e)
     {
+        if (_isRightButtonDrag)
+        {
+            e.Handled = true;
+            return;
+        }
+
         var delta = e.Delta;
         var pivot = new PanZoomPoint(e.Position.X, e.Position.Y);
 
@@ -75,7 +97,13 @@ internal sealed class PanZoomInputAdapter
         e.Handled = true;
     }
 
-    private void OnManipulationCompleted(object sender, ManipulationCompletedRoutedEventArgs e) => _receiver.CompleteManipulation();
+    private void OnManipulationCompleted(object sender, ManipulationCompletedRoutedEventArgs e)
+    {
+        if (!_isRightButtonDrag)
+        {
+            _receiver.CompleteManipulation();
+        }
+    }
 
     private void OnPointerWheelChanged(object sender, PointerRoutedEventArgs e)
     {

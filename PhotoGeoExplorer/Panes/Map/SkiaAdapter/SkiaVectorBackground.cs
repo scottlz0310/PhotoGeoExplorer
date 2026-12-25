@@ -32,6 +32,7 @@ internal sealed class SkiaVectorBackground : ISkiaMapBackground
     private ViewExtentRequest? _drawnRequest;
     private long _drawnGeneration = -1;
     private double? _lastBearing;
+    private bool _isTurning;
     private bool _disposed;
 
     /// <param name="renderer">描画器。この背景が所有し、破棄のときに（<see cref="IDisposable"/> なら）破棄する。</param>
@@ -86,10 +87,11 @@ internal sealed class SkiaVectorBackground : ISkiaMapBackground
         }
 
         // 回している間は、描けた頃には向きが変わっている。画面の大きさで描くと隅が欠けるので、どの向きでも足りる大きさで描く。
-        // 回し終えると、描けた画像の反映で同じ向きのまま描き直しになり、画面の大きさの確定した画像へ入れ替わる
-        var isTurning = _lastBearing is { } last && last != view.Bearing;
+        // 描けた画像の反映などで同じ向きのまま描き直しになっても、操作が続いている間は大きさを保つ。
+        // 操作を終えた後の描き直しで、画面の大きさの確定した画像へ入れ替わる
+        _isTurning = (_lastBearing is { } last && last != view.Bearing) || (_isTurning && zooming is not null);
         _lastBearing = view.Bearing;
-        var requestView = isTurning ? ViewExtentPlacement.CoverAnyBearing(view) : view;
+        var requestView = _isTurning ? ViewExtentPlacement.CoverAnyBearing(view) : view;
         if (!ViewExtentRequest.TryCreate(requestView, pixelDensity, VectorFrameSource.SourceKey, out var request))
         {
             return;

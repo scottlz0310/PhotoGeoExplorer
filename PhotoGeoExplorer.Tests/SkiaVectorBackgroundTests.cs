@@ -25,12 +25,12 @@ public sealed class SkiaVectorBackgroundTests
     private static SkiaVectorBackground Create(FakeRenderer renderer, bool opaque = true)
         => new(renderer, static action => { action(); return true; }, MapTileSourceType.OpenFreeMapVector, "OpenFreeMap", opaque);
 
-    private static SKBitmap Render(SkiaVectorBackground background, MapViewState view, double density = 1)
+    private static SKBitmap Render(SkiaVectorBackground background, MapViewState view, double density = 1, MapZooming? zooming = null)
     {
         var bitmap = new SKBitmap((int)(view.WidthDip * density), (int)(view.HeightDip * density));
         using var canvas = new SKCanvas(bitmap);
         canvas.Scale((float)density);
-        background.Draw(canvas, view, density);
+        background.Draw(canvas, view, density, zooming);
         return bitmap;
     }
 
@@ -123,6 +123,35 @@ public sealed class SkiaVectorBackgroundTests
 
         var settled = await renderer.NextRequestAsync().ConfigureAwait(true);
         Assert.Equal((Size, Size, 90.0), (settled.PixelWidth, settled.PixelHeight, settled.Bearing));
+    }
+
+    // 回転の途中で、描けた画像の反映などのために同じ向きのまま描き直しても、画面の大きさへ戻さない。戻すと、続きを回したときに隅が欠ける
+    [Fact]
+    public async Task RedrawingAtTheSameBearingKeepsTheCoveringSizeUntilTheOperationEnds()
+    {
+        using var renderer = new FakeRenderer();
+        using var background = Create(renderer);
+        using (Render(background, View()))
+        {
+        }
+
+        await renderer.NextRequestAsync().ConfigureAwait(true);
+        var turned = View() with { Bearing = 45 };
+        using (Render(background, turned, zooming: new MapZooming(turned)))
+        {
+        }
+
+        Assert.Equal(142, (await renderer.NextRequestAsync().ConfigureAwait(true)).PixelWidth);
+        using (Render(background, turned, zooming: new MapZooming(turned)))
+        {
+        }
+
+        using (Render(background, turned))
+        {
+        }
+
+        Assert.Equal(Size, (await renderer.NextRequestAsync().ConfigureAwait(true)).PixelWidth);
+        Assert.Equal(3, renderer.CallCount);
     }
 
     [Fact]
