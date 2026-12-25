@@ -39,6 +39,7 @@ internal sealed class DialogService : IDialogService
         return await dialog.ShowOnAsync(_dialogHost, cancellationToken).ConfigureAwait(true);
     }
 
+    [ExcludeFromCodeCoverage(Justification = "ContentDialog の組み立てと表示には実ウィンドウが必要なため。")]
     public async Task ShowMessageDialogAsync(string title, string message, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(title);

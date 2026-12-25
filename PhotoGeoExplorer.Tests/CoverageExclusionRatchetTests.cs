@@ -47,6 +47,7 @@ public partial class CoverageExclusionRatchetTests
         ["PhotoGeoExplorer.Services.CrashReportDialogService"] = "ダイアログの表示。実ウィンドウが必要",
         ["PhotoGeoExplorer.Services.DialogService.ShowContentDialogAsync"] = "ContentDialog の表示。実ウィンドウが必要（#420）",
         ["PhotoGeoExplorer.Services.DialogService.ShowMapImageSaveFilePickerAsync"] = "OS の保存ダイアログ。実ウィンドウとユーザー操作が必要",
+        ["PhotoGeoExplorer.Services.DialogService.ShowMessageDialogAsync"] = "メッセージの ContentDialog の組み立てと表示。実ウィンドウが必要。表示されることは E2E（ResettingTheLanguageInSettingsShowsTheNoticeAfterSettingsClose）で確認している（#510）",
         ["PhotoGeoExplorer.Services.HelpHtmlWindowController"] = "ヘルプウィンドウの制御。実ウィンドウが必要",
         ["PhotoGeoExplorer.Services.HelpService"] = "ヘルプウィンドウの表示。実ウィンドウが必要",
         ["PhotoGeoExplorer.Services.UpdateCheckDialogService"] = "ダイアログの表示。実ウィンドウが必要",

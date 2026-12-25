@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using Microsoft.UI.Xaml.Controls;
 using PhotoGeoExplorer.Models;
 using PhotoGeoExplorer.Panes.FileBrowser;
@@ -82,6 +83,29 @@ public sealed class SettingsCoordinatorTests : IDisposable
         var saved = await context.SettingsService.LoadAsync().ConfigureAwait(true);
         Assert.Equal(isValidFile ? ThemePreference.Light : ThemePreference.System, saved.Theme);
         context.DialogService.MessageClosed.SetResult();
+    }
+
+    [Theory]
+    [InlineData(true, "Dialog.LanguageChanged.Title")]
+    [InlineData(false, "Dialog.ImportFailed.Title")]
+    public async Task ImportSettingsAsyncLogsAndContinuesWhenTheNoticeCannotBeShown(bool isValidFile, string noticeKey)
+    {
+        using var context = CreateContext();
+        var path = Path.Combine(CreateTempDirectory(), "import.json");
+        await File.WriteAllTextAsync(path, isValidFile ? """{"language":"en-US","theme":"light"}""" : "{").ConfigureAwait(true);
+        context.DialogService.FileToOpen = await StorageFile.GetFileFromPathAsync(path);
+        var marker = "notice-" + Guid.NewGuid().ToString("N");
+#pragma warning disable CA2201 // WinUI がダイアログの表示に失敗したときに投げる例外を再現する
+        context.DialogService.MessageFailure = new COMException(marker);
+#pragma warning restore CA2201
+
+        await context.Coordinator.ImportSettingsAsync().ConfigureAwait(true);
+
+        var saved = await context.SettingsService.LoadAsync().ConfigureAwait(true);
+        Assert.Equal(isValidFile ? ThemePreference.Light : ThemePreference.System, saved.Theme);
+        var log = TestLogIsolation.ReadAllLogs();
+        Assert.Contains($"Failed to show the notice '{noticeKey}'.", log, StringComparison.Ordinal);
+        Assert.Contains(marker, log, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -595,6 +619,9 @@ public sealed class SettingsCoordinatorTests : IDisposable
         /// <summary>設定すると、メッセージはこれが完了するまで開いたままになる</summary>
         public TaskCompletionSource? MessageClosed { get; set; }
 
+        /// <summary>設定すると、メッセージの表示がこの例外で失敗する</summary>
+        public Exception? MessageFailure { get; set; }
+
         public int MessageCount { get; private set; }
 
         public Task<ContentDialogResult?> ShowContentDialogAsync(ContentDialog dialog, CancellationToken cancellationToken = default)
@@ -605,7 +632,7 @@ public sealed class SettingsCoordinatorTests : IDisposable
         public Task ShowMessageDialogAsync(string title, string message, CancellationToken cancellationToken = default)
         {
             MessageCount++;
-            return MessageClosed?.Task ?? Task.CompletedTask;
+            return MessageFailure is not null ? Task.FromException(MessageFailure) : MessageClosed?.Task ?? Task.CompletedTask;
         }
 
         public Task<StorageFile?> ShowFilePickerAsync(
