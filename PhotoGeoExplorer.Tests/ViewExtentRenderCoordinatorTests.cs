@@ -392,7 +392,7 @@ public sealed class ViewExtentRenderCoordinatorTests
     // 画面 100 論理ピクセル四方・解像度 1 の要求。中心 X が 100 以上離れると範囲が重ならない
     private static ViewExtentRequest Request(double centerX, string source = "a")
     {
-        Assert.True(ViewExtentRequest.TryCreate(centerX, 0, 1, 100, 100, 1, source, out var request));
+        Assert.True(ViewExtentRequest.TryCreate(new MapViewState(true, centerX, 0, 1, 100, 100), 1, source, out var request));
         return request;
     }
 

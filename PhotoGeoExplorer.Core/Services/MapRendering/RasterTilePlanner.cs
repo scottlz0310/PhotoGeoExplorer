@@ -6,7 +6,7 @@ namespace PhotoGeoExplorer.Services.MapRendering;
 /// </summary>
 /// <remarks>
 /// 階層の選び方は、v1.x の Mapsui（BruTile の <c>GetNearestLevel</c>）と同じにしてある。解像度の線形な距離が近い階層で、
-/// 同じ距離なら粗い側を取る。タイルの列挙は、表示範囲と正の面積で重なるものだけ。代替は、まず祖先（粗いタイルの一部を拡大）、無ければ子（細かいタイルを縮小）の順。
+/// 同じ距離なら粗い側を取る。タイルの列挙は、表示範囲（地図が傾いていれば、傾いた矩形）と正の面積で重なるものだけ。代替は、まず祖先（粗いタイルの一部を拡大）、無ければ子（細かいタイルを縮小）の順。
 /// 世界の外は描かず、端のタイルへ丸める。
 /// </remarks>
 internal sealed class RasterTilePlanner
@@ -93,19 +93,23 @@ internal sealed class RasterTilePlanner
     internal static int CountVisibleTiles(MapViewState view, int level)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(level);
-        var (x0, x1, y0, y1) = VisibleRange(view, level);
-        return (x1 - x0 + 1) * (y1 - y0 + 1);
+        return VisibleTiles(view, level).Count;
     }
 
     private static List<TileKey> VisibleTiles(MapViewState view, int level)
     {
         var (x0, x1, y0, y1) = VisibleRange(view, level);
+        var isTilted = view.Bearing != 0;
         var tiles = new List<TileKey>((x1 - x0 + 1) * (y1 - y0 + 1));
         for (var y = y0; y <= y1; y++)
         {
             for (var x = x0; x <= x1; x++)
             {
-                tiles.Add(new TileKey(level, x, y));
+                var tile = new TileKey(level, x, y);
+                if (!isTilted || IntersectsTiltedView(view, tile))
+                {
+                    tiles.Add(tile);
+                }
             }
         }
 
@@ -116,13 +120,24 @@ internal sealed class RasterTilePlanner
     {
         var count = 1 << level;
         var tileMeters = TileSize * WebMercator.ZoomZeroResolution / count;
-        var halfWidth = view.WidthDip / 2 * view.Resolution;
-        var halfHeight = view.HeightDip / 2 * view.Resolution;
-        var x0 = FirstTile((view.CenterX - halfWidth + WebMercator.HalfWorldExtent) / tileMeters, count);
-        var x1 = LastTile((view.CenterX + halfWidth + WebMercator.HalfWorldExtent) / tileMeters, count);
-        var y0 = FirstTile((WebMercator.HalfWorldExtent - (view.CenterY + halfHeight)) / tileMeters, count);
-        var y1 = LastTile((WebMercator.HalfWorldExtent - (view.CenterY - halfHeight)) / tileMeters, count);
+        var extent = GeoExtent.FromView(view);
+        var x0 = FirstTile((extent.MinX + WebMercator.HalfWorldExtent) / tileMeters, count);
+        var x1 = LastTile((extent.MaxX + WebMercator.HalfWorldExtent) / tileMeters, count);
+        var y0 = FirstTile((WebMercator.HalfWorldExtent - extent.MaxY) / tileMeters, count);
+        var y1 = LastTile((WebMercator.HalfWorldExtent - extent.MinY) / tileMeters, count);
         return (x0, x1, y0, y1);
+    }
+
+    // 傾いた表示範囲を囲む矩形の隅には、画面に写らないタイルが入る（45 度で 2 倍近い）。画面の縦・横の向きでも重なるものだけを残す
+    private static bool IntersectsTiltedView(MapViewState view, TileKey tile)
+    {
+        var destination = Destination(view, tile);
+        var (sin, cos) = MapViewProjection.SinCos(view.Bearing);
+        var east = destination.Left + (destination.Width / 2) - (view.WidthDip / 2);
+        var south = destination.Top + (destination.Height / 2) - (view.HeightDip / 2);
+        var reach = destination.Width * (((Math.Abs(sin) + Math.Abs(cos)) / 2) - OverlapTolerance);
+        return Math.Abs((east * cos) + (south * sin)) < (view.WidthDip / 2) + reach
+            && Math.Abs((south * cos) - (east * sin)) < (view.HeightDip / 2) + reach;
     }
 
     // 表示範囲の始まり（タイル単位の座標）を含むタイル

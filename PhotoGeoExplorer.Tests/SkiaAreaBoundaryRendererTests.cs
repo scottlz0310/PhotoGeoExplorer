@@ -83,4 +83,17 @@ public sealed class SkiaAreaBoundaryRendererTests
 
         Assert.All(bitmap.Pixels, pixel => Assert.Equal(SKColors.White, pixel));
     }
+
+    // 中心の東にある区画は、東を上にすると中心の上に見える
+    [Fact]
+    public void TheOutlineTurnsWithTheMap()
+    {
+        using var renderer = new SkiaAreaBoundaryRenderer();
+        var layer = new AreaBoundaryLayer([new AreaBoundary("01", [Square(40, -20, 40)])], "01");
+
+        using var bitmap = Paint(layer, View with { Bearing = 90 }, renderer);
+
+        Assert.NotEqual(SKColors.White, bitmap.GetPixel(150, 90));
+        Assert.Equal(SKColors.White, bitmap.GetPixel(210, 150));
+    }
 }

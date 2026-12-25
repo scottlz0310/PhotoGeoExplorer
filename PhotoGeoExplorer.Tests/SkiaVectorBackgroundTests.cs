@@ -337,6 +337,29 @@ public sealed class SkiaVectorBackgroundTests
         Assert.Throws<ObjectDisposedException>(() => background.Draw(canvas, View(), 1));
     }
 
+    // 新しい画像が届くまでは、直前の画像を地図と一緒に回して描く。横長の画像を 90 度回すと、画面の左右の端が空く
+    [Fact]
+    public async Task UntilTheNewImageArrivesThePreviousImageTurnsWithTheMap()
+    {
+        using var renderer = new FakeRenderer();
+        using var background = Create(renderer);
+        var invalidated = new SemaphoreSlim(0);
+        background.Invalidated += (_, _) => invalidated.Release();
+        var view = new MapViewState(true, 0, 0, 10, 200, 100);
+        using (Render(background, view))
+        {
+        }
+
+        Assert.True(await invalidated.WaitAsync(Timeout).ConfigureAwait(true));
+        renderer.BlockNextCall = new TaskCompletionSource().Task;
+        using var bitmap = Render(background, view with { Bearing = 90 });
+
+        Assert.Equal(Drawn, bitmap.GetPixel(100, 5));
+        Assert.Equal(Drawn, bitmap.GetPixel(60, 50));
+        Assert.Equal(SKColors.White, bitmap.GetPixel(40, 50));
+        Assert.Equal(SKColors.White, bitmap.GetPixel(160, 50));
+    }
+
     private sealed class FakeRenderer : IVectorMapRenderer, IDisposable
     {
         private readonly BlockingCollection<VectorViewRequest> _requests = [];

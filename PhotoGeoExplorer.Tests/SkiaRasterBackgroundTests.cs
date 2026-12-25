@@ -336,4 +336,38 @@ public sealed class SkiaRasterBackgroundTests
         using var canvas = new SKCanvas(bitmap);
         Assert.Throws<ObjectDisposedException>(() => background.Draw(canvas, WholeWorld, 1.0));
     }
+
+    // 階層 1 の 4 枚（左上から赤・緑・青・黄）は、東を上にすると反時計回りに 1 つずつずれて見える
+    [Theory]
+    [InlineData(0, 0xFFFF0000, 0xFF00FF00, 0xFF0000FF, 0xFFFFFF00)]
+    [InlineData(90, 0xFF00FF00, 0xFFFFFF00, 0xFFFF0000, 0xFF0000FF)]
+    public void TheTilesTurnWithTheMap(double bearing, uint topLeft, uint topRight, uint bottomLeft, uint bottomRight)
+    {
+        SKColor[] colors = [new(0xFFFF0000), new(0xFF00FF00), new(0xFF0000FF), new(0xFFFFFF00)];
+        using var background = CreateImmediate(key => SolidPng(colors[(key.Y * 2) + key.X]));
+        var view = new MapViewState(true, 0, 0, WebMercator.ZoomZeroResolution / 2, 200, 200, bearing);
+        using var first = Render(background, view, 1.0);
+        using var bitmap = Render(background, view, 1.0);
+
+        Assert.Equal(new SKColor(topLeft), bitmap.GetPixel(50, 50));
+        Assert.Equal(new SKColor(topRight), bitmap.GetPixel(150, 50));
+        Assert.Equal(new SKColor(bottomLeft), bitmap.GetPixel(50, 150));
+        Assert.Equal(new SKColor(bottomRight), bitmap.GetPixel(150, 150));
+    }
+
+    // 傾けても、画面の隅とタイルの継ぎ目に下地が見えない
+    [Theory]
+    [InlineData(17, 1.0)]
+    [InlineData(45, 1.5)]
+    [InlineData(200, 1.25)]
+    public void ATurnedMapHasNoGaps(double bearing, double density)
+    {
+        var red = SolidPng(SKColors.Red);
+        using var background = CreateImmediate(_ => red);
+        var view = new MapViewState(true, 1234, 5678, WebMercator.ZoomZeroResolution / 40, 500, 300, bearing);
+        using var first = Render(background, view, density);
+        using var bitmap = Render(background, view, density);
+
+        Assert.All(bitmap.Pixels, pixel => Assert.Equal(SKColors.Red, pixel));
+    }
 }

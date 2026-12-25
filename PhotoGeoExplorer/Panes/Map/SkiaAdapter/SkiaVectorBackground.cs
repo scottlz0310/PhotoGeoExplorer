@@ -9,7 +9,7 @@ namespace PhotoGeoExplorer.Panes.Map.SkiaAdapter;
 
 /// <summary>
 /// ベクタータイルを表示範囲全体の 1 枚の画像として描く背景（OpenFreeMap）を、自前の表示面（<see cref="SkiaMapSurface"/>）へ描く。
-/// 視点が変わるたびに描画を要求し、描けた画像へ入れ替える。描けるまでは直前の画像を、視点に合わせて拡大・移動して描く。
+/// 視点が変わるたびに描画を要求し、描けた画像へ入れ替える。描けるまでは直前の画像を、視点に合わせて拡大・移動・回転して描く。
 /// </summary>
 /// <remarks>
 /// 描画は UI スレッドの <see cref="Draw"/> だけで行う。画像の描画（背景スレッド）は <see cref="VectorFrameSource"/> が受け持つ。
@@ -84,15 +84,7 @@ internal sealed class SkiaVectorBackground : ISkiaMapBackground
             canvas.Clear(OpaqueBaseColor);
         }
 
-        if (!ViewExtentRequest.TryCreate(
-                view.CenterX,
-                view.CenterY,
-                view.Resolution,
-                view.WidthDip,
-                view.HeightDip,
-                pixelDensity,
-                VectorFrameSource.SourceKey,
-                out var request))
+        if (!ViewExtentRequest.TryCreate(view, pixelDensity, VectorFrameSource.SourceKey, out var request))
         {
             return;
         }
@@ -127,15 +119,7 @@ internal sealed class SkiaVectorBackground : ISkiaMapBackground
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        if (!ViewExtentRequest.TryCreate(
-                view.CenterX,
-                view.CenterY,
-                view.Resolution,
-                view.WidthDip,
-                view.HeightDip,
-                pixelDensity,
-                VectorFrameSource.SourceKey,
-                out var request))
+        if (!ViewExtentRequest.TryCreate(view, pixelDensity, VectorFrameSource.SourceKey, out var request))
         {
             throw new ArgumentException("The view cannot be rendered.", nameof(view));
         }
@@ -248,22 +232,22 @@ internal sealed class SkiaVectorBackground : ISkiaMapBackground
 
         using (lease)
         {
-            var destination = ViewExtentPlacement.ToScreenRect(
-                imageRequest.Extent,
-                view.CenterX,
-                view.CenterY,
-                view.Resolution,
-                view.WidthDip,
-                view.HeightDip);
+            var destination = ViewExtentPlacement.ToScreenRect(imageRequest.View, view);
             var scale = ViewExtentPlacement.ComputeScale(destination, pixelDensity, lease.Value.Width);
             var sampling = ViewExtentPlacement.ShouldUseMipmaps(scale)
                 ? new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear)
                 : new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.None);
+            canvas.Save();
+            canvas.RotateDegrees(
+                (float)ViewExtentPlacement.RotationDegrees(imageRequest.View, view),
+                (float)((destination.Left + destination.Right) / 2),
+                (float)((destination.Top + destination.Bottom) / 2));
             canvas.DrawImage(
                 lease.Value,
                 new SKRect((float)destination.Left, (float)destination.Top, (float)destination.Right, (float)destination.Bottom),
                 sampling,
                 _paint);
+            canvas.Restore();
         }
 
         lock (_gate)

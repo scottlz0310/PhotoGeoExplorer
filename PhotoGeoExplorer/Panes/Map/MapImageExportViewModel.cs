@@ -383,7 +383,8 @@ internal sealed class MapImageExportViewModel : BindableBase, IAsyncDisposable
             pixelHeight,
             _textScales[_textScaleIndex],
             _source.Markers,
-            _source.ShowsViewCones);
+            _source.ShowsViewCones,
+            Bearing: _source.View.Bearing);
 
     private static int ToPixels(double value)
         => double.IsFinite(value) ? (int)Math.Clamp(Math.Round(value), 0, int.MaxValue) : 0;

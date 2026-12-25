@@ -6,7 +6,7 @@ namespace PhotoGeoExplorer.Services.MapRendering;
 /// 地図の視点へ、ジェスチャー 1 回分を適用する純粋な計算（#362 段階 1）。視点の状態は持たない。
 /// </summary>
 /// <remarks>
-/// 回転は扱わない（地図の回転は当面許さない）。将来対応する場合は、<see cref="MapViewState"/> と この計算に回転を足す。
+/// 視点の向きは変えない。向きのついた視点でも、移動量は画面の向きで受ける。
 /// </remarks>
 internal static class MapViewGesture
 {
@@ -31,14 +31,11 @@ internal static class MapViewGesture
             return view;
         }
 
-        var worldX = view.CenterX + ((pivot.X - (view.WidthDip / 2)) * view.Resolution);
-        var worldY = view.CenterY - ((pivot.Y - (view.HeightDip / 2)) * view.Resolution);
-        var resolution = view.Resolution / scaleFactor;
-        return view with
-        {
-            Resolution = resolution,
-            CenterX = worldX - ((pivot.X + translationX - (view.WidthDip / 2)) * resolution),
-            CenterY = worldY + ((pivot.Y + translationY - (view.HeightDip / 2)) * resolution)
-        };
+        var world = MapViewProjection.ToWorld(view, pivot.X, pivot.Y);
+        return MapViewProjection.PlaceAt(
+            view with { Resolution = view.Resolution / scaleFactor },
+            world,
+            pivot.X + translationX,
+            pivot.Y + translationY);
     }
 }

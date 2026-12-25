@@ -274,4 +274,22 @@ public sealed class MapViewMotionTests
         Assert.Throws<ArgumentNullException>(() => new MapViewMotion(null!, TimeProvider.System));
         Assert.Throws<ArgumentNullException>(() => new MapViewMotion(new MapViewport(MaxLevel), null!));
     }
+
+    [Fact]
+    public void WheelZoomKeepsThePointUnderThePointerOnATurnedMap()
+    {
+        var viewport = new MapViewport(19, 1_000_000, 2_000_000, 100);
+        viewport.SetSize(800, 600);
+        viewport.SetBearing(50);
+        var motion = new MapViewMotion(viewport, TimeProvider.System);
+        var before = viewport.ScreenToWorld(100, 500);
+
+        Assert.True(motion.StartWheelZoom(120, new PanZoomPoint(100, 500)));
+        viewport.SetView(motion.ZoomTarget!.Value.CenterX, motion.ZoomTarget.Value.CenterY, motion.ZoomTarget.Value.Resolution);
+
+        var after = viewport.ScreenToWorld(100, 500);
+        Assert.Equal(before.X, after.X, 1e-6);
+        Assert.Equal(before.Y, after.Y, 1e-6);
+        Assert.Equal(50, viewport.View.Bearing);
+    }
 }

@@ -318,4 +318,35 @@ public sealed class RasterTilePlannerTests
     [Fact]
     public void RejectsANullTileQuery()
         => Assert.Throws<ArgumentNullException>(() => new RasterTilePlanner(0, 19).Plan(Level2View(), null!));
+
+    // 傾いた画面に写るタイルを、画面の点を細かく調べた結果と比べる（余分も不足も無い）
+    [Theory]
+    [InlineData(30, 700, 400)]
+    [InlineData(45, 900, 200)]
+    [InlineData(90, 700, 300)]
+    [InlineData(200, 300, 800)]
+    public void PlansExactlyTheTilesSeenOnATurnedScreen(double bearing, double width, double height)
+    {
+        const int level = 5;
+        var tileMeters = 256 * ZoomZero / (1 << level);
+        var view = new MapViewState(true, 0.3 * tileMeters, 0.4 * tileMeters, ZoomZero / (1 << level), width, height, bearing);
+        var seen = new HashSet<TileKey>();
+        for (var x = 0.5; x < width; x++)
+        {
+            for (var y = 0.5; y < height; y++)
+            {
+                var world = MapViewProjection.ToWorld(view, x, y);
+                seen.Add(new TileKey(
+                    level,
+                    (int)Math.Floor((world.X + WebMercator.HalfWorldExtent) / tileMeters),
+                    (int)Math.Floor((WebMercator.HalfWorldExtent - world.Y) / tileMeters)));
+            }
+        }
+
+        var plan = new RasterTilePlanner(0, 19).Plan(view, _ => false);
+
+        Assert.Equal(level, plan.Level);
+        Assert.Equal(seen.OrderBy(key => key.Y).ThenBy(key => key.X), plan.Requests.OrderBy(key => key.Y).ThenBy(key => key.X));
+        Assert.Equal(seen.Count, RasterTilePlanner.CountVisibleTiles(view, level));
+    }
 }

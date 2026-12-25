@@ -122,6 +122,8 @@ internal sealed class SkiaRasterBackground : ISkiaMapBackground
 
         NotifyBusyIfChanged();
 
+        canvas.Save();
+        canvas.RotateDegrees((float)-view.Bearing, (float)(view.WidthDip / 2), (float)(view.HeightDip / 2));
         foreach (var draw in plan.Draws)
         {
             if (_store.TryGet(draw.Source, out var image))
@@ -130,6 +132,7 @@ internal sealed class SkiaRasterBackground : ISkiaMapBackground
             }
         }
 
+        canvas.Restore();
         _lastPlanComplete = plan.IsComplete;
         _store.Trim();
     }

@@ -51,6 +51,22 @@ public sealed class MapImageExportViewModelTests
         }
     }
 
+    [Fact]
+    public async Task TheImageKeepsTheBearingOfTheCurrentView()
+    {
+        var exporter = new FakeMapImageExporter();
+        var source = Source(1.0);
+        source = source with { View = source.View with { Bearing = 30 } };
+        var viewModel = new MapImageExportViewModel(exporter, source);
+        await using (viewModel.ConfigureAwait(true))
+        {
+            viewModel.Start();
+            await viewModel.PreviewTask.ConfigureAwait(true);
+
+            Assert.Equal(30, Assert.Single(exporter.Rendered).ToView().Bearing);
+        }
+    }
+
     [Theory]
     [InlineData(MapTileSourceType.OpenStreetMap, 0, 1)]
     [InlineData(MapTileSourceType.GsiVector, 1, 0)]
