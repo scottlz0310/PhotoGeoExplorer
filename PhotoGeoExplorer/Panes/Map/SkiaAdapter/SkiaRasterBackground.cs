@@ -108,10 +108,12 @@ internal sealed class SkiaRasterBackground : ISkiaMapBackground
         var plan = _planner.Plan(view, HasTile);
 
         // 拡大・縮小の途中は、描く視点（途中の階層）のタイルを要求しない。行き先が分かれば、その視点のタイルだけを要求する。
-        // 届いたものは、途中の描画の代わりにもなる。行き先が分からない間は要る一覧を変えず（始まる前の視点の取得は続く）、止まった後の描画で要求する
+        // 届いたものは、途中の描画の代わりにもなる。回すだけなら階層は変わらず、途中の角度でだけ見えるタイルがあるので、両方を要求する。行き先が分からない間は要る一覧を変えず（始まる前の視点の取得は続く）、止まった後の描画で要求する
         var requests = zooming switch
         {
             null => plan.Requests,
+            { Destination: { } destination } when destination.Resolution == view.Resolution
+                => [.. plan.Requests.Union(_planner.Plan(destination, HasTile).Requests)],
             { Destination: { } destination } => _planner.Plan(destination, HasTile).Requests,
             _ => null
         };

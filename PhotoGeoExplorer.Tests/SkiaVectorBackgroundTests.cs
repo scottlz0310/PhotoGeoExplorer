@@ -49,7 +49,8 @@ public sealed class SkiaVectorBackgroundTests
     [InlineData(false, 0)]
     public void BeforeTheFirstImageTheOpaqueBackgroundIsWhiteAndTheOverlayIsTransparent(bool opaque, byte expectedAlpha)
     {
-        using var renderer = new FakeRenderer();
+        // 描画が即座に終わると、最初の Draw の途中で画像が届くことがある
+        using var renderer = new FakeRenderer { BlockNextCall = new TaskCompletionSource().Task };
         using var background = Create(renderer, opaque);
 
         using var bitmap = Render(background, View());
