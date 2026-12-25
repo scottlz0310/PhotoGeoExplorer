@@ -94,6 +94,9 @@ internal interface IMapSurface : IDisposable
     /// </summary>
     void TurnBy(double degrees);
 
+    /// <summary>画面の上にする方位（度）。補間で回っている途中は、回り終わる向き。UI スレッドから読む。</summary>
+    double TargetBearing { get; }
+
     /// <summary>矩形選択の枠（対角の 2 点）を表示する。表示中なら置き換える。</summary>
     void ShowSelectionRectangle(WorldPoint corner1, WorldPoint corner2);
 
@@ -108,6 +111,11 @@ internal interface IMapSurface : IDisposable
 
     /// <summary>撮影方向の扇形を描くかどうか。扇形を持つマーカーは <see cref="MapMarker.ShowsViewCone"/> で決まる。</summary>
     bool ShowsViewCones { get; set; }
+
+    /// <summary>
+    /// 表示面上の位置（論理ピクセル）のクリックが、撮影方向の扇形に当たるか。上に重なるピンと帰属表示を優先し、扇形を描いていないときは当たらない。
+    /// </summary>
+    bool HitsViewCone(double screenX, double screenY);
 
     /// <summary>背景の上に重ねる字地名の境界。重ねないときは <see langword="null"/>。重ねている間は、その出典も表示する。</summary>
     AreaBoundaryLayer? AreaBoundaries { get; set; }

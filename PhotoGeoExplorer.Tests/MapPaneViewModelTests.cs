@@ -977,6 +977,42 @@ ext{index}.jpg", isFolder: false))
     }
 
     [Theory]
+    [InlineData(1, null, true)]
+    [InlineData(2, null, false)]
+    [InlineData(2, @"C:\Photos\photo1.jpg", false)]
+    [InlineData(1, @"C:\Photos\photo0.jpg", false)]
+    public async Task TheShotDirectionCanBeTurnedUpOnlyForASinglePhotoOnTheMap(int photoCount, string? pathWithoutLocation, bool expected)
+    {
+        var direction = new ShotDirection(30, ShotDirectionReference.TrueNorth, 60);
+        var viewModel = new MapPaneViewModel(new WorkspaceSelectionMapPaneService { PathWithoutLocation = pathWithoutLocation, ShotDirection = direction });
+#pragma warning disable CA2000 // ownership is transferred to viewModel and disposed via viewModel.Cleanup.
+        var surface = SetMapInitializedForTest(viewModel);
+#pragma warning restore CA2000 // ownership is transferred to viewModel and disposed via viewModel.Cleanup.
+        surface.SetSize(800, 600);
+        var selection = Enumerable.Range(0, photoCount)
+            .Select(index => CreateListItem($@"C:\Photos\photo{index}.jpg", isFolder: false))
+            .ToArray();
+
+        try
+        {
+            await viewModel.UpdateMarkersFromSelectionAsync(selection).ConfigureAwait(true);
+            Assert.Equal(expected ? direction : null, viewModel.ShotDirection.Direction);
+
+            // 選んだだけでは、地図は回らない
+            Assert.Equal(0, surface.TargetBearing);
+            viewModel.ShotDirection.ToggleCommand.Execute(null);
+            Assert.Equal(expected ? 30 : 0, surface.TargetBearing);
+
+            await viewModel.UpdateMarkersFromSelectionAsync([]).ConfigureAwait(true);
+            Assert.Null(viewModel.ShotDirection.Direction);
+        }
+        finally
+        {
+            viewModel.Cleanup();
+        }
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public void TheMapFollowsTheShotDirectionSetting(bool initiallyShown)
@@ -1220,6 +1256,8 @@ ext{index}.jpg", isFolder: false))
         /// <summary>撮影位置がない写真のパス</summary>
         public string? PathWithoutLocation { get; init; }
 
+        public ShotDirection? ShotDirection { get; init; }
+
         private readonly TaskCompletionSource<bool> _loadCalled = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public int LoadPhotoMetadataCallCount { get; private set; }
@@ -1252,7 +1290,8 @@ ext{index}.jpg", isFolder: false))
                         null,
                         null,
                         latitude: 35.681236,
-                        longitude: 139.767125))))
+                        longitude: 139.767125,
+                        shotDirection: ShotDirection))))
                 .ToArray();
             return Task.FromResult<IReadOnlyList<(PhotoListItem Item, PhotoMetadata? Metadata)>>(metadataItems);
         }

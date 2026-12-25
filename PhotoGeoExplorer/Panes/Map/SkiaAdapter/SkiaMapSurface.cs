@@ -243,6 +243,28 @@ internal sealed class SkiaMapSurface : IMapSurface
         return index < 0 ? null : markers[index];
     }
 
+    public bool HitsViewCone(double screenX, double screenY)
+    {
+        var view = View;
+        if (!_showsViewCones
+            || FindMarkerAt(screenX, screenY) is not null
+            || (Attribution is { } attribution && MapAttributionHitTester.FindUrl(attribution, view, screenX, screenY) is not null))
+        {
+            return false;
+        }
+
+        foreach (var marker in _markers)
+        {
+            if (marker is { ShowsViewCone: true, Metadata.ShotDirection: { } direction }
+                && ViewConeHitTester.Contains(view, new GeoPoint(marker.Latitude, marker.Longitude), direction, screenX, screenY))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public bool TryGetGeoPosition(double screenX, double screenY, out GeoPoint position)
     {
         var (x, y) = _viewport.ScreenToWorld(screenX, screenY);
@@ -339,7 +361,9 @@ internal sealed class SkiaMapSurface : IMapSurface
         NotifyIfZoomEnded(wasZooming);
     }
 
-    public void TurnBy(double degrees) => TurnTo((_motion.TransitionTarget?.Bearing ?? View.Bearing) + degrees);
+    public void TurnBy(double degrees) => TurnTo(TargetBearing + degrees);
+
+    public double TargetBearing => _motion.TransitionTarget?.Bearing ?? View.Bearing;
 
     public void ShowSelectionRectangle(WorldPoint corner1, WorldPoint corner2)
     {

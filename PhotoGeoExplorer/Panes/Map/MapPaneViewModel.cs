@@ -94,6 +94,7 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
         _uiDispatcher = uiDispatcher ?? new UiDispatcher();
         ZoomIndicator = new MapZoomIndicatorViewModel(_viewController, LocationInfo.DisplaySettings, _uiDispatcher);
         Compass = new MapCompassViewModel(_viewController, _uiDispatcher, () => Surface?.TurnTo(0));
+        ShotDirection = new MapShotDirectionViewModel(_viewController, _uiDispatcher, () => Surface);
         _areaBoundaryOverlay = new AreaBoundaryOverlay(areaBoundaryProvider, areaNameResolver)
         {
             IsEnabled = LocationInfo.DisplaySettings.ShowAreaBoundaries
@@ -258,6 +259,11 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
     /// <summary>地図が傾いている間だけ出す方位ボタン</summary>
     public MapCompassViewModel Compass { get; }
 
+    /// <summary>
+    /// 撮影方向を画面の上にする操作。撮影方向がある写真を 1 枚選んでいる間だけ使える
+    /// </summary>
+    public MapShotDirectionViewModel ShotDirection { get; }
+
     /// <summary>字地名の地域データが無い地域の写真を選んだときの、ダウンロードの案内と取得</summary>
     public AreaDataAcquisitionViewModel AreaDataAcquisition { get; }
 
@@ -358,6 +364,8 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
         LocationInfo.Clear();
         ZoomIndicator.Dispose();
         Compass.Dispose();
+        ShotDirection.Direction = null;
+        ShotDirection.Dispose();
         _areaBoundaryOverlay.Detach();
 
         var existingBackground = Interlocked.Exchange(ref _background, null);
@@ -541,6 +549,7 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
         var imageItems = selectedItems.Where(item => !item.IsFolder).ToList();
         if (imageItems.Count == 0)
         {
+            ShotDirection.Direction = null;
             // await 中に Cleanup() が走り破棄されている可能性があるため、ここで現在のフィールドを再取得する
             if (_surface is { } surfaceAfterCancel)
             {
@@ -617,6 +626,9 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
     {
         // Presenter 呼び出し直前で現在のフィールドを再取得する。
         // await 中に Cleanup() が走り得るため、都度チェックが必要。
+        ShotDirection.Direction = isSinglePhoto && points.Count == 1 && _surface is not null
+            ? points[0].Metadata.ShotDirection
+            : null;
         if (points.Count == 0)
         {
             if (_surface is { } surfaceForClear)

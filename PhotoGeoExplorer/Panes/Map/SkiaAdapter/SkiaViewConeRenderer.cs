@@ -11,7 +11,7 @@ namespace PhotoGeoExplorer.Panes.Map.SkiaAdapter;
 /// </summary>
 internal static class SkiaViewConeRenderer
 {
-    internal const float Radius = 96;
+    private const float Radius = (float)ViewConeHitTester.Radius;
 
     private static readonly SKColor CenterFill = new(32, 128, 255, 150);
     private static readonly SKColor EdgeFill = new(32, 128, 255, 40);
