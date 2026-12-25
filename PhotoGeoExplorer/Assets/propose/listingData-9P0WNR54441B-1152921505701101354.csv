@@ -2,21 +2,13 @@
 Description,2,テキスト,,"PhotoGeoExplorer is a Windows desktop application that displays geotagged photos on a map, allowing you to organize and explore your pictures by shooting location.
 It targets Windows 10/11 and is built with WinUI 3.","PhotoGeoExplorer は、GPS 情報（ジオタグ）を含む写真を地図上に表示し、撮影場所から写真を整理・探索できる Windows デスクトップアプリです。
 Windows 10/11 を対象とし、WinUI 3 で作られています。"
-ReleaseNotes,3,テキスト,,"Release Notes (v2.1.0)
-- New: For photos that record a shooting direction, the map shows it as a cone. Use the cone checkbox in the map header to turn it off
-- Fixed: A crash report notice could appear at the next start although the app had not crashed
-- Fixed: The file selection was lost after saving EXIF data or when the list reloaded
-- Fixed: The file list now follows the photo you move to with Previous/Next or on the map
-- Fixed: At high display scaling the file list could be hidden, and the view switcher could be cut off
-- Fixed: Road name suggestions were in Japanese even when the app language was not Japanese
-- Fixed: Clipped map pins and file names, header spacing, and the title of the Settings dialog","リリースノート（v2.1.0）
-- 新機能: 撮影方向が記録された写真は、撮影した向きと画角を地図に扇形で表示します。地図の見出しの扇形アイコンのチェックボックスで消せます
-- 修正: アプリが異常終了していないのに、次の起動でクラッシュ報告の通知が出ることがある不具合を直しました
-- 修正: EXIF の保存後や一覧の読み直しで、ファイルの選択が外れないようにしました
-- 修正: 前後の移動や地図の操作で選んだ写真まで、ファイル一覧が追従します
-- 修正: 表示倍率が高いとファイル一覧が見えなくなる、表示の切り替えが右端で切れる不具合を直しました
-- 修正: 日本語以外の表示でも道路名の候補が日本語になる不具合を直しました
-- 修正: 地図のピンやファイル名の欠け、見出しの余白、設定の題名などの表示を直しました"
+ReleaseNotes,3,テキスト,,"Release Notes (v2.2.0)
+- New: Rotate the map with a right-button drag, a two-finger twist, or Shift + Left/Right on the keyboard. A compass button appears while the map is turned; press it to put north back at the top
+- New: View the map with the shooting direction at the top. Select one photo that records a direction, then click its cone or the cone button at the top right of the map. Click again to return to north
+- New: Show town boundaries on the map from the area data you have downloaded (off by default). Turn it on in the map header or in Settings","リリースノート（v2.2.0）
+- 新機能: 地図を回せるようになりました。右ボタンのドラッグ、2 本指のひねり、キーボードの Shift + ←/→ で回します。傾いている間は方位ボタンが出て、押すと北が上に戻ります
+- 新機能: 撮影方向を上にして地図を見られます。撮影方向が記録された写真を 1 枚選び、地図の扇形か右上の扇形のボタンを押します。もう一度押すと北が上に戻ります
+- 新機能: 取り込み済みの地域データから、字地名の境界を地図に重ねて表示できます（初期設定はオフ）。地図の見出しか設定で切り替えます"
 Title,4,テキスト,,PhotoGeoExplorer,PhotoGeoExplorer
 ShortTitle,5,テキスト,,Explore Photos on a Map,写真を地図で整理・探索
 SortTitle,6,テキスト,,,
@@ -325,7 +317,7 @@ Feature3,702,テキスト,,"- EXIF/GPS extraction, multi-selection map markers, 
 Feature4,703,テキスト,,"- Tooltip on map marker click (capture date/time, camera, filename, resolution, Google Maps link)",- 地図マーカークリック時のツールチップ（撮影日時、カメラ、ファイル名、解像度、Google Maps リンク）
 Feature5,704,テキスト,,"- Switch map backgrounds: OpenStreetMap, Esri satellite imagery, or imagery with road names",- 背景地図の切り替え（OpenStreetMap、Esri 航空写真、航空写真＋道路名）
 Feature6,705,テキスト,,"- Image preview (zoom/pan/maximize, previous/next navigation)",- 画像プレビュー（ズーム/パン/最大化、前後ナビ）
-Feature7,706,テキスト,,- Map display with an offline tile cache,- 地図表示とオフラインタイルキャッシュ
+Feature7,706,テキスト,,- Map display with rotation and an offline tile cache,- 地図の表示と回転、オフラインタイルキャッシュ
 Feature8,707,テキスト,,"- Settings persistence, language/theme switching, settings export/import",- 設定の永続化、言語/テーマ切替、設定のエクスポート/インポート
 Feature9,708,テキスト,,- File associations for .jpg/.jpeg/.png/.heic and launch with preview/map sync,- .jpg/.jpeg/.png/.heic のファイル関連付けと起動時のプレビュー/地図同期
 Feature10,709,テキスト,,- App log output to %LocalAppData%\PhotoGeoExplorer\Logs\app.log,- %LocalAppData%\PhotoGeoExplorer\Logs\app.log へのアプリログ出力
@@ -337,8 +329,8 @@ Feature15,714,テキスト,,- Download area (town name) data in the app (asks fi
 Feature16,715,テキスト,,"- OpenFreeMap vector maps, including a road-name priority style (default for new installations)",- OpenFreeMap ベクター地図（道路名を優先した表示が新規インストールの初期設定）
 Feature17,716,テキスト,,"- Maps from the Geospatial Information Authority of Japan (standard, pale, aerial, vector)",- 国土地理院の地図（標準・淡色・航空写真・ベクター）
 Feature18,717,テキスト,,"- Save the map as an image with a chosen background, size, zoom and text size",- 背景・サイズ・ズーム・文字の大きさを選んで地図を画像として保存
-Feature19,718,テキスト,,"- Shooting direction and angle of view as a cone on the map (photos with a recorded direction)",- 撮影方向が記録された写真は、向きと画角を地図に扇形で表示
-Feature20,719,テキスト,,,
+Feature19,718,テキスト,,"- Shooting direction and angle of view as a cone on the map, with a view that puts that direction at the top (photos with a recorded direction)",- 撮影方向が記録された写真は、向きと画角を地図に扇形で表示し、その方向を上にして見られる
+Feature20,719,テキスト,,- Town boundaries on the map from the downloaded area data,- 取り込み済みの地域データから、字地名の境界を地図に重ねて表示
 MinimumHardwareReq1,800,テキスト,,,
 MinimumHardwareReq2,801,テキスト,,,
 MinimumHardwareReq3,802,テキスト,,,
