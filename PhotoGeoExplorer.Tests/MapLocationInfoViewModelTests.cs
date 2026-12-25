@@ -134,7 +134,8 @@ public class MapLocationInfoViewModelTests
         Assert.Equal(2, areaResolver.Calls.Count);
         Assert.Equal((43.468212, 142.482015), (areaResolver.Calls[1].Latitude, areaResolver.Calls[1].Longitude));
         areaResolver.Calls[1].Complete(Miyamachi);
-        await Task.Yield();
+        // 解決の続きは別のスレッドで動き、待てる Task も返らないので、反映されるまで待つ
+        await WaitForAsync(() => viewModel.AreaNameText.Length > 0).ConfigureAwait(true);
         Assert.Equal("上富良野町 宮町", viewModel.AreaNameText);
     }
 
