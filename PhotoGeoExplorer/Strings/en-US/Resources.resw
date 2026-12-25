@@ -462,6 +462,12 @@
   <data name="MapCompassButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Turn the map back to north up</value>
   </data>
+  <data name="MapShotDirection.DirectionUp" xml:space="preserve">
+    <value>Turn the map so the shooting direction is up</value>
+  </data>
+  <data name="MapShotDirection.NorthUp" xml:space="preserve">
+    <value>Turn the map back to north up</value>
+  </data>
   <data name="MapView.AutomationName" xml:space="preserve">
     <value>Map</value>
   </data>

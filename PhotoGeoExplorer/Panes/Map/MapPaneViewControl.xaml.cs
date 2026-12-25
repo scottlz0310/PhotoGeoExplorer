@@ -26,12 +26,14 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
 
     private readonly MapExifLocationPicker _exifLocationPicker;
     private readonly MapRotationDrag _rotationDrag;
+    private readonly MapViewConeHover _viewConeHover;
     private IDialogService _dialogService = null!;
     private MapPaneViewModel? _viewModel;
     private XamlRoot? _observedXamlRoot;
     private PhotoMetadata? _flyoutMetadata;
     private bool _mapRectangleSelecting;
     private WorldPoint? _mapRectangleStart;
+    private bool _pressAllowsViewConeClick;
     private readonly MapPaneViewLifecycle _lifecycle = new(AppLog.Info);
     private readonly IMapView _mapView = MapEngines.Current.CreateView();
 
@@ -43,6 +45,14 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
         ConfigureMapHeaderCollapse();
         _rotationDrag = new MapRotationDrag(() => _viewModel?.Surface);
         ConnectMapView();
+        _viewConeHover = new MapViewConeHover(
+            _mapView.InputElement,
+            // 次の写真を読み込んでいる間は、前の写真の扇形が残っていても押せない
+            (x, y) => _exifLocationPicker?.IsPicking != true
+                && _viewModel is { ShotDirection.Direction: not null, Surface: { } surface }
+                && surface.HitsViewCone(x, y),
+            () => _viewModel?.ShotDirection.ActionText ?? string.Empty,
+            cursor => ProtectedCursor = cursor);
         _exifLocationPicker = new MapExifLocationPicker(
             canPick: () => _mapView.Surface is not null,
             hideMapStatus: HideMapStatusForExifPick,
@@ -298,6 +308,7 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
         _mapView.InputElement.PointerMoved += OnMapPointerMoved;
         _mapView.InputElement.PointerPressed += OnMapPointerPressed;
         _mapView.InputElement.PointerReleased += OnMapPointerReleased;
+        _mapView.InputElement.Tapped += OnMapTapped;
 
         // キーで回せるように、Tab キーで地図へ移れるようにする。クリックでは移さない（ファイル一覧のキー操作を続けられるようにする）
         var element = _mapView.Element;
@@ -352,7 +363,7 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
 
     private void UpdateMapImageSaveState()
     {
-
+        _viewConeHover.Refresh();
         var hasValidViewport = _mapView.Surface?.View.HasSize == true;
         var isTileLoading = _viewModel?.IsBackgroundBusy == true;
         _viewModel?.UpdateMapImageSaveState(hasValidViewport, isTileLoading);
@@ -637,8 +648,23 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
         return $"https://www.google.com/maps?q={latitude.ToString(CultureInfo.InvariantCulture)},{longitude.ToString(CultureInfo.InvariantCulture)}";
     }
 
+    // 撮影方向の扇形のクリック。位置選択や Ctrl を押した矩形選択のクリックは、地図を回さない
+    private void OnMapTapped(object sender, TappedRoutedEventArgs e)
+    {
+        var position = e.GetPosition(_mapView.InputElement);
+        if (_pressAllowsViewConeClick && _viewModel is { } viewModel && viewModel.Surface?.HitsViewCone(position.X, position.Y) == true)
+        {
+            viewModel.ShotDirection.ToggleCommand.Execute(null);
+        }
+    }
+
     private void OnMapPointerPressed(object sender, PointerRoutedEventArgs e)
     {
+        // クリックの通知は、位置選択が終わったあとに届く。押した時点で決めておく
+        var ctrlPressed = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control)
+            .HasFlag(CoreVirtualKeyStates.Down);
+        _pressAllowsViewConeClick = !_exifLocationPicker.IsPicking && !ctrlPressed;
+
         if (_viewModel?.Surface is null)
         {
             return;
@@ -670,8 +696,6 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
             return;
         }
 
-        var ctrlPressed = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control)
-            .HasFlag(CoreVirtualKeyStates.Down);
         if (!ctrlPressed)
         {
             return;

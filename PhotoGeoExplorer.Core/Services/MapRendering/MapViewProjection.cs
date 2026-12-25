@@ -63,6 +63,13 @@ internal static class MapViewProjection
     /// <summary>方位を 0 以上 360 未満の度へ直す。</summary>
     internal static double NormalizeBearing(double bearing) => ((bearing % 360) + 360) % 360;
 
+    /// <summary>2 つの方位の差（度。0 以上 180 以下）。</summary>
+    internal static double BearingDistance(double first, double second)
+    {
+        var difference = NormalizeBearing(first - second);
+        return Math.Min(difference, 360 - difference);
+    }
+
     /// <summary>度で表した方位の正弦と余弦。</summary>
     internal static (double Sin, double Cos) SinCos(double bearing) => Math.SinCos(bearing * Math.PI / 180);
 

@@ -93,6 +93,64 @@ public sealed class SkiaMapSurfaceTests
         Assert.Null(surface.FindMarkerAt(100, 100));
     }
 
+    private static MapMarker CreateConeMarker(bool showsViewCone = true, bool hasDirection = true)
+    {
+        var direction = hasDirection ? new ShotDirection(0, ShotDirectionReference.TrueNorth, 60) : null;
+        return CreateMarker(0, 0, "a.png") with
+        {
+            Metadata = new PhotoMetadata(DateTimeOffset.UtcNow, null, null, 0, 0, shotDirection: direction),
+            ShowsViewCone = showsViewCone
+        };
+    }
+
+    [Theory]
+    [InlineData(true, true, true, 230, true)]
+    // ピンと重なる部分は、ピンを優先する
+    [InlineData(true, true, true, 290, false)]
+    [InlineData(true, true, true, 340, false)]
+    [InlineData(false, true, true, 230, false)]
+    [InlineData(true, false, true, 230, false)]
+    [InlineData(true, true, false, 230, false)]
+    public void AViewConeIsHitWhereItIsDrawnOutsideThePin(
+        bool surfaceShowsCones, bool markerShowsCone, bool hasDirection, double y, bool expected)
+    {
+        using var surface = CreateSized(width: 800, height: 600);
+        surface.ShowMarkers([CreateConeMarker(markerShowsCone, hasDirection)]);
+        surface.SetView(0, 0, 1);
+        surface.ShowsViewCones = surfaceShowsCones;
+
+        Assert.Equal(expected, surface.HitsViewCone(400, y));
+    }
+
+    [Fact]
+    public void TheAttributionLinkOverAViewConeComesFirst()
+    {
+        using var surface = CreateSized(width: 800, height: 600);
+        using var background = new RaisingBackground();
+        surface.ShowMarkers([CreateConeMarker()]);
+        surface.ReplaceBackground(background);
+        var (left, top, right, bottom) = MapAttributionLayout.GetLinkRect(MapAttributionLayout.PlaceLinks(surface.Attribution!)[0], 800, 600);
+        var (x, y) = ((left + right) / 2, (top + bottom) / 2);
+
+        // 撮影位置を、リンクの 60 論理ピクセル下に置く
+        surface.SetView(400 - x, y + 60 - 300, 1);
+
+        Assert.False(surface.HitsViewCone(x, y));
+        Assert.True(surface.HitsViewCone(x, top - 2));
+    }
+
+    [Fact]
+    public void TheTargetBearingIsWhereTheMapStopsTurning()
+    {
+        using var surface = CreateSized(width: 800, height: 600);
+        Assert.Equal(0, surface.TargetBearing);
+
+        surface.TurnTo(30);
+
+        Assert.Equal(0, surface.View.Bearing);
+        Assert.Equal(30, surface.TargetBearing);
+    }
+
     [Fact]
     public void FindMarkerAtReturnsNullWithoutMarkers()
     {

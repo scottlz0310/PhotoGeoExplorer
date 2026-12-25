@@ -94,6 +94,13 @@ internal sealed class FakeMapSurface : IMapSurface
 
     public void TurnBy(double degrees) => Turns.Add(View.Bearing + degrees);
 
+    /// <summary>回っている途中の行き先。null なら、いまの向き。</summary>
+    internal double? TurningTo { get; set; }
+
+    public double TargetBearing => TurningTo ?? View.Bearing;
+
+    public bool HitsViewCone(double screenX, double screenY) => false;
+
     public void CompleteGesture() => CompleteGestureCount++;
 
     public void ZoomByWheel(int wheelDelta, PanZoomPoint anchor) => Wheels.Add((wheelDelta, anchor));

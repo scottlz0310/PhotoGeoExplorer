@@ -462,6 +462,12 @@
   <data name="MapCompassButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>地図の北を上に戻す</value>
   </data>
+  <data name="MapShotDirection.DirectionUp" xml:space="preserve">
+    <value>撮影方向を上にする</value>
+  </data>
+  <data name="MapShotDirection.NorthUp" xml:space="preserve">
+    <value>北を上に戻す</value>
+  </data>
   <data name="MapView.AutomationName" xml:space="preserve">
     <value>地図</value>
   </data>

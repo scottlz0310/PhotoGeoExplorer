@@ -62,8 +62,8 @@ public sealed class SkiaViewConeRendererTests
     {
         using var bitmap = Paint(CreateMarker(new ShotDirection(0, ShotDirectionReference.TrueNorth, 60)));
 
-        Assert.NotEqual(SKColors.White, bitmap.GetPixel(150, 150 - (int)SkiaViewConeRenderer.Radius + 5));
-        Assert.Equal(SKColors.White, bitmap.GetPixel(150, 150 - (int)SkiaViewConeRenderer.Radius - 5));
+        Assert.NotEqual(SKColors.White, bitmap.GetPixel(150, 150 - (int)ViewConeHitTester.Radius + 5));
+        Assert.Equal(SKColors.White, bitmap.GetPixel(150, 150 - (int)ViewConeHitTester.Radius - 5));
     }
 
     [Theory]

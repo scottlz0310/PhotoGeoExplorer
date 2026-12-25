@@ -41,6 +41,7 @@ public partial class CoverageExclusionRatchetTests
         ["PhotoGeoExplorer.App"] = "アプリの起動処理。WinUI の実行環境が必要",
         ["PhotoGeoExplorer.MainWindow"] = "Shell のウィンドウ。WinUI の実行環境が必要",
         ["PhotoGeoExplorer.Program"] = "エントリーポイント",
+        ["PhotoGeoExplorer.Panes.Map.MapViewConeHover"] = "撮影方向の扇形に重ねたときのカーソルとツールチップの UI 配線。実ウィンドウが必要。扇形に当たるかの判定は ViewConeHitTester と SkiaMapSurface.HitsViewCone でテストしている（#477）",
         ["PhotoGeoExplorer.Panes.Map.SkiaAdapter.SkiaMapView"] = "SKXamlCanvas を包む UI 配線。実ウィンドウが必要。視点・マーカー・選択枠・背景の判断は SkiaMapSurface に置いてあり、単体テストしている（#389）",
         ["PhotoGeoExplorer.Services.ContentDialogHostExtensions"] = "ContentDialog の表示先とテーマの設定。実ウィンドウが必要（#420）",
         ["PhotoGeoExplorer.Services.CrashReportDialogService"] = "ダイアログの表示。実ウィンドウが必要",

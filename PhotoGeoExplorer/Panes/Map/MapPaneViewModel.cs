@@ -94,6 +94,7 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
         _uiDispatcher = uiDispatcher ?? new UiDispatcher();
         ZoomIndicator = new MapZoomIndicatorViewModel(_viewController, LocationInfo.DisplaySettings, _uiDispatcher);
         Compass = new MapCompassViewModel(_viewController, _uiDispatcher, () => Surface?.TurnTo(0));
+        ShotDirection = new MapShotDirectionViewModel(_viewController, _uiDispatcher, () => Surface);
         _areaBoundaryOverlay = new AreaBoundaryOverlay(areaBoundaryProvider, areaNameResolver)
         {
             IsEnabled = LocationInfo.DisplaySettings.ShowAreaBoundaries
@@ -258,6 +259,11 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
     /// <summary>地図が傾いている間だけ出す方位ボタン</summary>
     public MapCompassViewModel Compass { get; }
 
+    /// <summary>
+    /// 撮影方向を画面の上にする操作。撮影方向がある写真を 1 枚選んでいる間だけ使える
+    /// </summary>
+    public MapShotDirectionViewModel ShotDirection { get; }
+
     /// <summary>字地名の地域データが無い地域の写真を選んだときの、ダウンロードの案内と取得</summary>
     public AreaDataAcquisitionViewModel AreaDataAcquisition { get; }
 
@@ -358,6 +364,8 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
         LocationInfo.Clear();
         ZoomIndicator.Dispose();
         Compass.Dispose();
+        ShotDirection.Direction = null;
+        ShotDirection.Dispose();
         _areaBoundaryOverlay.Detach();
 
         var existingBackground = Interlocked.Exchange(ref _background, null);
@@ -523,8 +531,9 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
         var generation = ++_selectionGeneration;
 
         // 前の選択の撮影位置情報を、新しい選択のメタデータ読み込みを待つ前に消す。
-        // 読み込み中に前の写真の座標が表示・コピーできる状態を残さない
+        // 読み込み中に、前の写真の座標を表示・コピーしたり、前の写真の撮影方向へ回したりできる状態を残さない
         LocationInfo.Clear();
+        ShotDirection.Direction = null;
         _areaBoundaryOverlay.SetPhotoLocation(null);
 
         // 既存の更新をキャンセル
@@ -617,6 +626,9 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
     {
         // Presenter 呼び出し直前で現在のフィールドを再取得する。
         // await 中に Cleanup() が走り得るため、都度チェックが必要。
+        ShotDirection.Direction = isSinglePhoto && points.Count == 1 && _surface is not null
+            ? points[0].Metadata.ShotDirection
+            : null;
         if (points.Count == 0)
         {
             if (_surface is { } surfaceForClear)
