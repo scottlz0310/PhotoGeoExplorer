@@ -338,6 +338,11 @@
                 HorizontalAlignment="Right"
                 VerticalAlignment="Top"
                 Spacing="8">
+                <!-- 既定の色は半透明で、重ねたときに地図が透けて絵が見えにくい -->
+                <StackPanel.Resources>
+                    <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="{ThemeResource SystemChromeHighColor}" />
+                    <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="{ThemeResource SystemChromeMediumColor}" />
+                </StackPanel.Resources>
                 <!-- 撮影方向がある写真を 1 枚選んでいる間だけ出す -->
                 <Button
                     Width="36"
@@ -350,11 +355,11 @@
                     ToolTipService.ToolTip="{Binding ShotDirection.ActionText, Mode=OneWay}"
                     AutomationProperties.Name="{Binding ShotDirection.ActionText, Mode=OneWay}"
                     AutomationProperties.AutomationId="MapShotDirectionButton">
-                    <Path
-                        Width="24"
-                        Height="24"
-                        Data="M12,21 L5,5.5 A17,17 0 0 1 19,5.5 Z"
-                        Fill="#2080FF" />
+                    <!-- 地図の扇形とピンを表す。点がないと、下向きの矢印に見える -->
+                    <Grid Width="24" Height="24">
+                        <Path Data="M12,18.5 L2.6,7.3 A14.6,14.6 0 0 1 21.4,7.3 Z" Fill="#2080FF" />
+                        <Path Data="M8.5,18.5 A3.5,3.5 0 1 1 15.5,18.5 A3.5,3.5 0 1 1 8.5,18.5 Z" Fill="{ThemeResource TextFillColorPrimaryBrush}" />
+                    </Grid>
                 </Button>
                 <!-- 地図が傾いている間だけ出す。針の赤い側が北 -->
                 <Button

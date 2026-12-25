@@ -22,7 +22,7 @@ internal sealed class MapViewConeHover
     private readonly Func<double, double, bool> _hitsViewCone;
     private readonly Func<string> _getActionText;
     private readonly Action<InputCursor?> _setCursor;
-    private readonly ToolTip _toolTip = new() { Placement = PlacementMode.Mouse };
+    private readonly ToolTip _toolTip = new() { Placement = PlacementMode.Top };
     private readonly DispatcherTimer _timer = new() { Interval = ToolTipDelay };
     private readonly InputCursor _hand = InputSystemCursor.Create(InputSystemCursorShape.Hand);
     private Point? _position;
@@ -60,6 +60,11 @@ internal sealed class MapViewConeHover
         if (isOver)
         {
             _toolTip.Content = _getActionText();
+            if (!_toolTip.IsOpen)
+            {
+                // 既定では地図全体を基準に置かれ、扇形から離れる。ポインターのすぐ上に出す
+                _toolTip.PlacementRect = new Rect(_position!.Value.X - 8, _position.Value.Y - 8, 16, 16);
+            }
         }
 
         if (isOver == _isOver)
