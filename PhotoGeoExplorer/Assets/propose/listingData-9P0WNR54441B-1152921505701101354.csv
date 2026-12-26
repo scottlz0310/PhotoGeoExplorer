@@ -2,11 +2,13 @@
 Description,2,テキスト,,"PhotoGeoExplorer is a Windows desktop application that displays geotagged photos on a map, allowing you to organize and explore your pictures by shooting location.
 It targets Windows 10/11 and is built with WinUI 3.","PhotoGeoExplorer は、GPS 情報（ジオタグ）を含む写真を地図上に表示し、撮影場所から写真を整理・探索できる Windows デスクトップアプリです。
 Windows 10/11 を対象とし、WinUI 3 で作られています。"
-ReleaseNotes,3,テキスト,,"Release Notes (v2.2.2)
-- Fixed: Dragging photos onto a folder in the file list could do nothing or move them into the folder above the one you chose. This happened most often in the List and Details views
-- Fixed: Photos can now be moved by dragging them onto a folder in the path bar above the file list","リリースノート（v2.2.2）
-- 修正: ファイル一覧で写真をフォルダーへドラッグすると、移動しなかったり、1 つ上に並ぶフォルダーに入ったりする不具合を直しました。一覧と詳細の表示で起きやすい不具合でした
-- 修正: ファイル一覧の上にあるパンくずリストのフォルダーへ写真をドラッグしても、移動できない不具合を直しました"
+ReleaseNotes,3,テキスト,,"Release Notes (v2.2.3)
+- Fixed: Pressing Enter in the search box of the file list now filters the list right away
+- Fixed: Pasting with Ctrl+V now works in an empty folder after you click the empty area
+- Fixed: The pop-up for a map pin now shows the photo's resolution","リリースノート（v2.2.3）
+- 修正: ファイル一覧の検索欄で Enter を押しても、絞り込まれない不具合を直しました
+- 修正: 空のフォルダーで余白を押したあと、Ctrl+V で貼り付けられない不具合を直しました
+- 修正: 地図のピンを押したときの吹き出しに、写真の解像度が出ない不具合を直しました"
 Title,4,テキスト,,PhotoGeoExplorer,PhotoGeoExplorer
 ShortTitle,5,テキスト,,Explore Photos on a Map,写真を地図で整理・探索
 SortTitle,6,テキスト,,,
