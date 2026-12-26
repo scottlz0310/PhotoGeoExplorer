@@ -148,7 +148,7 @@ internal sealed class SkiaMapView : UserControl, IMapView
         }
         else
         {
-            _ = DispatcherQueue.TryEnqueue(InvalidateCanvas);
+            _ = DispatcherQueue.TryEnqueueGuarded(InvalidateCanvas);
         }
     }
 

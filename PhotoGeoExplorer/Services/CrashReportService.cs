@@ -16,6 +16,7 @@ internal sealed class CrashReportService : ICrashReportService
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "PhotoGeoExplorer");
 
+    private readonly TimeProvider _timeProvider;
     private readonly string _appDataDirectory;
     private readonly string _lockFilePath;
     private readonly string _crashReportsDir;
@@ -26,8 +27,9 @@ internal sealed class CrashReportService : ICrashReportService
     {
     }
 
-    internal CrashReportService(string appDataDirectory)
+    internal CrashReportService(string appDataDirectory, TimeProvider? timeProvider = null)
     {
+        _timeProvider = timeProvider ?? TimeProvider.System;
         _appDataDirectory = appDataDirectory ?? throw new ArgumentNullException(nameof(appDataDirectory));
         _lockFilePath = Path.Combine(_appDataDirectory, "running.lock");
         _crashReportsDir = Path.Combine(_appDataDirectory, "CrashReports");
@@ -68,9 +70,7 @@ internal sealed class CrashReportService : ICrashReportService
         try
         {
             Directory.CreateDirectory(_crashReportsDir);
-            var timestamp = DateTimeOffset.Now;
-            var fileName = $"crash_{timestamp:yyyyMMddHHmmss}.log";
-            var filePath = Path.Combine(_crashReportsDir, fileName);
+            var timestamp = _timeProvider.GetLocalNow();
 
             var version = typeof(CrashReportService).Assembly.GetName().Version?.ToString() ?? "unknown";
             var osVersion = Environment.OSVersion.ToString();
@@ -85,7 +85,7 @@ internal sealed class CrashReportService : ICrashReportService
             builder.AppendLine("Stack Trace:");
             builder.Append(MaskSensitiveData(exception?.ToString() ?? "No stack trace"));
 
-            File.WriteAllText(filePath, builder.ToString(), Encoding.UTF8);
+            WriteNewCrashLogFile(timestamp, builder.ToString());
             PruneOldCrashLogs();
         }
         catch (UnauthorizedAccessException) { }
@@ -102,7 +102,7 @@ internal sealed class CrashReportService : ICrashReportService
             if (!Directory.Exists(_crashReportsDir))
                 return null;
             var latest = Directory.GetFiles(_crashReportsDir, "crash_*.log")
-                .OrderByDescending(f => f)
+                .OrderByDescending(f => f, StringComparer.Ordinal)
                 .FirstOrDefault();
             if (latest is null)
                 return null;
@@ -140,12 +140,37 @@ internal sealed class CrashReportService : ICrashReportService
         return LogSanitizer.MaskSecrets(text);
     }
 
+    // アプリを続けると同じ秒に複数件を記録し得るため、既存のログを上書きしない名前で保存する（#514）。
+    // 秒までの旧形式と混在しても、名前の序数順が時系列順になる。
+    private void WriteNewCrashLogFile(DateTimeOffset timestamp, string content)
+    {
+        using var stream = CreateNewCrashLogFile(timestamp);
+        using var writer = new StreamWriter(stream, Encoding.UTF8);
+        writer.Write(content);
+    }
+
+    private FileStream CreateNewCrashLogFile(DateTimeOffset timestamp)
+    {
+        while (true)
+        {
+            var filePath = Path.Combine(_crashReportsDir, $"crash_{timestamp:yyyyMMddHHmmssfffffff}.log");
+            try
+            {
+                return new FileStream(filePath, FileMode.CreateNew, FileAccess.Write);
+            }
+            catch (IOException) when (File.Exists(filePath))
+            {
+                timestamp = timestamp.AddTicks(1);
+            }
+        }
+    }
+
     private void PruneOldCrashLogs()
     {
         try
         {
             var files = Directory.GetFiles(_crashReportsDir, "crash_*.log")
-                .OrderByDescending(f => f)
+                .OrderByDescending(f => f, StringComparer.Ordinal)
                 .Skip(MaxCrashLogCount)
                 .ToList();
 

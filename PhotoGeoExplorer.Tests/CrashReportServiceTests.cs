@@ -199,6 +199,52 @@ public sealed class CrashReportServiceTests : IDisposable
     }
 
     [Fact]
+    public void WriteCrashLog_KeepsEveryLog_WhenWrittenAtTheSameTime()
+    {
+        var service = new CrashReportService(_tempDir, new ManualTimeProvider());
+
+        for (var i = 0; i < 3; i++)
+        {
+            service.WriteCrashLog(new InvalidOperationException($"same time {i}"));
+        }
+
+        var logs = Directory.GetFiles(Path.Combine(_tempDir, "CrashReports"), "crash_*.log")
+            .Order(StringComparer.Ordinal)
+            .Select(File.ReadAllText)
+            .ToList();
+        Assert.Equal(3, logs.Count);
+        Assert.All(logs, (log, i) => Assert.Contains($"same time {i}", log, StringComparison.Ordinal));
+        Assert.Contains("same time 2", service.GetLatestCrashLogContent(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void WriteCrashLog_KeepsChronologicalOrder_WhenOldAndNewFileNamesAreMixed()
+    {
+        var time = new ManualTimeProvider();
+        time.Advance(TimeSpan.FromDays(365));
+        var dir = Path.Combine(_tempDir, "CrashReports");
+        Directory.CreateDirectory(dir);
+        var now = time.GetLocalNow();
+        string OldName(int secondsAgo) => Path.Combine(dir, $"crash_{now.AddSeconds(-secondsAgo):yyyyMMddHHmmss}.log");
+        for (var secondsAgo = 0; secondsAgo < 20; secondsAgo++)
+        {
+            File.WriteAllText(OldName(secondsAgo), $"old {secondsAgo}");
+        }
+
+        var service = new CrashReportService(_tempDir, time);
+        time.Advance(TimeSpan.FromMilliseconds(1));
+        service.WriteCrashLog(new InvalidOperationException("new 1"));
+        time.Advance(TimeSpan.FromMilliseconds(1));
+        service.WriteCrashLog(new InvalidOperationException("new 2"));
+
+        Assert.Contains("new 2", service.GetLatestCrashLogContent(), StringComparison.Ordinal);
+        Assert.Equal(20, Directory.GetFiles(dir, "crash_*.log").Length);
+        Assert.False(File.Exists(OldName(19)));
+        Assert.False(File.Exists(OldName(18)));
+        Assert.True(File.Exists(OldName(17)));
+    }
+
+    [Fact]
     public void GetLatestCrashLogContent_ReturnsNull_WhenNoLogFilesExist()
     {
         var service = new CrashReportService(_tempDir);
