@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using System.Windows.Input;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -51,6 +52,13 @@ internal sealed partial class FileBrowserPaneView : UserControl
                 OnMoveToParentClicked,
                 OnCopyClicked,
                 OnDeleteClicked));
+
+        OpenFolderCommand = new RelayCommand(async () => await _actions.OpenFolderAsync().ConfigureAwait(false));
+        CreateFolderCommand = new RelayCommand(async () => await _actions.CreateFolderAsync().ConfigureAwait(false), () => ViewModel?.CanCreateFolder ?? false);
+        RenameSelectionCommand = new RelayCommand(async () => await _actions.RenameSelectionAsync().ConfigureAwait(false), () => ViewModel?.CanRenameSelection ?? false);
+        MoveSelectionCommand = new RelayCommand(async () => await _actions.MoveSelectionAsync().ConfigureAwait(false), () => ViewModel?.CanModifySelection ?? false);
+        MoveSelectionToParentCommand = new RelayCommand(async () => await _actions.MoveSelectionToParentAsync().ConfigureAwait(false), () => ViewModel?.CanMoveToParentSelection ?? false);
+        DeleteSelectionCommand = new RelayCommand(async () => await _actions.DeleteSelectionAsync().ConfigureAwait(false), () => ViewModel?.CanModifySelection ?? false);
     }
 
     public Window? HostWindow { get; set; }
@@ -59,6 +67,13 @@ internal sealed partial class FileBrowserPaneView : UserControl
     /// ファイル一覧の右クリックメニューに出す、書き出し（エクスポート）の ViewModel。未設定なら、メニューに出さない
     /// </summary>
     internal GeoExportViewModel? GeoExport { get; set; }
+
+    public ICommand OpenFolderCommand { get; }
+    public ICommand CreateFolderCommand { get; }
+    public ICommand RenameSelectionCommand { get; }
+    public ICommand MoveSelectionCommand { get; }
+    public ICommand MoveSelectionToParentCommand { get; }
+    public ICommand DeleteSelectionCommand { get; }
 
     // 一覧より上の行は、折り返しなどで高さが変わる。変わると一覧の高さが動くので、
     // 全体の大きさと一覧の大きさの 2 つの変化で決め直せば足りる
@@ -96,13 +111,16 @@ internal sealed partial class FileBrowserPaneView : UserControl
         // 旧 ViewModel の購読を解除（メモリリーク防止）
         if (_previousViewModel is not null)
         {
+            _previousViewModel.PropertyChanged -= OnViewModelPropertyChanged;
             _previousViewModel.SelectionRevealRequested -= OnSelectionRevealRequested;
             _previousViewModel.SelectionRestored -= OnSelectionRestored;
             _previousViewModel.ConfigureUiActionHandlers(null, null, null, null, null, null);
         }
 
+        // ViewModel の CanExecute 関連プロパティ変更を監視し、Command の状態を更新
         if (args.NewValue is FileBrowserPaneViewModel vm)
         {
+            vm.PropertyChanged += OnViewModelPropertyChanged;
             vm.SelectionRevealRequested += OnSelectionRevealRequested;
             vm.SelectionRestored += OnSelectionRestored;
             vm.ConfigureUiActionHandlers(
@@ -117,6 +135,26 @@ internal sealed partial class FileBrowserPaneView : UserControl
         else
         {
             _previousViewModel = null;
+        }
+    }
+
+    private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        switch (e.PropertyName)
+        {
+            case nameof(FileBrowserPaneViewModel.CanCreateFolder):
+                (CreateFolderCommand as RelayCommand)?.RaiseCanExecuteChanged();
+                break;
+            case nameof(FileBrowserPaneViewModel.CanRenameSelection):
+                (RenameSelectionCommand as RelayCommand)?.RaiseCanExecuteChanged();
+                break;
+            case nameof(FileBrowserPaneViewModel.CanModifySelection):
+                (MoveSelectionCommand as RelayCommand)?.RaiseCanExecuteChanged();
+                (DeleteSelectionCommand as RelayCommand)?.RaiseCanExecuteChanged();
+                break;
+            case nameof(FileBrowserPaneViewModel.CanMoveToParentSelection):
+                (MoveSelectionToParentCommand as RelayCommand)?.RaiseCanExecuteChanged();
+                break;
         }
     }
 
