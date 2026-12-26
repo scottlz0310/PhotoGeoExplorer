@@ -2,6 +2,7 @@ using System;
 using System.Threading.Tasks;
 using System.Windows.Input;
 using Microsoft.UI.Dispatching;
+using PhotoGeoExplorer.Services;
 
 namespace PhotoGeoExplorer.ViewModels;
 
@@ -80,7 +81,7 @@ internal sealed class RelayCommand : ICommand
     {
         if (_dispatcherQueue is not null)
         {
-            _dispatcherQueue.TryEnqueue(RaiseCanExecuteChanged);
+            _dispatcherQueue.TryEnqueueGuarded(RaiseCanExecuteChanged);
         }
         else
         {
@@ -163,7 +164,7 @@ internal sealed class RelayCommand<T> : ICommand
     {
         if (_dispatcherQueue is not null)
         {
-            _dispatcherQueue.TryEnqueue(RaiseCanExecuteChanged);
+            _dispatcherQueue.TryEnqueueGuarded(RaiseCanExecuteChanged);
         }
         else
         {

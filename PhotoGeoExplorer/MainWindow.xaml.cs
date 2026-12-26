@@ -297,7 +297,7 @@ public sealed partial class MainWindow : Window, IDisposable
         }
 
         // XamlRoot が確定するまでワンテンポ遅らせてからダイアログを表示
-        DispatcherQueue.TryEnqueue(async () =>
+        DispatcherQueue.TryEnqueueGuarded(async () =>
         {
             if (_crashReportService?.HasReportableCrash == true)
             {
@@ -306,6 +306,16 @@ public sealed partial class MainWindow : Window, IDisposable
 
             await _helpService.ShowQuickStartIfNeededAsync().ConfigureAwait(true);
         });
+    }
+
+    /// <summary>
+    /// 想定外の例外を記録して続けたことを知らせる。例外の処理中に呼ばれるため、表示は次の処理へ回す。
+    /// </summary>
+    internal void NotifyUnexpectedError()
+    {
+        _ = DispatcherQueue.TryEnqueueGuarded(() => _viewModel.ShowNotificationMessage(
+            LocalizationService.GetString("Message.UnexpectedErrorContinued"),
+            InfoBarSeverity.Error));
     }
 
     private void EnsureWindowSize()
@@ -425,7 +435,7 @@ public sealed partial class MainWindow : Window, IDisposable
 
         if (e.PropertyName is nameof(FileBrowserPaneViewModel.ShowImagesOnly))
         {
-            DispatcherQueue.TryEnqueue(UpdateToggleImagesOnlyMenuText);
+            DispatcherQueue.TryEnqueueGuarded(UpdateToggleImagesOnlyMenuText);
         }
     }
 
@@ -447,7 +457,7 @@ public sealed partial class MainWindow : Window, IDisposable
 
     private void OnPaneLayoutChanged(object? sender, PaneLayoutChangedEventArgs e)
     {
-        DispatcherQueue.TryEnqueue(() =>
+        DispatcherQueue.TryEnqueueGuarded(() =>
         {
             _layoutCoordinator.ApplyPaneLayout(
                 e.Preset,

@@ -314,7 +314,7 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
             _dispatcherQueue = dispatcherQueue;
 
             var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            var enqueued = dispatcherQueue.TryEnqueue(() =>
+            var enqueued = dispatcherQueue.TryEnqueueGuarded(() =>
             {
                 try
                 {
@@ -859,7 +859,7 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
     private bool TryPostToUi(Action action)
     {
         var dispatcherQueue = _dispatcherQueue;
-        return dispatcherQueue is not null && dispatcherQueue.TryEnqueue(() => action());
+        return dispatcherQueue is not null && dispatcherQueue.TryEnqueueGuarded(action);
     }
 
     private double GetPixelDensity() => Volatile.Read(ref _pixelDensity);
@@ -929,7 +929,7 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
             return;
         }
 
-        _ = dispatcherQueue.TryEnqueue(Apply);
+        _ = dispatcherQueue.TryEnqueueGuarded(Apply);
     }
 
     private static bool TryGetValidLocation(PhotoMetadata metadata, out double latitude, out double longitude)

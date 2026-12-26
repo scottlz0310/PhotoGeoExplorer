@@ -30,18 +30,19 @@ internal sealed class UiDispatcher : IUiDispatcher
         }
 
         var tcs = new TaskCompletionSource<bool>();
-        if (!_dispatcherQueue.TryEnqueue(() =>
+        if (!_dispatcherQueue.TryEnqueueGuarded(() =>
             {
                 try
                 {
                     action();
                     tcs.SetResult(true);
                 }
+#pragma warning disable CA1031 // 例外は Task で呼び出し元へ渡す。投げ直すと、呼び出し元が処理してもアプリが終了する（#514）
                 catch (Exception ex)
                 {
                     tcs.SetException(ex);
-                    throw;
                 }
+#pragma warning restore CA1031
             }))
         {
             var ex = new InvalidOperationException("DispatcherQueue へのエンキューに失敗しました。");
@@ -60,18 +61,19 @@ internal sealed class UiDispatcher : IUiDispatcher
         }
 
         var tcs = new TaskCompletionSource<T>();
-        if (!_dispatcherQueue.TryEnqueue(async () =>
+        if (!_dispatcherQueue.TryEnqueueGuarded(async () =>
             {
                 try
                 {
                     var result = await asyncFunc().ConfigureAwait(false);
                     tcs.SetResult(result);
                 }
+#pragma warning disable CA1031 // 例外は Task で呼び出し元へ渡す。投げ直すと、呼び出し元が処理してもアプリが終了する（#514）
                 catch (Exception ex)
                 {
                     tcs.SetException(ex);
-                    throw;
                 }
+#pragma warning restore CA1031
             }))
         {
             var ex = new InvalidOperationException("DispatcherQueue へのエンキューに失敗しました。");
@@ -84,7 +86,7 @@ internal sealed class UiDispatcher : IUiDispatcher
 
     public bool TryEnqueue(Action action)
     {
-        return _dispatcherQueue?.TryEnqueue(() => action()) ?? false;
+        return _dispatcherQueue?.TryEnqueueGuarded(action) ?? false;
     }
 
     public IUiDispatcherTimer? CreateTimer()
@@ -135,6 +137,6 @@ internal sealed class UiDispatcher : IUiDispatcher
         public void Stop() => _timer.Stop();
 
         private void OnTimerTick(DispatcherQueueTimer sender, object args)
-            => Tick?.Invoke(this, EventArgs.Empty);
+            => UiCallbackGuard.Run(() => Tick?.Invoke(this, EventArgs.Empty));
     }
 }

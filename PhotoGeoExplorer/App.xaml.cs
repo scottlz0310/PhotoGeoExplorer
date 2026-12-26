@@ -23,10 +23,12 @@ public partial class App : Application
     private DateTimeOffset _splashShownAt;
     private bool _splashCloseRequested;
     private bool _crashDetected;
+    private bool _mainWindowShown;
     private static readonly object PendingActivationLock = new();
     private static App? _current;
     private static RedirectedActivation? _pendingRedirectedActivation;
     private static readonly Services.CrashReportService CrashReporter = new();
+    private static readonly UnhandledExceptionPolicy ExceptionPolicy = new(TimeProvider.System);
 
     public App()
     {
@@ -125,7 +127,7 @@ public partial class App : Application
 
     private static void ApplyRedirectedActivation(MainWindow mainWindow, RedirectedActivation activation)
     {
-        mainWindow.DispatcherQueue.TryEnqueue(() =>
+        mainWindow.DispatcherQueue.TryEnqueueGuarded(() =>
         {
             mainWindow.BringToForeground();
 
@@ -144,6 +146,7 @@ public partial class App : Application
 
     private void OnMainWindowActivated(object sender, Microsoft.UI.Xaml.WindowActivatedEventArgs e)
     {
+        _mainWindowShown = true;
         if (_window is not null)
         {
             _window.Activated -= OnMainWindowActivated;
@@ -176,7 +179,7 @@ public partial class App : Application
             await Task.Delay(remaining).ConfigureAwait(false);
         }
 
-        splashWindow.DispatcherQueue.TryEnqueue(() =>
+        splashWindow.DispatcherQueue.TryEnqueueGuarded(() =>
         {
             splashWindow.Close();
         });
@@ -185,23 +188,50 @@ public partial class App : Application
 
     private void OnUnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)
     {
-        // WinRT マーシャリングにより e.Exception.StackTrace が null になることがあるため
-        // ToString() で完全な情報（スタックトレース含む）を記録する。
-        var detail = e.Exception?.ToString() ?? "null";
-        AppLog.Error($"UI thread unhandled exception. {detail}");
-
         // WinRT マーシャリング由来の例外は StackTrace が null になる。
-        // これらはフォルダ遷移等で発生する回復可能な例外であるため継続する。
-        // StackTrace がある例外（C# 側の本物のバグ）はクラッシュさせて診断可能性を維持する。
+        // これらはフォルダ遷移等で発生する回復可能な例外であるため、ログだけを残して継続する。
         if (e.Exception?.StackTrace is null)
         {
+            AppLog.Error($"UI thread unhandled exception. {e.Exception?.ToString() ?? "null"}");
             e.Handled = true;
+            return;
         }
-        else
+
+        e.Handled = TryHandleException(e.Exception, "UI thread unhandled exception.");
+    }
+
+    /// <summary>
+    /// <see cref="Application.UnhandledException"/> に届かない、DispatcherQueue の処理の例外を扱う。
+    /// </summary>
+    /// <returns>アプリを続ける場合は true。</returns>
+    internal static bool TryHandleCallbackException(Exception exception)
+        => TryHandleException(exception, "Unhandled exception in a dispatcher callback.");
+
+    private static bool TryHandleException(Exception exception, string context)
+    {
+        var app = _current;
+        var decision = ExceptionPolicy.Decide(exception, app?._mainWindowShown == true);
+        if (decision == UnhandledExceptionDecision.Ignore)
         {
-            _crashDetected = true;
-            CrashReporter.WriteCrashLog(e.Exception);
+            AppLog.Info($"{context} Canceled: {exception.Message}");
+            return true;
         }
+
+        // WinRT マーシャリングにより StackTrace が欠けることがあるため、ToString() の全体を記録する
+        AppLog.Error($"{context} Decision: {decision}. {exception}");
+        CrashReporter.WriteCrashLog(exception);
+        if (decision == UnhandledExceptionDecision.Terminate)
+        {
+            if (app is not null)
+            {
+                app._crashDetected = true;
+            }
+
+            return false;
+        }
+
+        (app?._window as MainWindow)?.NotifyUnexpectedError();
+        return true;
     }
 
     private void OnDomainUnhandledException(object sender, System.UnhandledExceptionEventArgs e)

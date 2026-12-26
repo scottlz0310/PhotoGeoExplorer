@@ -926,6 +926,9 @@
   <data name="CancelCopyButton.Content" xml:space="preserve">
     <value>中止</value>
   </data>
+  <data name="Message.UnexpectedErrorContinued" xml:space="preserve">
+    <value>予期しない問題が発生しましたが、アプリは続けて使えます。直前の操作は完了していない可能性があります。診断ログを保存しました。</value>
+  </data>
   <data name="CrashReportBanner.Message" xml:space="preserve">
     <value>前回の実行中に問題が検出されました。診断ログが保存されています。問題報告時にログを添付すると原因調査に役立ちます。</value>
   </data>

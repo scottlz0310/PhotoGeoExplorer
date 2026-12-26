@@ -926,6 +926,9 @@
   <data name="CancelCopyButton.Content" xml:space="preserve">
     <value>Cancel</value>
   </data>
+  <data name="Message.UnexpectedErrorContinued" xml:space="preserve">
+    <value>An unexpected problem occurred, but you can keep using the app. Your last action may not have finished. A diagnostic log was saved.</value>
+  </data>
   <data name="CrashReportBanner.Message" xml:space="preserve">
     <value>A problem was detected during the last session. Diagnostic logs have been saved. Attaching logs when reporting an issue helps with investigation.</value>
   </data>
