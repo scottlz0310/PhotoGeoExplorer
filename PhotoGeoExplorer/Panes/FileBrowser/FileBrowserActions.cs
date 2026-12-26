@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Threading.Tasks;
 using PhotoGeoExplorer.Services;
+using PhotoGeoExplorer.ViewModels;
 
 namespace PhotoGeoExplorer.Panes.FileBrowser;
 
@@ -180,6 +181,26 @@ internal sealed class FileBrowserActions
         if (summary.HasReportableFailures)
         {
             await _dialogs.ShowDeleteOperationErrorAsync(summary).ConfigureAwait(true);
+        }
+    }
+
+    /// <summary>
+    /// 一覧に項目が無いときなどの案内に付くボタンの操作
+    /// </summary>
+    public Task PerformStatusActionAsync(StatusAction action)
+    {
+        switch (action)
+        {
+            case StatusAction.OpenFolder:
+                return OpenFolderAsync();
+            case StatusAction.GoHome:
+                return ViewModel?.OpenHomeAsync() ?? Task.CompletedTask;
+            case StatusAction.ResetFilters:
+                // フォルダーの再読み込みまで ResetFilters が行う。ここで RefreshAsync を重ねると、読み込みが並行する（#164 と同根）
+                ViewModel?.ResetFilters();
+                return Task.CompletedTask;
+            default:
+                return Task.CompletedTask;
         }
     }
 

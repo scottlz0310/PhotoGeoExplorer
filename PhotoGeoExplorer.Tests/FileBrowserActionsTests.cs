@@ -274,6 +274,29 @@ public sealed class FileBrowserActionsTests : IDisposable
         Assert.DoesNotContain("delete-error", _dialogs.Shown);
     }
 
+    [Fact]
+    public async Task StatusActionOpensThePickedFolder()
+    {
+        _dialogs.PickedFolder = _target;
+
+        await _actions.PerformStatusActionAsync(StatusAction.OpenFolder);
+
+        Assert.Equal(_target, _viewModel.CurrentFolderPath);
+    }
+
+    [Theory]
+    [InlineData(nameof(StatusAction.ResetFilters), null)]
+    [InlineData(nameof(StatusAction.None), "tokyo")]
+    public async Task StatusActionResetsTheFiltersOnlyWhenAsked(string action, string? searchText)
+    {
+        _viewModel.SearchText = "tokyo";
+
+        await _actions.PerformStatusActionAsync(Enum.Parse<StatusAction>(action));
+
+        Assert.Equal(searchText, _viewModel.SearchText);
+        Assert.Empty(_dialogs.Pickers);
+    }
+
     private Task TransferSelectionAsync(bool copy) => copy ? _actions.CopySelectionAsync() : _actions.MoveSelectionAsync();
 
     private PhotoListItem CreateFile(string name)

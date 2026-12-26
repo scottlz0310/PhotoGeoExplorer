@@ -13,7 +13,6 @@ using PhotoGeoExplorer.Models;
 using PhotoGeoExplorer.Panes.Export;
 using PhotoGeoExplorer.Services;
 using PhotoGeoExplorer.ViewModels;
-using Windows.ApplicationModel.DataTransfer;
 using Windows.System;
 
 namespace PhotoGeoExplorer.Panes.FileBrowser;
@@ -25,6 +24,7 @@ internal sealed partial class FileBrowserPaneView : UserControl
     private IReadOnlyList<PhotoListItem> _selectionBeforeChange = Array.Empty<PhotoListItem>();
     private FileBrowserPaneViewModel? _previousViewModel;
     private readonly FileBrowserActions _actions;
+    private readonly FileBrowserShellActions _shellActions;
     private readonly FileBrowserDragDropHandler _dragDropHandler;
     private readonly FileBrowserMenuBuilder _menuBuilder;
 
@@ -37,6 +37,7 @@ internal sealed partial class FileBrowserPaneView : UserControl
 
         var dialogs = new FileBrowserDialogs(RootGrid, () => HostWindow);
         _actions = new FileBrowserActions(() => ViewModel, dialogs);
+        _shellActions = new FileBrowserShellActions(() => ViewModel, new ShellLauncher());
         _dragDropHandler = new FileBrowserDragDropHandler(RootGrid, new FileBrowserDragDropCoordinator(() => ViewModel, dialogs));
         _menuBuilder = new FileBrowserMenuBuilder(
             () => ViewModel,
@@ -184,11 +185,6 @@ internal sealed partial class FileBrowserPaneView : UserControl
         (listView.ContainerFromItem(item) as UIElement)?.StartBringIntoView();
     }
 
-    public Task NavigateHomeAsync()
-    {
-        return ViewModel?.OpenHomeAsync() ?? Task.CompletedTask;
-    }
-
     public Task NavigateUpAsync()
     {
         return ViewModel?.NavigateUpAsync() ?? Task.CompletedTask;
@@ -197,15 +193,6 @@ internal sealed partial class FileBrowserPaneView : UserControl
     public Task RefreshAsync()
     {
         return ViewModel?.RefreshAsync() ?? Task.CompletedTask;
-    }
-
-    public Task ResetFiltersAsync()
-    {
-        // ResetFilters() が UpdateFilterState 経由でフォルダ再読み込みまで担うため、
-        // ここで RefreshAsync を重ねると LoadFolderAsync が並行実行される（#164 と同根）。
-        // メニュー経路（ResetFiltersCommand）と同じく再読み込みを 1 回に揃える。
-        ViewModel?.ResetFilters();
-        return Task.CompletedTask;
     }
 
     internal void SelectItems(IReadOnlyList<PhotoListItem> selectedItems)
@@ -293,7 +280,7 @@ internal sealed partial class FileBrowserPaneView : UserControl
             return;
         }
 
-        await PerformStatusActionAsync(ViewModel.Status.StatusPrimaryAction).ConfigureAwait(true);
+        await _actions.PerformStatusActionAsync(ViewModel.Status.StatusPrimaryAction).ConfigureAwait(true);
     }
 
     private async void OnStatusSecondaryActionClicked(object sender, RoutedEventArgs e)
@@ -303,28 +290,7 @@ internal sealed partial class FileBrowserPaneView : UserControl
             return;
         }
 
-        await PerformStatusActionAsync(ViewModel.Status.StatusSecondaryAction).ConfigureAwait(true);
-    }
-
-    private async Task PerformStatusActionAsync(StatusAction action)
-    {
-        if (ViewModel is null)
-        {
-            return;
-        }
-
-        switch (action)
-        {
-            case StatusAction.OpenFolder:
-                await _actions.OpenFolderAsync().ConfigureAwait(true);
-                break;
-            case StatusAction.GoHome:
-                await NavigateHomeAsync().ConfigureAwait(true);
-                break;
-            case StatusAction.ResetFilters:
-                await ResetFiltersAsync().ConfigureAwait(true);
-                break;
-        }
+        await _actions.PerformStatusActionAsync(ViewModel.Status.StatusSecondaryAction).ConfigureAwait(true);
     }
 
     private async void OnBreadcrumbItemClicked(BreadcrumbBar sender, BreadcrumbBarItemClickedEventArgs args)
@@ -627,70 +593,16 @@ internal sealed partial class FileBrowserPaneView : UserControl
     }
 
     private void OnOpenInExplorerClicked(object sender, RoutedEventArgs e)
-    {
-        var item = ViewModel?.SelectedItem;
-        if (item is null)
-        {
-            return;
-        }
-
-        using var _ = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
-        {
-            FileName = "explorer.exe",
-            Arguments = $"/select,\"{item.FilePath}\"",
-            UseShellExecute = true
-        });
-    }
+        => _shellActions.ShowSelectedItemInExplorer();
 
     private async void OnOpenFolderInExplorerClicked(object sender, RoutedEventArgs e)
-    {
-        var folderPath = ViewModel?.CurrentFolderPath;
-        if (string.IsNullOrWhiteSpace(folderPath))
-        {
-            return;
-        }
-
-        await Launcher.LaunchFolderPathAsync(folderPath);
-    }
+        => await _shellActions.OpenCurrentFolderInExplorerAsync().ConfigureAwait(true);
 
     private void OnCopyPathClicked(object sender, RoutedEventArgs e)
-    {
-        if (ViewModel is null || ViewModel.SelectedItems.Count == 0)
-        {
-            return;
-        }
-
-        var paths = string.Join(Environment.NewLine, ViewModel.SelectedItems.Select(item => item.FilePath));
-        var dataPackage = new DataPackage();
-        dataPackage.SetText(paths);
-        Clipboard.SetContent(dataPackage);
-    }
+        => _shellActions.CopySelectedPaths();
 
     private async void OnOpenInGoogleMapsClicked(object sender, RoutedEventArgs e)
-    {
-        var metadata = ViewModel?.Status.SelectedMetadata;
-        if (metadata?.HasValidLocation != true)
-        {
-            return;
-        }
-
-        var url = $"https://www.google.com/maps?q={metadata.Latitude!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)},{metadata.Longitude!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
-        {
-            return;
-        }
-
-        try
-        {
-            await Launcher.LaunchUriAsync(uri);
-        }
-        catch (Exception ex) when (ex is UnauthorizedAccessException
-            or System.Runtime.InteropServices.COMException
-            or ArgumentException)
-        {
-            AppLog.Error("Failed to launch Google Maps URL.", ex);
-        }
-    }
+        => await _shellActions.OpenSelectedLocationInGoogleMapsAsync().ConfigureAwait(true);
 
     private async void OnCopyClicked(object sender, RoutedEventArgs e)
     {

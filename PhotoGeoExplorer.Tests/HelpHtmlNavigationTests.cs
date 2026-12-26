@@ -156,6 +156,8 @@ public sealed class HelpHtmlNavigationTests
 
         public Task<bool> OpenFolderAsync(string folderPath) => throw new NotSupportedException();
 
+        public void ShowInExplorer(string itemPath) => throw new NotSupportedException();
+
         public void CopyText(string text) => throw new NotSupportedException();
     }
 }
