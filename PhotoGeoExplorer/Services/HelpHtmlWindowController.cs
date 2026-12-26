@@ -1,15 +1,13 @@
 using System;
 using System.Diagnostics.CodeAnalysis;
-using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.Web.WebView2.Core;
-using Windows.System;
 
 namespace PhotoGeoExplorer.Services;
 
 /// <summary>
-/// HTML ヘルプウィンドウ（WebView2）のライフサイクル・ナビゲーション制御を担う
+/// HTML ヘルプウィンドウ（WebView2）の生成・破棄と、WebView2 のイベントの受け渡しを担う。判断は <see cref="HelpHtmlNavigation"/> が行う
 /// </summary>
 [ExcludeFromCodeCoverage]
 internal sealed class HelpHtmlWindowController : IHelpHtmlWindow
@@ -18,26 +16,21 @@ internal sealed class HelpHtmlWindowController : IHelpHtmlWindow
     private const int HelpWindowWidthDip = 980;
     private const int HelpWindowHeightDip = 720;
 
-    private readonly Func<string?> _getExternalContentBaseUrl;
-    private readonly Action<string, InfoBarSeverity> _showNotification;
+    private readonly HelpHtmlNavigation _navigation;
     private bool _disposed;
     private Window? _window;
     private WebView2? _webView;
-    private Uri? _localFallbackUri;
-    private Uri? _externalBaseUri;
 
     public HelpHtmlWindowController(
         Func<string?> getExternalContentBaseUrl,
         Action<string, InfoBarSeverity> showNotification)
     {
-        _getExternalContentBaseUrl = getExternalContentBaseUrl ?? throw new ArgumentNullException(nameof(getExternalContentBaseUrl));
-        _showNotification = showNotification ?? throw new ArgumentNullException(nameof(showNotification));
+        _navigation = new HelpHtmlNavigation(getExternalContentBaseUrl, showNotification);
     }
 
     public void ShowOrNavigate(Uri uri, Uri? localFallbackUri, Uri? externalBaseUri, string windowTitle)
     {
-        _localFallbackUri = localFallbackUri;
-        _externalBaseUri = externalBaseUri;
+        _navigation.Start(localFallbackUri, externalBaseUri);
 
         if (_window is not null)
         {
@@ -155,8 +148,7 @@ internal sealed class HelpHtmlWindowController : IHelpHtmlWindow
         finally
         {
             _webView = null;
-            _localFallbackUri = null;
-            _externalBaseUri = null;
+            _navigation.Reset();
         }
     }
 
@@ -173,122 +165,31 @@ internal sealed class HelpHtmlWindowController : IHelpHtmlWindow
 
     private void OnHelpWebViewNewWindowRequested(object? sender, CoreWebView2NewWindowRequestedEventArgs args)
     {
-        if (TryGetExternalUri(args.Uri, out var uri) && uri is not null)
+        if (!_navigation.TryHandleNewWindow(args.Uri, out var insideUri))
         {
-            if (ShouldOpenOutsideHelpWindow(uri))
-            {
-                args.Handled = true;
-                _ = OpenExternalUriAsync(ResolveExternalUri(uri));
-                return;
-            }
+            return;
+        }
 
-            args.Handled = true;
-            if (_webView is not null)
-            {
-                _webView.Source = uri;
-            }
+        args.Handled = true;
+        if (insideUri is not null && _webView is not null)
+        {
+            _webView.Source = insideUri;
         }
     }
 
     private void OnHelpWebViewNavigationStarting(WebView2 sender, CoreWebView2NavigationStartingEventArgs args)
     {
-        if (TryGetExternalUri(args.Uri, out var uri) && uri is not null)
+        if (_navigation.TryOpenInBrowser(args.Uri))
         {
-            if (ShouldOpenOutsideHelpWindow(uri))
-            {
-                args.Cancel = true;
-                _ = OpenExternalUriAsync(ResolveExternalUri(uri));
-            }
+            args.Cancel = true;
         }
     }
 
     private void OnHelpWebViewNavigationCompleted(WebView2 sender, CoreWebView2NavigationCompletedEventArgs args)
     {
-        if (args.IsSuccess || _externalBaseUri is null || _localFallbackUri is null)
+        if (!args.IsSuccess && _navigation.GetFallbackAfterFailure(sender.Source) is { } fallbackUri)
         {
-            return;
-        }
-
-        if (sender.Source is null || AreSameUri(sender.Source, _localFallbackUri))
-        {
-            return;
-        }
-
-        AppLog.Info("External help page load failed. Falling back to local help content.");
-        _externalBaseUri = null;
-        sender.Source = _localFallbackUri;
-    }
-
-    private bool ShouldOpenOutsideHelpWindow(Uri uri)
-    {
-        if (_externalBaseUri is null)
-        {
-            return true;
-        }
-
-        return !AreSameOrigin(uri, _externalBaseUri);
-    }
-
-    private static bool AreSameOrigin(Uri left, Uri right)
-    {
-        return string.Equals(left.Scheme, right.Scheme, StringComparison.OrdinalIgnoreCase)
-            && string.Equals(left.Host, right.Host, StringComparison.OrdinalIgnoreCase)
-            && left.Port == right.Port;
-    }
-
-    private static bool AreSameUri(Uri left, Uri right)
-    {
-        return string.Equals(left.AbsoluteUri, right.AbsoluteUri, StringComparison.OrdinalIgnoreCase);
-    }
-
-    private Uri ResolveExternalUri(Uri uri)
-    {
-        if (uri.AbsolutePath.Contains("privacy-policy", StringComparison.OrdinalIgnoreCase))
-        {
-            return HelpService.GetExternalPrivacyPolicyUri(_getExternalContentBaseUrl()) ?? uri;
-        }
-
-        return uri;
-    }
-
-    private static bool TryGetExternalUri(string? uriString, out Uri? uri)
-    {
-        uri = null;
-        if (string.IsNullOrWhiteSpace(uriString))
-        {
-            return false;
-        }
-
-        if (!Uri.TryCreate(uriString, UriKind.Absolute, out var parsed))
-        {
-            return false;
-        }
-
-        if (string.Equals(parsed.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(parsed.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
-        {
-            uri = parsed;
-            return true;
-        }
-
-        return false;
-    }
-
-    private async Task OpenExternalUriAsync(Uri uri)
-    {
-        try
-        {
-            await Launcher.LaunchUriAsync(uri);
-        }
-        catch (Exception ex) when (ex is InvalidOperationException
-            or UnauthorizedAccessException
-            or System.Runtime.InteropServices.COMException
-            or ArgumentException)
-        {
-            AppLog.Error("Failed to launch help link.", ex);
-            _showNotification(
-                LocalizationService.GetString("Message.LaunchBrowserFailed"),
-                InfoBarSeverity.Error);
+            sender.Source = fallbackUri;
         }
     }
 
