@@ -15,6 +15,7 @@ namespace PhotoGeoExplorer.Tests;
 /// <summary>
 /// カバレッジの計測対象からコードを外す設定を固定する（#303）。
 /// 除外を増やす・変えるときは、このファイルの許可リストを理由つきで更新する。
+/// 除外した中身の大きさは <see cref="CoverageExclusionBudgetTests"/> が固定する（#517）。
 /// 方針（#171）: View 層の UI 構築コードは除外し、純粋関数・ViewModel・Service は計測対象に残す
 /// </summary>
 public partial class CoverageExclusionRatchetTests
@@ -22,7 +23,7 @@ public partial class CoverageExclusionRatchetTests
     private const string CoverletTrackerNamespace = "Coverlet.Core.Instrumentation.Tracker";
 
     // codecov.yml の ignore。キーは codecov.yml に書いた文字列そのもの
-    private static readonly Dictionary<string, string> AllowedCodecovIgnores = new(StringComparer.Ordinal)
+    internal static readonly Dictionary<string, string> AllowedCodecovIgnores = new(StringComparer.Ordinal)
     {
         ["PhotoGeoExplorer.Tests/**"] = "テストコード",
         ["PhotoGeoExplorer.E2E/**"] = "テストコード",
@@ -36,7 +37,7 @@ public partial class CoverageExclusionRatchetTests
     };
 
     // [ExcludeFromCodeCoverage] を付けてよい型・メンバー。キーは型の完全名、メンバーは「型の完全名.メンバー名」
-    private static readonly Dictionary<string, string> AllowedExcludedMembers = new(StringComparer.Ordinal)
+    internal static readonly Dictionary<string, string> AllowedExcludedMembers = new(StringComparer.Ordinal)
     {
         ["PhotoGeoExplorer.App"] = "アプリの起動処理。WinUI の実行環境が必要",
         ["PhotoGeoExplorer.MainWindow"] = "Shell のウィンドウ。WinUI の実行環境が必要",
