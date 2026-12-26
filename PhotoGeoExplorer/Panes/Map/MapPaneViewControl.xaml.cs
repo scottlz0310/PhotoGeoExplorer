@@ -541,11 +541,13 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
 
     private void OnMarkerClicked(object? sender, MapMarker marker)
     {
-        _viewModel?.RequestPhotoFocus(marker.Item.FilePath);
-        ShowMarkerFlyout(marker.Item, marker.Metadata);
+        if (_viewModel is not null)
+        {
+            ShowMarkerFlyout(_viewModel.FocusMarkerPhoto(marker), marker.Metadata);
+        }
     }
 
-    private void ShowMarkerFlyout(PhotoItem photoItem, PhotoMetadata metadata)
+    private void ShowMarkerFlyout(MarkerFlyoutContent content, PhotoMetadata metadata)
     {
         _flyoutMetadata = metadata;
 
@@ -555,7 +557,6 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
         FlyoutFileLabel.Text = LocalizationService.GetString("Flyout.FileLabel.Text");
         FlyoutResolutionLabel.Text = LocalizationService.GetString("Flyout.ResolutionLabel.Text");
 
-        var content = MarkerFlyoutContent.Create(photoItem, metadata);
         FlyoutTakenAt.Text = content.TakenAt;
         FlyoutFileName.Text = content.FileName;
         ShowOptional(FlyoutCameraPanel, FlyoutCamera, content.Camera);

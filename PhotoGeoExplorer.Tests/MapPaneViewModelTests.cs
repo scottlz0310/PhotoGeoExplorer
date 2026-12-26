@@ -448,6 +448,43 @@ public class MapPaneViewModelTests
     }
 
     [Fact]
+    public void FocusMarkerPhotoShowsTheResolutionThatArrivedAfterTheMarkerWasCreated()
+    {
+        var workspaceState = new WorkspaceState();
+        var viewModel = new MapPaneViewModel(new MapPaneService(), workspaceState);
+        var photo = new PhotoItem(@"C:\Photos\a.jpg", 1, DateTimeOffset.UnixEpoch, isFolder: false);
+        var other = new PhotoListItem(new PhotoItem(@"C:\Photos\b.jpg", 1, DateTimeOffset.UnixEpoch, isFolder: false, pixelWidth: 10, pixelHeight: 20), thumbnail: null);
+        var listItem = new PhotoListItem(photo, thumbnail: null, thumbnailKey: "key");
+        workspaceState.SelectedPhotos = [other, listItem];
+        var marker = new MapMarker(35.5, 139.25, photo, new PhotoMetadata(null, null, null, 35.5, 139.25), PinImagePath: null);
+        Assert.Null(viewModel.FocusMarkerPhoto(marker).Resolution);
+
+        Assert.True(listItem.UpdateThumbnail(null, "key", listItem.Generation, 1600, 1200));
+
+        string? focused = null;
+        workspaceState.PhotoFocusRequested += (_, args) =>
+        {
+            focused = args.FilePath;
+            workspaceState.SelectedPhotos = [];
+        };
+
+        var content = viewModel.FocusMarkerPhoto(marker);
+        Assert.Equal("a.jpg", content.FileName);
+        Assert.Equal("1600 x 1200", content.Resolution);
+        Assert.Equal(photo.FilePath, focused);
+    }
+
+    [Fact]
+    public void FocusMarkerPhotoHidesTheResolutionOfAPhotoThatIsNoLongerSelected()
+    {
+        var viewModel = new MapPaneViewModel(new MapPaneService(), new WorkspaceState());
+        var photo = new PhotoItem(@"C:\Photos\a.jpg", 1, DateTimeOffset.UnixEpoch, isFolder: false);
+        var marker = new MapMarker(35.5, 139.25, photo, new PhotoMetadata(null, null, null, 35.5, 139.25), PinImagePath: null);
+
+        Assert.Null(viewModel.FocusMarkerPhoto(marker).Resolution);
+    }
+
+    [Fact]
     public void RequestPhotoFocusPublishesWorkspaceEvent()
     {
         // Arrange

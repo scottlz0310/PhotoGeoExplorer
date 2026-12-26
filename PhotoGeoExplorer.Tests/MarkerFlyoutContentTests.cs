@@ -13,25 +13,22 @@ public sealed class MarkerFlyoutContentTests
     {
         var takenAt = new DateTimeOffset(2026, 12, 27, 9, 30, 0, TimeSpan.Zero);
         var metadata = new PhotoMetadata(takenAt, "Maker", "Model", 35.5, 139.25, shotDirection: new ShotDirection(89.6, ShotDirectionReference.TrueNorth, 60));
-        var photo = CreatePhoto(1600, 1200);
 
-        var content = MarkerFlyoutContent.Create(photo, metadata);
+        var content = MarkerFlyoutContent.Create("a.jpg", "1600 x 1200", metadata);
 
         Assert.Equal(
-            new MarkerFlyoutContent(metadata.TakenAtText!, metadata.CameraSummary, LocalizationService.Format("Flyout.ShotDirection.TrueNorth", 90), "a.jpg", photo.ResolutionText),
+            new MarkerFlyoutContent(metadata.TakenAtText!, metadata.CameraSummary, LocalizationService.Format("Flyout.ShotDirection.TrueNorth", 90), "a.jpg", "1600 x 1200"),
             content);
         Assert.NotNull(content.Camera);
-        Assert.NotNull(content.Resolution);
     }
 
-    [Fact]
-    public void UnknownDetailsAreHidden()
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public void UnknownDetailsAreHidden(string? resolutionText)
     {
-        var content = MarkerFlyoutContent.Create(CreatePhoto(null, null), new PhotoMetadata(null, " ", null, 35.5, 139.25));
+        var content = MarkerFlyoutContent.Create("a.jpg", resolutionText, new PhotoMetadata(null, " ", null, 35.5, 139.25));
 
         Assert.Equal(new MarkerFlyoutContent("-", null, null, "a.jpg", null), content);
     }
-
-    private static PhotoItem CreatePhoto(int? width, int? height)
-        => new(@"C:\Photos\a.jpg", sizeBytes: 1, DateTimeOffset.UnixEpoch, isFolder: false, thumbnailPath: null, width, height);
 }
