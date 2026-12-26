@@ -27,10 +27,10 @@ public partial class CoverageExclusionRatchetTests
     {
         ["PhotoGeoExplorer.Tests/**"] = "テストコード",
         ["PhotoGeoExplorer.E2E/**"] = "テストコード",
-        ["PhotoGeoExplorer/Panes/**/*.xaml.cs"] = "ペインの View のコードビハインド。WinUI の実行環境が必要で単体テストできない",
-        ["PhotoGeoExplorer/Panes/FileBrowser/FileBrowserDialogs.cs"] = "View 層の UI 構築ヘルパー。WinRT 型を直接生成する（#171）",
+        ["PhotoGeoExplorer/Panes/**/*.xaml.cs"] = "ペインの View のコードビハインド。WinUI の実行環境が必要で単体テストできない。残すのは、部品への反映・イベントの配線・ポインターのキャプチャ・ダイアログの組み立てだけ。一覧の操作とキーの判断は FileBrowserActions・FileBrowserShellActions・FileListKeyCommands、地図の操作は MapRectangleSelection・MapRotationDrag・MapShellActions・MarkerFlyoutContent でテストする（#517）",
+        ["PhotoGeoExplorer/Panes/FileBrowser/FileBrowserDialogs.cs"] = "View 層の UI 構築ヘルパー。WinRT 型を直接生成する（#171）。残すのは、ダイアログと OS のフォルダー選択の組み立て・表示と、押されたボタンの変換だけ。操作の手順は FileBrowserActions、エラーの文面は FileBrowserDialogErrorMap でテストする（#517）",
         ["PhotoGeoExplorer/Panes/FileBrowser/FileBrowserDragDropHandler.cs"] = "座標から項目を探す処理と DataPackage の受け渡し。実ウィンドウとドラッグ操作が必要。操作の種類とドロップ後の処理は FileBrowserDragDropCoordinator でテストする（#517）",
-        ["PhotoGeoExplorer/Panes/FileBrowser/FileBrowserMenuBuilder.cs"] = "View 層の UI 構築ヘルパー。WinRT 型を直接生成する（#171）",
+        ["PhotoGeoExplorer/Panes/FileBrowser/FileBrowserMenuBuilder.cs"] = "View 層の UI 構築ヘルパー。WinRT 型を直接生成する（#171）。残すのは、メニューの項目の組み立てと配線だけ。項目を使えるかは FileBrowserPaneViewModel、選ばれた後の処理は FileBrowserActions・FileBrowserShellActions でテストする（#517）",
         ["PhotoGeoExplorer/Panes/FileBrowser/WrapRowPanel.cs"] = "WinUI の Panel。測定・配置は単体テストできない。折り返しの計算は WrapRowLayout に分けてテストしている（#467）",
         ["PhotoGeoExplorer/Panes/Map/PriorityCollapsePanel.cs"] = "WinUI の Panel。測定・配置は単体テストできない。幅の割り当ては PriorityCollapseLayout に分けてテストしている",
         ["PhotoGeoExplorer/Services/PanZoom/PanZoomInputAdapter.cs"] = "View 層の入力配線。ManipulationMode とポインターイベントは実ウィンドウが必要で単体テストできない。変換ロジックは Core の PanZoomController に分けてテストしている（#370）"
@@ -39,9 +39,9 @@ public partial class CoverageExclusionRatchetTests
     // [ExcludeFromCodeCoverage] を付けてよい型・メンバー。キーは型の完全名、メンバーは「型の完全名.メンバー名」
     internal static readonly Dictionary<string, string> AllowedExcludedMembers = new(StringComparer.Ordinal)
     {
-        ["PhotoGeoExplorer.App"] = "アプリの起動処理。WinUI の実行環境が必要",
-        ["PhotoGeoExplorer.MainWindow"] = "Shell のウィンドウ。WinUI の実行環境が必要",
-        ["PhotoGeoExplorer.Program"] = "エントリーポイント",
+        ["PhotoGeoExplorer.App"] = "アプリの起動処理。WinUI の実行環境が必要。残すのは、OS のイベントの受け取りと、起動時の窓の生成・表示の順序。例外の扱いは UnhandledExceptionHandler・UnhandledExceptionPolicy、転送された起動の保留は RedirectedActivationQueue でテストする（#517）",
+        ["PhotoGeoExplorer.MainWindow"] = "Shell のウィンドウ。WinUI の実行環境が必要。残すのは、部品の生成と接続、起動・終了の順序、イベントの委譲で、Shell の責務。配置は MainWindowLayoutCoordinator、起動時のファイルは StartupCoordinator、設定は SettingsCoordinator が担う（#517）",
+        ["PhotoGeoExplorer.Program"] = "エントリーポイント。残すのは、Windows App SDK の初期化、単一インスタンスの登録と転送、メッセージループの開始で、どれも実プロセスの OS 呼び出し（#517）",
         ["PhotoGeoExplorer.Panes.Map.MapViewConeHover"] = "撮影方向の扇形に重ねたときのカーソルとツールチップの UI 配線。実ウィンドウが必要。扇形に当たるかの判定は ViewConeHitTester と SkiaMapSurface.HitsViewCone でテストしている（#477）",
         ["PhotoGeoExplorer.Panes.Map.SkiaAdapter.SkiaMapView"] = "SKXamlCanvas を包む UI 配線。実ウィンドウが必要。視点・マーカー・選択枠・背景の判断は SkiaMapSurface に置いてあり、単体テストしている（#389）",
         ["PhotoGeoExplorer.Services.ContentDialogHostExtensions"] = "ContentDialog の表示先とテーマの設定。実ウィンドウが必要（#420）",
@@ -50,7 +50,7 @@ public partial class CoverageExclusionRatchetTests
         ["PhotoGeoExplorer.Services.DialogService.ShowMapImageSaveFilePickerAsync"] = "OS の保存ダイアログ。実ウィンドウとユーザー操作が必要",
         ["PhotoGeoExplorer.Services.DialogService.ShowMessageDialogAsync"] = "メッセージの ContentDialog の組み立てと表示。実ウィンドウが必要。表示されることは E2E（ResettingTheLanguageInSettingsShowsTheNoticeAfterSettingsClose）で確認している（#510）",
         ["PhotoGeoExplorer.Services.HelpDialog"] = "ContentDialog の組み立てと表示。実ウィンドウが必要。開くヘルプや保存の判断は HelpService でテストする（#517）",
-        ["PhotoGeoExplorer.Services.HelpHtmlWindowController"] = "ヘルプウィンドウの制御。実ウィンドウが必要",
+        ["PhotoGeoExplorer.Services.HelpHtmlWindowController"] = "ヘルプウィンドウと WebView2 の生成・破棄とイベントの受け渡し。実ウィンドウが必要。リンクの開き先と、失敗したときの切り替えの判断は HelpHtmlNavigation でテストする（#517）",
         ["PhotoGeoExplorer.Services.ShellLauncher"] = "OS のシェルとクリップボードの呼び出しだけ。実行すると他のアプリが開く。エクスプローラーで項目を示す呼び出しは FileBrowserPaneView から移した（#517）",
         ["PhotoGeoExplorer.Services.WindowSizing.Resize"] = "窓の大きさの設定。実ウィンドウと実モニターが必要。倍率の換算は ToPhysicalSize でテストしている（#427）",
         ["PhotoGeoExplorer.Services.WindowSizing.Restore"] = "保存した配置への移動と最大化。実ウィンドウと実モニターが必要。モニターにかかるかの判定と矩形の計算は ToRestoreBounds でテストしている",
