@@ -167,62 +167,31 @@ internal sealed class FileBrowserDragDropHandler
 
     private bool TryGetDropTargetFolder(ListViewBase listView, DragEventArgs e, out PhotoListItem target)
     {
-        target = null!;
-        var point = e.GetPosition(_root);
-        var elements = Microsoft.UI.Xaml.Media.VisualTreeHelper.FindElementsInHostCoordinates(point, _root);
-        foreach (var element in elements)
-        {
-            var container = element as SelectorItem ?? FindAncestor<SelectorItem>(element);
-            if (container is null)
-            {
-                continue;
-            }
-
-            if (!IsDescendantOf(container, listView))
-            {
-                continue;
-            }
-
-            if (listView.ItemFromContainer(container) is not PhotoListItem item || !item.IsFolder)
-            {
-                continue;
-            }
-
-            target = item;
-            return true;
-        }
-
-        return false;
+        target = FindContainersAt<SelectorItem>(listView, e)
+            .Select(listView.ItemFromContainer)
+            .OfType<PhotoListItem>()
+            .FirstOrDefault(item => item.IsFolder)!;
+        return target is not null;
     }
 
     private bool TryGetBreadcrumbTarget(BreadcrumbBar breadcrumbBar, DragEventArgs e, out BreadcrumbSegment target)
     {
-        target = null!;
-        var point = e.GetPosition(_root);
-        var elements = Microsoft.UI.Xaml.Media.VisualTreeHelper.FindElementsInHostCoordinates(point, _root);
-        foreach (var element in elements)
-        {
-            var container = element as BreadcrumbBarItem ?? FindAncestor<BreadcrumbBarItem>(element);
-            if (container is null)
-            {
-                continue;
-            }
+        target = FindContainersAt<BreadcrumbBarItem>(breadcrumbBar, e)
+            .Select(container => container.DataContext)
+            .OfType<BreadcrumbSegment>()
+            .FirstOrDefault()!;
+        return target is not null;
+    }
 
-            if (!IsDescendantOf(container, breadcrumbBar))
-            {
-                continue;
-            }
-
-            if (container.DataContext is not BreadcrumbSegment segment)
-            {
-                continue;
-            }
-
-            target = segment;
-            return true;
-        }
-
-        return false;
+    private IEnumerable<T> FindContainersAt<T>(DependencyObject owner, DragEventArgs e) where T : DependencyObject
+    {
+        // FindElementsInHostCoordinates はウィンドウの内容全体を基準とした座標を受け取る。
+        // ペイン基準の座標を渡すと、メニュー等の高さの分だけ上の項目に当たる（#524）
+        var point = e.GetPosition(null);
+        return Microsoft.UI.Xaml.Media.VisualTreeHelper.FindElementsInHostCoordinates(point, _root)
+            .Select(element => element as T ?? FindAncestor<T>(element))
+            .OfType<T>()
+            .Where(container => IsDescendantOf(container, owner));
     }
 
     private static T? FindAncestor<T>(DependencyObject? source) where T : DependencyObject

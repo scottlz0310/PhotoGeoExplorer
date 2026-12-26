@@ -35,7 +35,7 @@ public class CoverageExclusionBudgetTests
         ["PhotoGeoExplorer.Services.WindowSizing.Resize"] = new(11, 0),
         ["PhotoGeoExplorer.Services.WindowSizing.Restore"] = new(21, 3),
         ["PhotoGeoExplorer/Panes/FileBrowser/FileBrowserDialogs.cs"] = new(256, 21),
-        ["PhotoGeoExplorer/Panes/FileBrowser/FileBrowserDragDropHandler.cs"] = new(197, 31),
+        ["PhotoGeoExplorer/Panes/FileBrowser/FileBrowserDragDropHandler.cs"] = new(171, 22),
         ["PhotoGeoExplorer/Panes/FileBrowser/FileBrowserMenuBuilder.cs"] = new(288, 17),
         ["PhotoGeoExplorer/Panes/FileBrowser/FileBrowserPaneView.xaml.cs"] = new(792, 118),
         ["PhotoGeoExplorer/Panes/FileBrowser/WrapRowPanel.cs"] = new(63, 13),
