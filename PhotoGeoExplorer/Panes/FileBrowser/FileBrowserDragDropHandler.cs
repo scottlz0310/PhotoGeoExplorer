@@ -22,167 +22,60 @@ namespace PhotoGeoExplorer.Panes.FileBrowser;
 /// 内部項目の移動/コピー・外部ファイル/フォルダの受け入れ・Explorer 等へのドラッグアウト・
 /// ブレッドクラムへのドロップを扱う。ビジュアルツリー操作・DataPackage 操作を伴う純粋な
 /// View 責務のため、ViewModel ではなく View 層のヘルパーとして分離する（MVVM ガードレール準拠）。
+/// 操作の種類の決定とドロップ後の処理は <see cref="FileBrowserDragDropCoordinator"/> が行う。
 /// </summary>
 internal sealed class FileBrowserDragDropHandler
 {
     private const string InternalDragKey = "PhotoGeoExplorer.InternalDrag";
 
     private readonly FrameworkElement _root;
-    private readonly Func<FileBrowserPaneViewModel?> _viewModelAccessor;
-    private readonly FileBrowserDialogs _dialogs;
+    private readonly FileBrowserDragDropCoordinator _coordinator;
 
-    private List<PhotoListItem>? _dragItems;
-    private bool _wasInternalDrop;
-
-    public FileBrowserDragDropHandler(
-        FrameworkElement root,
-        Func<FileBrowserPaneViewModel?> viewModelAccessor,
-        FileBrowserDialogs dialogs)
+    public FileBrowserDragDropHandler(FrameworkElement root, FileBrowserDragDropCoordinator coordinator)
     {
         _root = root;
-        _viewModelAccessor = viewModelAccessor;
-        _dialogs = dialogs;
+        _coordinator = coordinator;
     }
-
-    private FileBrowserPaneViewModel? ViewModel => _viewModelAccessor();
 
     public void OnBreadcrumbDragOver(object sender, DragEventArgs e)
     {
-        if (!IsInternalDrag(e))
-        {
-            e.AcceptedOperation = DataPackageOperation.None;
-            e.Handled = true;
-            return;
-        }
-
-        if (sender is not BreadcrumbBar breadcrumbBar)
-        {
-            return;
-        }
-
-        var accepted = TryGetBreadcrumbTarget(breadcrumbBar, e, out _)
-            ? DataPackageOperation.Move
-            : DataPackageOperation.None;
-
-        e.AcceptedOperation = accepted;
-        if (accepted != DataPackageOperation.None)
-        {
-            e.DragUIOverride.Caption = LocalizationService.GetString("DragCaption.Move");
-            e.DragUIOverride.IsCaptionVisible = true;
-        }
-
-        e.Handled = true;
+        var hasTarget = IsInternalDrag(e)
+            && sender is BreadcrumbBar breadcrumbBar
+            && TryGetBreadcrumbTarget(breadcrumbBar, e, out _);
+        Accept(e, FileBrowserDragDropCoordinator.GetInternalOperation(hasTarget, isCopyRequested: false));
     }
 
     public async Task OnBreadcrumbDropAsync(object sender, DragEventArgs e)
     {
-        if (ViewModel is null || !IsInternalDrag(e))
+        if (IsInternalDrag(e)
+            && sender is BreadcrumbBar breadcrumbBar
+            && TryGetBreadcrumbTarget(breadcrumbBar, e, out var target))
         {
-            return;
-        }
-
-        if (sender is not BreadcrumbBar breadcrumbBar)
-        {
-            return;
-        }
-
-        if (!TryGetBreadcrumbTarget(breadcrumbBar, e, out var target))
-        {
-            return;
-        }
-
-        _wasInternalDrop = true;
-        var items = _dragItems ?? ViewModel.SelectedItems;
-        var summary = await ViewModel.ExecuteMoveItemsToFolderAsync(items, target.FullPath).ConfigureAwait(true);
-        if (summary.HasReportableFailures)
-        {
-            await _dialogs.ShowMoveOperationErrorAsync(summary).ConfigureAwait(true);
+            await _coordinator.DropOnFolderAsync(target.FullPath, DataPackageOperation.Move).ConfigureAwait(true);
         }
     }
 
     public void OnFileListDragOver(object sender, DragEventArgs e)
     {
-        if (IsInternalDrag(e))
+        if (!IsInternalDrag(e))
         {
-            if (sender is not ListViewBase)
-            {
-                e.AcceptedOperation = DataPackageOperation.None;
-                e.Handled = true;
-                return;
-            }
-
-            if (sender is ListViewBase listView && TryGetDropTargetFolder(listView, e, out _))
-            {
-                var ctrlState = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control);
-                var isCopy = (ctrlState & Windows.UI.Core.CoreVirtualKeyStates.Down) != 0;
-                e.AcceptedOperation = isCopy ? DataPackageOperation.Copy : DataPackageOperation.Move;
-                e.DragUIOverride.Caption = isCopy
-                    ? LocalizationService.GetString("DragCaption.Copy")
-                    : LocalizationService.GetString("DragCaption.Move");
-                e.DragUIOverride.IsCaptionVisible = true;
-            }
-            else
-            {
-                e.AcceptedOperation = DataPackageOperation.None;
-            }
-
-            e.Handled = true;
+            Accept(e, FileBrowserDragDropCoordinator.GetExternalOperation(e.DataView.Contains(StandardDataFormats.StorageItems)));
             return;
         }
 
-        if (e.DataView.Contains(StandardDataFormats.StorageItems))
-        {
-            e.AcceptedOperation = DataPackageOperation.Copy;
-            e.DragUIOverride.Caption = LocalizationService.GetString("DragCaption.Copy");
-            e.DragUIOverride.IsCaptionVisible = true;
-        }
-        else
-        {
-            e.AcceptedOperation = DataPackageOperation.None;
-        }
-
-        e.Handled = true;
+        var hasTarget = sender is ListViewBase listView && TryGetDropTargetFolder(listView, e, out _);
+        var ctrlState = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control);
+        var isCtrlDown = (ctrlState & Windows.UI.Core.CoreVirtualKeyStates.Down) != 0;
+        Accept(e, FileBrowserDragDropCoordinator.GetInternalOperation(hasTarget, isCtrlDown));
     }
 
     public async Task OnFileListDropAsync(object sender, DragEventArgs e)
     {
-        if (ViewModel is null)
-        {
-            return;
-        }
-
         if (IsInternalDrag(e))
         {
-            if (sender is not ListViewBase)
+            if (sender is ListViewBase listView && TryGetDropTargetFolder(listView, e, out var targetFolder))
             {
-                return;
-            }
-
-            if (sender is ListViewBase listView
-                && TryGetDropTargetFolder(listView, e, out var targetFolder))
-            {
-                _wasInternalDrop = true;
-                var selectedItems = _dragItems ?? ViewModel.SelectedItems;
-                FileOperationSummary summary;
-                if (e.AcceptedOperation == DataPackageOperation.Copy)
-                {
-                    summary = await ViewModel.ExecuteCopyItemsToFolderAsync(
-                        selectedItems, targetFolder.FilePath, _dialogs.ShowCopyConflictAsync)
-                        .ConfigureAwait(true);
-                    if (summary.HasReportableFailures)
-                    {
-                        await _dialogs.ShowCopyOperationErrorAsync(summary).ConfigureAwait(true);
-                    }
-                }
-                else
-                {
-                    summary = await ViewModel.ExecuteMoveItemsToFolderAsync(selectedItems, targetFolder.FilePath)
-                        .ConfigureAwait(true);
-                    if (summary.HasReportableFailures)
-                    {
-                        await _dialogs.ShowMoveOperationErrorAsync(summary).ConfigureAwait(true);
-                    }
-                }
+                await _coordinator.DropOnFolderAsync(targetFolder.FilePath, e.AcceptedOperation).ConfigureAwait(true);
             }
 
             return;
@@ -194,52 +87,17 @@ internal sealed class FileBrowserDragDropHandler
         }
 
         var items = await e.DataView.GetStorageItemsAsync();
-        if (items is null || items.Count == 0)
-        {
-            return;
-        }
-
-        StorageFolder? folder = null;
-        StorageFile? firstFile = null;
-        foreach (var item in items)
-        {
-            if (item is StorageFolder droppedFolder)
-            {
-                folder = droppedFolder;
-                break;
-            }
-
-            if (firstFile is null && item is StorageFile droppedFile)
-            {
-                firstFile = droppedFile;
-            }
-        }
-
-        if (folder is not null)
-        {
-            await ViewModel.LoadFolderAsync(folder.Path).ConfigureAwait(true);
-            return;
-        }
-
-        if (firstFile is null)
-        {
-            return;
-        }
-
-        await ViewModel.HandleExternalFileDropAsync(firstFile.Path).ConfigureAwait(true);
+        await _coordinator.DropExternalAsync(
+            items.Where(item => item is StorageFolder or StorageFile)
+                .Select(item => (item.Path, item is StorageFolder))
+                .ToList()).ConfigureAwait(true);
     }
 
     public void OnFileItemsDragStarting(object sender, DragItemsStartingEventArgs e)
     {
-        if (ViewModel is null)
+        if (_coordinator.BeginDrag(e.Items) is not { } dragItems)
         {
             return;
-        }
-
-        _dragItems = e.Items.OfType<PhotoListItem>().ToList();
-        if (_dragItems.Count == 0 && ViewModel.SelectedItems.Count > 0)
-        {
-            _dragItems = ViewModel.SelectedItems.ToList();
         }
 
         // Copy と Move の両方を提供することで、外部アプリがドライブ情報に基づき操作を決定できる
@@ -247,14 +105,13 @@ internal sealed class FileBrowserDragDropHandler
         e.Data.Properties[InternalDragKey] = true;
 
         // ドラッグアウト: StorageItems を遅延提供して Explorer や他アプリが受け取れるようにする
-        var capturedItems = _dragItems.ToList();
         e.Data.SetDataProvider(StandardDataFormats.StorageItems, async request =>
         {
             var deferral = request.GetDeferral();
             try
             {
                 var storageItems = new List<IStorageItem>();
-                foreach (var item in capturedItems)
+                foreach (var item in dragItems)
                 {
                     try
                     {
@@ -283,21 +140,19 @@ internal sealed class FileBrowserDragDropHandler
         });
     }
 
-    public async Task OnFileItemsDragCompletedAsync(object sender, DragItemsCompletedEventArgs e)
-    {
-        var items = _dragItems;
-        var wasInternal = _wasInternalDrop;
-        _dragItems = null;
-        _wasInternalDrop = false;
+    public Task OnFileItemsDragCompletedAsync(object sender, DragItemsCompletedEventArgs e)
+        => _coordinator.CompleteDragAsync(e.DropResult);
 
-        // 外部アプリへの Move 完了後にリストを更新して移動済みアイテムを除去する
-        if (ViewModel is not null
-            && items is { Count: > 0 }
-            && e.DropResult == DataPackageOperation.Move
-            && !wasInternal)
+    private static void Accept(DragEventArgs e, DataPackageOperation operation)
+    {
+        e.AcceptedOperation = operation;
+        if (FileBrowserDragDropCoordinator.GetCaption(operation) is { } caption)
         {
-            await ViewModel.RefreshAsync().ConfigureAwait(false);
+            e.DragUIOverride.Caption = caption;
+            e.DragUIOverride.IsCaptionVisible = true;
         }
+
+        e.Handled = true;
     }
 
     private static bool IsInternalDrag(DragEventArgs e)

@@ -36,7 +36,7 @@ internal sealed partial class FileBrowserPaneView : UserControl
         InitializeComponent();
 
         _dialogs = new FileBrowserDialogs(RootGrid, () => HostWindow);
-        _dragDropHandler = new FileBrowserDragDropHandler(RootGrid, () => ViewModel, _dialogs);
+        _dragDropHandler = new FileBrowserDragDropHandler(RootGrid, new FileBrowserDragDropCoordinator(() => ViewModel, _dialogs));
         _menuBuilder = new FileBrowserMenuBuilder(
             () => ViewModel,
             () => GeoExport,

@@ -29,7 +29,7 @@ public partial class CoverageExclusionRatchetTests
         ["PhotoGeoExplorer.E2E/**"] = "テストコード",
         ["PhotoGeoExplorer/Panes/**/*.xaml.cs"] = "ペインの View のコードビハインド。WinUI の実行環境が必要で単体テストできない",
         ["PhotoGeoExplorer/Panes/FileBrowser/FileBrowserDialogs.cs"] = "View 層の UI 構築ヘルパー。WinRT 型を直接生成する（#171）",
-        ["PhotoGeoExplorer/Panes/FileBrowser/FileBrowserDragDropHandler.cs"] = "View 層の UI 構築ヘルパー。WinRT 型を直接生成する（#171）",
+        ["PhotoGeoExplorer/Panes/FileBrowser/FileBrowserDragDropHandler.cs"] = "座標から項目を探す処理と DataPackage の受け渡し。実ウィンドウとドラッグ操作が必要。操作の種類とドロップ後の処理は FileBrowserDragDropCoordinator でテストする（#517）",
         ["PhotoGeoExplorer/Panes/FileBrowser/FileBrowserMenuBuilder.cs"] = "View 層の UI 構築ヘルパー。WinRT 型を直接生成する（#171）",
         ["PhotoGeoExplorer/Panes/FileBrowser/WrapRowPanel.cs"] = "WinUI の Panel。測定・配置は単体テストできない。折り返しの計算は WrapRowLayout に分けてテストしている（#467）",
         ["PhotoGeoExplorer/Panes/Map/PriorityCollapsePanel.cs"] = "WinUI の Panel。測定・配置は単体テストできない。幅の割り当ては PriorityCollapseLayout に分けてテストしている",
