@@ -8,7 +8,10 @@ namespace PhotoGeoExplorer.Panes.Map;
 /// </summary>
 internal sealed record MarkerFlyoutContent(string TakenAt, string? Camera, string? ShotDirection, string FileName, string? Resolution)
 {
-    public static MarkerFlyoutContent Create(PhotoItem photo, PhotoMetadata metadata)
+    /// <param name="fileName">写真のファイル名</param>
+    /// <param name="resolutionText">写真の解像度。まだ読めていなければ空</param>
+    /// <param name="metadata">写真のメタデータ</param>
+    public static MarkerFlyoutContent Create(string fileName, string? resolutionText, PhotoMetadata metadata)
     {
         return new MarkerFlyoutContent(
             metadata.TakenAtText ?? "-",
@@ -16,8 +19,8 @@ internal sealed record MarkerFlyoutContent(string TakenAt, string? Camera, strin
             metadata.ShotDirection is { } direction
                 ? LocalizationService.Format(ShotDirectionText.ResourceKey(direction.Reference), ShotDirectionText.RoundDegrees(direction.Degrees))
                 : null,
-            photo.FileName,
-            NullIfBlank(photo.ResolutionText));
+            fileName,
+            NullIfBlank(resolutionText));
     }
 
     private static string? NullIfBlank(string? text) => string.IsNullOrWhiteSpace(text) ? null : text;

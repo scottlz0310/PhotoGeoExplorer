@@ -694,6 +694,23 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
     private void OnBackgroundFrameRendered(object? sender, EventArgs e)
         => _viewController.NotifyFrameRendered();
 
+    /// <summary>
+    /// マーカーの写真へ移り、吹き出しに出す内容を返す。マーカーの写真は一覧を作った時点のもので、寸法を持たない。
+    /// 寸法は一覧の項目へあとから入るため、解像度はそちらから取る
+    /// </summary>
+    internal MarkerFlyoutContent FocusMarkerPhoto(MapMarker marker)
+    {
+        ArgumentNullException.ThrowIfNull(marker);
+
+        var listItem = _workspaceState.SelectedPhotos?.FirstOrDefault(
+            photo => string.Equals(photo.FilePath, marker.Item.FilePath, StringComparison.OrdinalIgnoreCase));
+        var content = MarkerFlyoutContent.Create(marker.Item.FileName, listItem?.ResolutionText, marker.Metadata);
+
+        // 写真へ移ると選択が変わりうるため、内容を決めた後に行う
+        RequestPhotoFocus(marker.Item.FilePath);
+        return content;
+    }
+
     internal void RequestPhotoFocus(string filePath)
     {
         _workspaceState.RequestPhotoFocus(filePath);
