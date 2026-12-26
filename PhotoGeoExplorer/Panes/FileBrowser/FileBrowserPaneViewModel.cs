@@ -1023,6 +1023,21 @@ internal sealed class FileBrowserPaneViewModel : PaneViewModelBase, IDisposable
             .ToList();
     }
 
+    /// <summary>
+    /// 検索欄で確定した文字で絞り込む。文字が前と同じなら、フォルダーを読み直すだけにする
+    /// </summary>
+    internal Task ApplySearchAsync(string searchText)
+    {
+        if (string.Equals(searchText, SearchText ?? string.Empty, StringComparison.Ordinal))
+        {
+            return RefreshAsync();
+        }
+
+        // SearchText の変更でフォルダーが読み直される。RefreshAsync を重ねると、読み込みが並行する（#164 と同根）
+        SearchText = searchText;
+        return Task.CompletedTask;
+    }
+
     public void ResetFilters()
     {
         // setter 経由で 2 つのフィルタを更新すると UpdateFilterState が二重発火し、

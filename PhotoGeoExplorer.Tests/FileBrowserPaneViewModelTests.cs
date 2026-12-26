@@ -865,6 +865,33 @@ public class FileBrowserPaneViewModelTests
         }
     }
 
+    [Theory]
+    [InlineData(null, "tokyo", "tokyo")]
+    [InlineData("tokyo", "osaka", "osaka")]
+    [InlineData("tokyo", "tokyo", "tokyo")]
+    [InlineData("tokyo", "", "")]
+    [InlineData(null, "", null)]
+    public async Task ApplySearchReloadsFolderExactlyOnce(string? current, string entered, string? expected)
+    {
+        var tempDir = CreateTempTestDirectory();
+        try
+        {
+            using var viewModel = CreateViewModelWithFakes(out var fakePaneService, out _);
+            viewModel.SearchText = current;
+            await viewModel.LoadFolderAsync(tempDir).ConfigureAwait(true);
+            Assert.Equal(1, fakePaneService.LoadFolderCallCount);
+
+            await viewModel.ApplySearchAsync(entered).ConfigureAwait(true);
+
+            Assert.Equal(expected, viewModel.SearchText);
+            Assert.Equal(2, fakePaneService.LoadFolderCallCount);
+        }
+        finally
+        {
+            CleanupTempDirectory(tempDir);
+        }
+    }
+
     [Fact]
     public void ResetFiltersWithDefaultFiltersDoesNotReloadFolder()
     {
