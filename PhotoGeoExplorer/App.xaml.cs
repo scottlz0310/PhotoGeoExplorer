@@ -22,13 +22,16 @@ public partial class App : Application
     private string? _startupFilePath;
     private DateTimeOffset _splashShownAt;
     private bool _splashCloseRequested;
-    private bool _crashDetected;
     private bool _mainWindowShown;
     private static readonly object PendingActivationLock = new();
     private static App? _current;
     private static RedirectedActivation? _pendingRedirectedActivation;
     private static readonly Services.CrashReportService CrashReporter = new();
-    private static readonly UnhandledExceptionPolicy ExceptionPolicy = new(TimeProvider.System);
+    private static readonly UnhandledExceptionHandler ExceptionHandler = new(
+        CrashReporter,
+        new UnhandledExceptionPolicy(TimeProvider.System),
+        () => _current?._mainWindowShown == true,
+        () => (_current?._window as MainWindow)?.NotifyUnexpectedError());
 
     public App()
     {
@@ -187,74 +190,32 @@ public partial class App : Application
     }
 
     private void OnUnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)
-    {
-        // WinRT マーシャリング由来の例外は StackTrace が null になる。
-        // これらはフォルダ遷移等で発生する回復可能な例外であるため、ログだけを残して継続する。
-        if (e.Exception?.StackTrace is null)
-        {
-            AppLog.Error($"UI thread unhandled exception. {e.Exception?.ToString() ?? "null"}");
-            e.Handled = true;
-            return;
-        }
-
-        e.Handled = TryHandleException(e.Exception, "UI thread unhandled exception.");
-    }
+        => e.Handled = ExceptionHandler.TryHandleXamlException(e.Exception);
 
     /// <summary>
     /// <see cref="Application.UnhandledException"/> に届かない、DispatcherQueue の処理の例外を扱う。
     /// </summary>
     /// <returns>アプリを続ける場合は true。</returns>
     internal static bool TryHandleCallbackException(Exception exception)
-        => TryHandleException(exception, "Unhandled exception in a dispatcher callback.");
-
-    private static bool TryHandleException(Exception exception, string context)
-    {
-        var app = _current;
-        var decision = ExceptionPolicy.Decide(exception, app?._mainWindowShown == true);
-        if (decision == UnhandledExceptionDecision.Ignore)
-        {
-            AppLog.Info($"{context} Canceled: {exception.Message}");
-            return true;
-        }
-
-        // WinRT マーシャリングにより StackTrace が欠けることがあるため、ToString() の全体を記録する
-        AppLog.Error($"{context} Decision: {decision}. {exception}");
-        CrashReporter.WriteCrashLog(exception);
-        if (decision == UnhandledExceptionDecision.Terminate)
-        {
-            if (app is not null)
-            {
-                app._crashDetected = true;
-            }
-
-            return false;
-        }
-
-        (app?._window as MainWindow)?.NotifyUnexpectedError();
-        return true;
-    }
+        => ExceptionHandler.TryHandleCallbackException(exception);
 
     private void OnDomainUnhandledException(object sender, System.UnhandledExceptionEventArgs e)
     {
-        _crashDetected = true;
         var exception = e.ExceptionObject as Exception;
-        var exceptionInfo = $"IsTerminating: {e.IsTerminating}, Type: {exception?.GetType().FullName ?? "Unknown"}, Message: {exception?.Message ?? "Unknown"}";
-        AppLog.Error($"AppDomain unhandled exception. {exceptionInfo}", exception);
-        CrashReporter.WriteCrashLog(exception);
+        ExceptionHandler.ReportCrash(
+            exception,
+            $"AppDomain unhandled exception. IsTerminating: {e.IsTerminating}, Type: {exception?.GetType().FullName ?? "Unknown"}, Message: {exception?.Message ?? "Unknown"}");
     }
 
     private void OnUnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs e)
-    {
-        var exceptionInfo = $"Type: {e.Exception?.GetType().FullName ?? "Unknown"}, InnerExceptions: {e.Exception?.InnerExceptions.Count ?? 0}";
-        AppLog.Error($"Unobserved task exception. {exceptionInfo}", e.Exception);
-        _crashDetected = true;
-        CrashReporter.WriteCrashLog(e.Exception);
-    }
+        => ExceptionHandler.ReportCrash(
+            e.Exception,
+            $"Unobserved task exception. Type: {e.Exception?.GetType().FullName ?? "Unknown"}, InnerExceptions: {e.Exception?.InnerExceptions.Count ?? 0}");
 
     private void OnProcessExit(object? sender, EventArgs e)
     {
         // クラッシュ検出済みの場合は running.lock を残して次回起動時に異常終了を通知する
-        if (!_crashDetected)
+        if (!ExceptionHandler.CrashDetected)
         {
             CrashReporter.RecordNormalExit();
         }
