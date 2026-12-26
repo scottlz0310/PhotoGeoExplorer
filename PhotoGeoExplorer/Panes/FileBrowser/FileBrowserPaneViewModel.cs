@@ -43,6 +43,8 @@ internal sealed class FileBrowserPaneViewModel : PaneViewModelBase, IDisposable
     private bool _hasActiveFilters;
     private PhotoListItem? _selectedItem;
     private readonly List<PhotoListItem> _selectedItems = new();
+    // 一覧の選択が最後に変わる直前の選択。右クリックで 1 件に変わったときに、元の複数選択へ戻すために使う
+    private List<PhotoListItem> _selectionBeforeListChange = [];
     private bool _batchSelectionUpdate;
     private int _selectedCount;
     private CancellationTokenSource? _loadFolderCts;
@@ -641,10 +643,7 @@ internal sealed class FileBrowserPaneViewModel : PaneViewModelBase, IDisposable
     /// 複数選択を維持するための判定で、ListView 操作（View 責務）と切り離してテスト可能にする。
     /// </summary>
     /// <param name="item">右クリックされた項目。</param>
-    /// <param name="priorSelection">右クリック直前（SelectionChanged 発生前）の選択スナップショット。</param>
-    internal IReadOnlyList<PhotoListItem> ResolveRightTapSelection(
-        PhotoListItem item,
-        IReadOnlyList<PhotoListItem> priorSelection)
+    internal IReadOnlyList<PhotoListItem> ResolveRightTapSelection(PhotoListItem item)
     {
         var currentSelection = SelectedItems.ToList();
 
@@ -655,9 +654,9 @@ internal sealed class FileBrowserPaneViewModel : PaneViewModelBase, IDisposable
         }
 
         // ② ViewModel が単数に変化（右クリックで SelectionChanged 発生）→ 直前の選択を復元
-        if (priorSelection.Count > 1 && priorSelection.Contains(item))
+        if (_selectionBeforeListChange.Count > 1 && _selectionBeforeListChange.Contains(item))
         {
-            return priorSelection;
+            return _selectionBeforeListChange;
         }
 
         // ③ それ以外は右クリックした項目のみを選択対象とする
@@ -1046,6 +1045,15 @@ internal sealed class FileBrowserPaneViewModel : PaneViewModelBase, IDisposable
     // SelectedItem 変化による UpdateSelection の副作用を抑制するために使う。
     internal void BeginBatchSelectionUpdate() => _batchSelectionUpdate = true;
     internal void EndBatchSelectionUpdate() => _batchSelectionUpdate = false;
+
+    /// <summary>
+    /// 一覧で選択が変わったことを反映する
+    /// </summary>
+    internal void UpdateSelectionFromList(IReadOnlyList<PhotoListItem> items)
+    {
+        _selectionBeforeListChange = SelectedItems.ToList();
+        UpdateSelection(items);
+    }
 
     public void UpdateSelection(IReadOnlyList<PhotoListItem> items)
     {

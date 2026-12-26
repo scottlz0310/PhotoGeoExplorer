@@ -231,6 +231,8 @@ public sealed class FileBrowserActionsTests : IDisposable
         await actions.CopySelectionAsync();
         await actions.PasteAsync();
         await actions.DeleteSelectionAsync();
+        await actions.PerformKeyCommandAsync(FileListKeyCommand.Copy);
+        await actions.PerformKeyCommandAsync(FileListKeyCommand.Cut);
         if (!hasViewModel)
         {
             await actions.OpenFolderAsync();
@@ -340,6 +342,37 @@ public sealed class FileBrowserActionsTests : IDisposable
 
         Assert.Equal(searchText, _viewModel.SearchText);
         Assert.Empty(_dialogs.Pickers);
+    }
+
+    [Theory]
+    [InlineData(nameof(FileListKeyCommand.Copy), true)]
+    [InlineData(nameof(FileListKeyCommand.Cut), false)]
+    public async Task KeyCommandsCopyOrCutTheSelectionAndPasteIt(string command, bool remains)
+    {
+        await _viewModel.LoadFolderAsync(_target);
+        var file = CreateFile("a.jpg");
+        _viewModel.UpdateSelection([file]);
+
+        await _actions.PerformKeyCommandAsync(Enum.Parse<FileListKeyCommand>(command));
+        await _actions.PerformKeyCommandAsync(FileListKeyCommand.Paste);
+
+        Assert.Equal(["a.jpg"], FileNames(_target));
+        Assert.Equal(remains, File.Exists(file.FilePath));
+    }
+
+    [Theory]
+    [InlineData(nameof(FileListKeyCommand.Delete), new[] { "confirm" })]
+    [InlineData(nameof(FileListKeyCommand.Rename), new[] { "text" })]
+    [InlineData(nameof(FileListKeyCommand.SelectAll), new string[0])]
+    [InlineData(nameof(FileListKeyCommand.ClearSelection), new string[0])]
+    public async Task KeyCommandsAskBeforeChangingTheSelectedItem(string command, string[] shown)
+    {
+        _viewModel.UpdateSelection([CreateFile("a.jpg")]);
+
+        await _actions.PerformKeyCommandAsync(Enum.Parse<FileListKeyCommand>(command));
+
+        Assert.Equal(shown, _dialogs.Shown);
+        Assert.Equal(["a.jpg"], FileNames(_source));
     }
 
     private Task TransferSelectionAsync(bool copy) => copy ? _actions.CopySelectionAsync() : _actions.MoveSelectionAsync();

@@ -204,6 +204,30 @@ internal sealed class FileBrowserActions
         }
     }
 
+    /// <summary>
+    /// キー操作のうち、項目に対するものを行う。選択を変える操作は一覧の側で行う
+    /// </summary>
+    public Task PerformKeyCommandAsync(FileListKeyCommand command)
+    {
+        switch (command)
+        {
+            case FileListKeyCommand.Copy:
+                ViewModel?.CopySelectionToClipboard();
+                return Task.CompletedTask;
+            case FileListKeyCommand.Cut:
+                ViewModel?.CutSelectionToClipboard();
+                return Task.CompletedTask;
+            case FileListKeyCommand.Paste:
+                return PasteAsync();
+            case FileListKeyCommand.Delete:
+                return DeleteSelectionAsync();
+            case FileListKeyCommand.Rename:
+                return RenameSelectionAsync();
+            default:
+                return Task.CompletedTask;
+        }
+    }
+
     private async Task<string?> PickFolderAsync(FileBrowserPaneViewModel viewModel, string settingsIdentifier)
     {
         var folder = await _dialogs.PickFolderAsync(settingsIdentifier, viewModel.GetFolderPickerStartFolder(settingsIdentifier)).ConfigureAwait(true);
