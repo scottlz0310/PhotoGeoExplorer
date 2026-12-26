@@ -13,24 +13,37 @@ namespace PhotoGeoExplorer.Services;
 internal sealed class UiDispatcher : IUiDispatcher
 {
     private readonly DispatcherQueue? _dispatcherQueue;
+    private readonly Func<Action, bool>? _tryEnqueue;
 
     public UiDispatcher()
     {
         _dispatcherQueue = TryGetDispatcherQueue();
+        if (_dispatcherQueue is { } dispatcherQueue)
+        {
+            _tryEnqueue = dispatcherQueue.TryEnqueueGuarded;
+        }
     }
 
-    public bool IsAvailable => _dispatcherQueue is not null;
+    /// <summary>
+    /// 任意のキューを使う（DispatcherQueue の無い単体テストで、キューを通る経路を確かめるため）。
+    /// </summary>
+    internal UiDispatcher(Func<Action, bool> tryEnqueue)
+    {
+        _tryEnqueue = tryEnqueue;
+    }
+
+    public bool IsAvailable => _tryEnqueue is not null;
 
     public Task RunAsync(Action action)
     {
-        if (_dispatcherQueue is null)
+        if (_tryEnqueue is null)
         {
             action();
             return Task.CompletedTask;
         }
 
         var tcs = new TaskCompletionSource<bool>();
-        if (!_dispatcherQueue.TryEnqueueGuarded(() =>
+        if (!_tryEnqueue(() =>
             {
                 try
                 {
@@ -55,13 +68,13 @@ internal sealed class UiDispatcher : IUiDispatcher
 
     public Task<T> EnqueueAsync<T>(Func<Task<T>> asyncFunc)
     {
-        if (_dispatcherQueue is null)
+        if (_tryEnqueue is null)
         {
             return asyncFunc();
         }
 
         var tcs = new TaskCompletionSource<T>();
-        if (!_dispatcherQueue.TryEnqueueGuarded(async () =>
+        if (!_tryEnqueue(async () =>
             {
                 try
                 {
@@ -86,7 +99,7 @@ internal sealed class UiDispatcher : IUiDispatcher
 
     public bool TryEnqueue(Action action)
     {
-        return _dispatcherQueue?.TryEnqueueGuarded(action) ?? false;
+        return _tryEnqueue?.Invoke(action) ?? false;
     }
 
     public IUiDispatcherTimer? CreateTimer()

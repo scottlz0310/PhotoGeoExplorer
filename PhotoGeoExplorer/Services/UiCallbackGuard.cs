@@ -41,9 +41,5 @@ internal static class UiCallbackGuard
     /// 処理の例外をアプリ共通の処理へ渡す <see cref="DispatcherQueue.TryEnqueue(DispatcherQueueHandler)"/>。
     /// </summary>
     internal static bool TryEnqueueGuarded(this DispatcherQueue dispatcherQueue, Action callback)
-    {
-        ArgumentNullException.ThrowIfNull(dispatcherQueue);
-        ArgumentNullException.ThrowIfNull(callback);
-        return dispatcherQueue.TryEnqueue(() => Run(callback));
-    }
+        => dispatcherQueue.TryEnqueue(() => Run(callback));
 }

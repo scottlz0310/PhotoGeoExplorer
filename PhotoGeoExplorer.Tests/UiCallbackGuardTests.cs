@@ -103,6 +103,29 @@ public sealed class UiCallbackGuardTests
         Assert.Same(expected, Assert.Single(received));
     }
 
+    [Fact]
+    public void RunUsesTheHandlerSetAtStartup()
+    {
+        var expected = new InvalidOperationException("boom");
+        var received = new List<Exception>();
+
+        UiCallbackGuard.Initialize(Handler(received, true));
+        UiCallbackGuard.Run(() => throw expected);
+
+        Assert.Same(expected, Assert.Single(received));
+    }
+
+    [Fact]
+    public void SendLetsTheExceptionReturnToTheCaller()
+    {
+        var expected = new InvalidOperationException("boom");
+        var received = new List<Exception>();
+        var context = new GuardedSynchronizationContext(new SynchronizationContext(), Handler(received, true));
+
+        Assert.Same(expected, Assert.Throws<InvalidOperationException>(() => context.Send(_ => throw expected, null)));
+        Assert.Empty(received);
+    }
+
     private static Func<Exception, bool> Handler(List<Exception> received, bool handled)
         => exception =>
         {
