@@ -1,69 +1,200 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Threading.Tasks;
+using Microsoft.UI.Xaml.Controls;
 using PhotoGeoExplorer.Services;
+using Xunit;
 
 namespace PhotoGeoExplorer.Tests;
 
-public sealed class CrashReportDialogServiceTests
+public sealed class CrashReportDialogServiceTests : IDisposable
 {
+    private const string Log = "App Version: 2.2.1.0\nTimestamp: 2026-12-26\nException Type: System.IO.IOException";
+
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "pge-crash-dialog-" + Guid.NewGuid().ToString("N"));
+    private readonly FakeDialog _dialog = new();
+    private readonly FakeShellLauncher _shell = new();
+    private readonly List<(string Message, InfoBarSeverity Severity)> _notifications = [];
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_root))
+        {
+            Directory.Delete(_root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ClosingTheDialogDoesNothing()
+    {
+        await CreateService(Log).ShowCrashReportDialogAsync().ConfigureAwait(true);
+
+        Assert.Equal(CrashReportMessage.BuildSummaryLines(Log), _dialog.SummaryLines);
+        Assert.Empty(_shell.Calls);
+    }
+
     [Theory]
-    [InlineData("App Version: 1.8.5\nTimestamp: 2024-01-01\nException Type: System.NullReferenceException", "Exception Type:", "System.NullReferenceException")]
-    [InlineData("App Version: 1.8.5\nTimestamp: 2024-01-01", "Exception Type:", null)]
-    [InlineData("", "Exception Type:", null)]
-    [InlineData(null, "Exception Type:", null)]
-    public void ParseCrashLogFieldExtractsFieldValue(string? logContent, string fieldName, string? expected)
+    [InlineData(Log)]
+    [InlineData(null)]
+    public async Task GitHubChoiceOpensThePrefilledIssue(string? log)
     {
-        var result = CrashReportDialogService.ParseCrashLogField(logContent, fieldName);
+        _dialog.Choice = CrashReportChoice.GitHubIssue;
 
-        Assert.Equal(expected, result);
+        await CreateService(log).ShowCrashReportDialogAsync().ConfigureAwait(true);
+
+        Assert.Equal([$"uri {CrashReportMessage.BuildGitHubIssueUri(log).OriginalString}"], _shell.Calls);
+    }
+
+    [Theory]
+    [InlineData(Log)]
+    [InlineData(null)]
+    public async Task MailChoiceCopiesTheLogBeforeOpeningTheMail(string? log)
+    {
+        _dialog.Choice = CrashReportChoice.Mail;
+
+        await CreateService(log).ShowCrashReportDialogAsync().ConfigureAwait(true);
+
+        Assert.Equal(
+            [
+                $"copy {log ?? LocalizationService.GetString("CrashReportDialog.NoLog")}",
+                $"uri {CrashReportMessage.BuildMailUri(log).OriginalString}"
+            ],
+            _shell.Calls);
     }
 
     [Fact]
-    public void BuildCrashReportGitHubIssueUrlIncludesExceptionTypeInTitle()
+    public async Task DialogWorksWithoutACrashReportService()
     {
-        var logContent = "App Version: 1.8.5\nException Type: System.NullReferenceException";
+        _dialog.Choice = CrashReportChoice.GitHubIssue;
+        var service = new CrashReportDialogService(_dialog, () => null, () => _root, Notify, _shell);
 
-        var url = CrashReportDialogService.BuildCrashReportGitHubIssueUrl(logContent);
+        await service.ShowCrashReportDialogAsync().ConfigureAwait(true);
 
-        Assert.StartsWith("https://github.com/scottlz0310/PhotoGeoExplorer/issues/new", url, StringComparison.Ordinal);
-        Assert.Contains(Uri.EscapeDataString("System.NullReferenceException"), url, StringComparison.Ordinal);
-        Assert.Contains("labels=bug", url, StringComparison.Ordinal);
+        Assert.Empty(_dialog.SummaryLines!);
+        Assert.Equal([$"uri {CrashReportMessage.BuildGitHubIssueUri(null).OriginalString}"], _shell.Calls);
     }
 
     [Fact]
-    public void BuildCrashReportGitHubIssueUrlUsesUnknownWhenExceptionTypeMissing()
+    public async Task FolderLinkCreatesAndOpensTheCrashReportsFolder()
     {
-        var url = CrashReportDialogService.BuildCrashReportGitHubIssueUrl(null);
+        _dialog.OpensFolder = true;
 
-        Assert.Contains(Uri.EscapeDataString("[Problem] Unknown"), url, StringComparison.Ordinal);
+        await CreateService(Log).ShowCrashReportDialogAsync().ConfigureAwait(true);
+
+        Assert.True(Directory.Exists(_root));
+        Assert.Equal([$"folder {_root}"], _shell.Calls);
+        Assert.Empty(_notifications);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(" ")]
+    public async Task FolderLinkDoesNothingWithoutAPath(string? path)
+    {
+        _dialog.OpensFolder = true;
+        var service = new CrashReportDialogService(_dialog, () => null, () => path, Notify, _shell);
+
+        await service.ShowCrashReportDialogAsync().ConfigureAwait(true);
+
+        Assert.Empty(_shell.Calls);
+        Assert.Empty(_notifications);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(typeof(UnauthorizedAccessException))]
+    [InlineData(typeof(IOException))]
+    [InlineData(typeof(ArgumentException))]
+    [InlineData(typeof(InvalidOperationException))]
+    public async Task FailureToOpenTheFolderIsNotified(Type? exceptionType)
+    {
+        _dialog.OpensFolder = true;
+        _shell.OpensFolder = false;
+        _shell.FolderFailure = exceptionType is null ? null : (Exception)Activator.CreateInstance(exceptionType, "test")!;
+
+        await CreateService(Log).ShowCrashReportDialogAsync().ConfigureAwait(true);
+
+        Assert.Equal([(LocalizationService.GetString("Message.FailedOpenLogFolder"), InfoBarSeverity.Error)], _notifications);
     }
 
     [Fact]
-    public void BuildCrashReportGitHubIssueUrlTruncatesLongLogContent()
+    public async Task OpenLogFolderOpensTheFolderOfTheAppLog()
     {
-        var logContent = new string('a', 3000);
+        await CreateService(Log).OpenLogFolderAsync().ConfigureAwait(true);
 
-        var url = CrashReportDialogService.BuildCrashReportGitHubIssueUrl(logContent);
-
-        Assert.Contains(Uri.EscapeDataString("...(truncated)"), url, StringComparison.Ordinal);
+        Assert.Equal([$"folder {Path.GetDirectoryName(AppLog.LogFilePath)}"], _shell.Calls);
     }
 
-    [Fact]
-    public void BuildCrashReportMailtoUriUsesMailtoScheme()
+    private CrashReportDialogService CreateService(string? log)
+        => new(_dialog, () => new FakeCrashReportService(log), () => _root, Notify, _shell);
+
+    private void Notify(string message, InfoBarSeverity severity) => _notifications.Add((message, severity));
+
+    private sealed class FakeDialog : ICrashReportDialog
     {
-        var logContent = "App Version: 1.8.5\nException Type: System.NullReferenceException";
+        public CrashReportChoice Choice { get; set; }
 
-        var uri = CrashReportDialogService.BuildCrashReportMailtoUri(logContent);
+        public bool OpensFolder { get; set; }
 
-        Assert.Equal("mailto", uri.Scheme);
-        Assert.StartsWith("mailto:photogeoexplorer@outlook.com", uri.OriginalString, StringComparison.Ordinal);
-        Assert.Contains(Uri.EscapeDataString("1.8.5"), uri.OriginalString, StringComparison.Ordinal);
-        Assert.Contains(Uri.EscapeDataString("System.NullReferenceException"), uri.OriginalString, StringComparison.Ordinal);
+        public IReadOnlyList<string>? SummaryLines { get; private set; }
+
+        public async Task<CrashReportChoice> ChooseReportAsync(IReadOnlyList<string> summaryLines, Func<Task> openFolderAsync)
+        {
+            SummaryLines = summaryLines;
+            if (OpensFolder)
+            {
+                await openFolderAsync().ConfigureAwait(true);
+            }
+
+            return Choice;
+        }
     }
 
-    [Fact]
-    public void BuildCrashReportMailtoUriUsesUnknownWhenLogContentMissing()
+    private sealed class FakeShellLauncher : IShellLauncher
     {
-        var uri = CrashReportDialogService.BuildCrashReportMailtoUri(null);
+        public List<string> Calls { get; } = [];
 
-        Assert.Contains(Uri.EscapeDataString("Unknown"), uri.OriginalString, StringComparison.Ordinal);
+        public bool OpensFolder { get; set; } = true;
+
+        public Exception? FolderFailure { get; set; }
+
+        public Task<bool> OpenFolderAsync(string folderPath)
+        {
+            Calls.Add($"folder {folderPath}");
+            return FolderFailure is null ? Task.FromResult(OpensFolder) : Task.FromException<bool>(FolderFailure);
+        }
+
+        public Task<bool> OpenUriAsync(Uri uri)
+        {
+            Calls.Add($"uri {uri.OriginalString}");
+            return Task.FromResult(true);
+        }
+
+        public void CopyText(string text) => Calls.Add($"copy {text}");
+    }
+
+    private sealed class FakeCrashReportService(string? log) : ICrashReportService
+    {
+        public bool PreviouslyTerminatedAbnormally => false;
+
+        public bool HasReportableCrash => false;
+
+        public string CrashReportsDirectoryPath => string.Empty;
+
+        public void RecordStartup()
+        {
+        }
+
+        public void RecordNormalExit()
+        {
+        }
+
+        public void WriteCrashLog(Exception? exception)
+        {
+        }
+
+        public string? GetLatestCrashLogContent() => log;
     }
 }
