@@ -13,7 +13,7 @@ namespace PhotoGeoExplorer.Panes.FileBrowser;
 /// View から XamlRoot 供給元と HostWindow を受け取り、コードビハインドの肥大化を防ぐ。
 /// 汎用の <see cref="DialogService"/> とは責務が異なるため統合しない（フォローアップは ISSUE #156 参照）。
 /// </summary>
-internal sealed class FileBrowserDialogs : IFileTransferDialogs
+internal sealed class FileBrowserDialogs : IFileBrowserDialogs
 {
     public const string MoveFolderPickerSettingsIdentifier = "PhotoGeoExplorer.FileBrowser.Move";
     public const string CopyFolderPickerSettingsIdentifier = "PhotoGeoExplorer.FileBrowser.Copy";
