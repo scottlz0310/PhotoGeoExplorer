@@ -1,6 +1,5 @@
 using System;
 using System.ComponentModel;
-using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -13,7 +12,6 @@ using Microsoft.UI.Xaml.Input;
 using PhotoGeoExplorer.Models;
 using PhotoGeoExplorer.Services;
 using PhotoGeoExplorer.Services.MapRendering;
-using Windows.ApplicationModel.DataTransfer;
 using Windows.System;
 using Windows.UI.Core;
 
@@ -28,6 +26,7 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
     private readonly MapRotationDrag _rotationDrag;
     private readonly MapRectangleSelection _rectangleSelection;
     private readonly MapViewConeHover _viewConeHover;
+    private readonly MapShellActions _shellActions;
     private IDialogService _dialogService = null!;
     private MapPaneViewModel? _viewModel;
     private XamlRoot? _observedXamlRoot;
@@ -44,6 +43,7 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
         ConfigureMapHeaderCollapse();
         _rotationDrag = new MapRotationDrag(() => _viewModel?.Surface);
         _rectangleSelection = new MapRectangleSelection(() => _viewModel?.Surface, paths => _viewModel?.RequestPhotoSelection(paths));
+        _shellActions = new MapShellActions(() => _viewModel, new ShellLauncher());
         ConnectMapView();
         _viewConeHover = new MapViewConeHover(
             _mapView.InputElement,
@@ -474,33 +474,7 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
         _ = viewModel.LocationInfo.UnconfirmRoadAsync();
     }
 
-    private void OnCopyCoordinatesClicked(object sender, RoutedEventArgs e)
-    {
-        if (_viewModel is not { } viewModel || viewModel.LocationInfo.CoordinatesText is not { Length: > 0 } coordinates)
-        {
-            return;
-        }
-
-        try
-        {
-            var dataPackage = new DataPackage();
-            dataPackage.SetText(coordinates);
-            Clipboard.SetContent(dataPackage);
-        }
-        catch (System.Runtime.InteropServices.COMException ex)
-        {
-            // 他のアプリがクリップボードを開いている間は失敗する
-            AppLog.Error("Failed to copy the coordinates to the clipboard.", ex);
-            viewModel.RequestNotification(
-                LocalizationService.GetString("Message.CoordinatesCopyFailed"),
-                InfoBarSeverity.Error);
-            return;
-        }
-
-        viewModel.RequestNotification(
-            $"{LocalizationService.GetString("Message.CoordinatesCopied")} {coordinates}",
-            InfoBarSeverity.Success);
-    }
+    private void OnCopyCoordinatesClicked(object sender, RoutedEventArgs e) => _shellActions.CopyCoordinates();
 
     private void UpdateMapStatusFromViewModel()
     {
@@ -576,81 +550,32 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
         _flyoutMetadata = metadata;
 
         FlyoutTakenAtLabel.Text = LocalizationService.GetString("Flyout.TakenAtLabel.Text");
-        FlyoutTakenAt.Text = metadata.TakenAtText ?? "-";
-
-        if (!string.IsNullOrWhiteSpace(metadata.CameraSummary))
-        {
-            FlyoutCameraLabel.Text = LocalizationService.GetString("Flyout.CameraLabel.Text");
-            FlyoutCamera.Text = metadata.CameraSummary;
-            FlyoutCameraPanel.Visibility = Visibility.Visible;
-        }
-        else
-        {
-            FlyoutCameraPanel.Visibility = Visibility.Collapsed;
-        }
-
-        if (metadata.ShotDirection is { } direction)
-        {
-            FlyoutShotDirectionLabel.Text = LocalizationService.GetString("Flyout.ShotDirectionLabel.Text");
-            FlyoutShotDirection.Text = LocalizationService.Format(
-                ShotDirectionText.ResourceKey(direction.Reference),
-                ShotDirectionText.RoundDegrees(direction.Degrees));
-            FlyoutShotDirectionPanel.Visibility = Visibility.Visible;
-        }
-        else
-        {
-            FlyoutShotDirectionPanel.Visibility = Visibility.Collapsed;
-        }
-
+        FlyoutCameraLabel.Text = LocalizationService.GetString("Flyout.CameraLabel.Text");
+        FlyoutShotDirectionLabel.Text = LocalizationService.GetString("Flyout.ShotDirectionLabel.Text");
         FlyoutFileLabel.Text = LocalizationService.GetString("Flyout.FileLabel.Text");
-        FlyoutFileName.Text = photoItem.FileName;
+        FlyoutResolutionLabel.Text = LocalizationService.GetString("Flyout.ResolutionLabel.Text");
 
-        if (!string.IsNullOrWhiteSpace(photoItem.ResolutionText))
-        {
-            FlyoutResolutionLabel.Text = LocalizationService.GetString("Flyout.ResolutionLabel.Text");
-            FlyoutResolution.Text = photoItem.ResolutionText;
-            FlyoutResolutionPanel.Visibility = Visibility.Visible;
-        }
-        else
-        {
-            FlyoutResolutionPanel.Visibility = Visibility.Collapsed;
-        }
+        var content = MarkerFlyoutContent.Create(photoItem, metadata);
+        FlyoutTakenAt.Text = content.TakenAt;
+        FlyoutFileName.Text = content.FileName;
+        ShowOptional(FlyoutCameraPanel, FlyoutCamera, content.Camera);
+        ShowOptional(FlyoutShotDirectionPanel, FlyoutShotDirection, content.ShotDirection);
+        ShowOptional(FlyoutResolutionPanel, FlyoutResolution, content.Resolution);
 
         FlyoutGoogleMapsLink.Content = LocalizationService.GetString("Flyout.GoogleMapsButton.Content");
         MarkerFlyout.ShowAt(_mapView.InputElement);
     }
 
-    private async void OnGoogleMapsLinkClicked(object sender, RoutedEventArgs e)
+    private static void ShowOptional(StackPanel panel, TextBlock textBlock, string? text)
     {
-        if (_flyoutMetadata?.HasLocation != true)
-        {
-            return;
-        }
-
-        var url = GenerateGoogleMapsUrl(_flyoutMetadata.Latitude!.Value, _flyoutMetadata.Longitude!.Value);
-        if (Uri.TryCreate(url, UriKind.Absolute, out var uri))
-        {
-            try
-            {
-                await Launcher.LaunchUriAsync(uri);
-            }
-            catch (Exception ex) when (ex is UnauthorizedAccessException
-                or System.Runtime.InteropServices.COMException
-                or ArgumentException)
-            {
-                AppLog.Error("Failed to launch Google Maps URL.", ex);
-                _viewModel?.RequestNotification(
-                    LocalizationService.GetString("Message.LaunchBrowserFailed"),
-                    InfoBarSeverity.Error);
-            }
-        }
-
-        MarkerFlyout.Hide();
+        textBlock.Text = text ?? string.Empty;
+        panel.Visibility = text is null ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    private static string GenerateGoogleMapsUrl(double latitude, double longitude)
+    private async void OnGoogleMapsLinkClicked(object sender, RoutedEventArgs e)
     {
-        return $"https://www.google.com/maps?q={latitude.ToString(CultureInfo.InvariantCulture)},{longitude.ToString(CultureInfo.InvariantCulture)}";
+        await _shellActions.OpenInGoogleMapsAsync(_flyoutMetadata).ConfigureAwait(true);
+        MarkerFlyout.Hide();
     }
 
     // 撮影方向の扇形のクリック。位置選択や Ctrl を押した矩形選択のクリックは、地図を回さない

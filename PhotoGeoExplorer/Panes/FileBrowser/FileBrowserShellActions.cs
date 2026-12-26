@@ -1,9 +1,7 @@
 using System;
-using System.Globalization;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
-using PhotoGeoExplorer.Models;
 using PhotoGeoExplorer.Services;
 
 namespace PhotoGeoExplorer.Panes.FileBrowser;
@@ -52,7 +50,7 @@ internal sealed class FileBrowserShellActions
 
     public async Task OpenSelectedLocationInGoogleMapsAsync()
     {
-        if (GetGoogleMapsUri(_viewModelAccessor()?.Status.SelectedMetadata) is not { } uri)
+        if (GoogleMapsLink.Create(_viewModelAccessor()?.Status.SelectedMetadata) is not { } uri)
         {
             return;
         }
@@ -65,13 +63,5 @@ internal sealed class FileBrowserShellActions
         {
             AppLog.Error("Failed to launch Google Maps URL.", ex);
         }
-    }
-
-    /// <returns>撮影位置を示す Google マップの URL。位置が無いか無効なら <see langword="null"/></returns>
-    public static Uri? GetGoogleMapsUri(PhotoMetadata? metadata)
-    {
-        return metadata is { HasValidLocation: true }
-            ? new Uri(string.Create(CultureInfo.InvariantCulture, $"https://www.google.com/maps?q={metadata.Latitude},{metadata.Longitude}"))
-            : null;
     }
 }
