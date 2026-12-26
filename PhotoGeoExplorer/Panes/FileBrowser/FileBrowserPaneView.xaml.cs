@@ -533,7 +533,8 @@ internal sealed partial class FileBrowserPaneView : UserControl
             return;
         }
 
-        await ViewModel.RefreshAsync().ConfigureAwait(true);
+        // 検索欄の文字は、フォーカスが外れるまで SearchText へ反映されない
+        await ViewModel.ApplySearchAsync(((TextBox)sender).Text).ConfigureAwait(true);
     }
 
     private async void OnCreateFolderClicked(object sender, RoutedEventArgs e)
