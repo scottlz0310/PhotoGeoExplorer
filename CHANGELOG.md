@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [2.2.2] - 2026-12-27
+
 ### Added
 
 - カバレッジの計測対象から外したコードの大きさ（行数と分岐の数）を固定する単体テスト `CoverageExclusionBudgetTests` を追加した。増えると失敗して Service / ViewModel へ移せないかの確認を促し、減ると上限を下げさせる (#517)。
