@@ -43,6 +43,7 @@ internal sealed class FileBrowserPaneViewModel : PaneViewModelBase, IDisposable
     private bool _hasActiveFilters;
     private PhotoListItem? _selectedItem;
     private readonly List<PhotoListItem> _selectedItems = new();
+    private bool _isFileListEmpty;
     // 一覧の選択が最後に変わる直前の選択。右クリックで 1 件に変わったときに、元の複数選択へ戻すために使う
     private List<PhotoListItem> _selectionBeforeListChange = [];
     private bool _batchSelectionUpdate;
@@ -160,6 +161,16 @@ internal sealed class FileBrowserPaneViewModel : PaneViewModelBase, IDisposable
 
     public ObservableCollection<PhotoListItem> Items { get; }
     public ObservableCollection<BreadcrumbSegment> BreadcrumbItems { get; }
+
+    /// <summary>
+    /// 開いたフォルダーの一覧に項目が無いか。空の一覧は、一覧自体がフォーカスを受けないとキー操作（貼り付け）が届かない。
+    /// 入れ替えの途中で値が揺れないよう、読み込みが終わった時点でだけ変わる
+    /// </summary>
+    public bool IsFileListEmpty
+    {
+        get => _isFileListEmpty;
+        private set => SetProperty(ref _isFileListEmpty, value);
+    }
 
     public string? CurrentFolderPath
     {
@@ -1120,6 +1131,7 @@ internal sealed class FileBrowserPaneViewModel : PaneViewModelBase, IDisposable
     private void PublishPhotoItems()
     {
         _workspaceState.PhotoItems = Items.Where(item => !item.IsFolder).ToList();
+        IsFileListEmpty = Items.Count == 0;
     }
 
     private void UpdatePhotoListInfo()

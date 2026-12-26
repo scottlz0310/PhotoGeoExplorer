@@ -152,6 +152,15 @@ internal sealed partial class FileBrowserPaneView : UserControl
                 (MoveSelectionCommand as RelayCommand)?.RaiseCanExecuteChanged();
                 (DeleteSelectionCommand as RelayCommand)?.RaiseCanExecuteChanged();
                 break;
+            case nameof(FileBrowserPaneViewModel.IsFileListEmpty):
+                // 空の間に一覧自体が受けたフォーカスは、項目が入っても項目へは移らず、矢印キーが効かない
+                if (GetFileListView() is { FocusState: not FocusState.Unfocused } listView)
+                {
+                    listView.UpdateLayout();
+                    listView.Focus(listView.FocusState);
+                }
+
+                break;
             case nameof(FileBrowserPaneViewModel.CanMoveToParentSelection):
                 (MoveSelectionToParentCommand as RelayCommand)?.RaiseCanExecuteChanged();
                 break;
@@ -489,6 +498,10 @@ internal sealed partial class FileBrowserPaneView : UserControl
             listView.Focus(FocusState.Pointer);
         }
     }
+
+    // 案内は一覧に重なっている。押したら一覧を押したのと同じく、キー操作が届くようにする
+    private void OnStatusTapped(object sender, TappedRoutedEventArgs e)
+        => GetFileListView()?.Focus(FocusState.Pointer);
 
     private async void OnFileListKeyDown(object sender, KeyRoutedEventArgs e)
     {
