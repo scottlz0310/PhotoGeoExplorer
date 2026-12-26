@@ -1968,7 +1968,7 @@ public class FileBrowserPaneViewModelTests
         var b = CreatePhotoListItem("b.jpg");
         vm.UpdateSelection(new[] { a, b });
 
-        var result = vm.ResolveRightTapSelection(a, Array.Empty<PhotoListItem>());
+        var result = vm.ResolveRightTapSelection(a);
 
         Assert.Equal(new[] { a, b }, result);
     }
@@ -1979,10 +1979,11 @@ public class FileBrowserPaneViewModelTests
         using var vm = CreateViewModelWithFakes(out _, out _);
         var a = CreatePhotoListItem("a.jpg");
         var b = CreatePhotoListItem("b.jpg");
-        vm.UpdateSelection(new[] { a });
         var prior = new[] { a, b };
+        vm.UpdateSelectionFromList(prior);
+        vm.UpdateSelectionFromList(new[] { a });
 
-        var result = vm.ResolveRightTapSelection(a, prior);
+        var result = vm.ResolveRightTapSelection(a);
 
         Assert.Equal(prior, result);
     }
@@ -1994,10 +1995,11 @@ public class FileBrowserPaneViewModelTests
         var a = CreatePhotoListItem("a.jpg");
         var b = CreatePhotoListItem("b.jpg");
         var c = CreatePhotoListItem("c.jpg");
-        vm.UpdateSelection(new[] { b, c });
         var prior = new[] { a, b };
+        vm.UpdateSelectionFromList(prior);
+        vm.UpdateSelectionFromList(new[] { b, c });
 
-        var result = vm.ResolveRightTapSelection(a, prior);
+        var result = vm.ResolveRightTapSelection(a);
 
         Assert.Equal(prior, result);
     }
@@ -2010,7 +2012,7 @@ public class FileBrowserPaneViewModelTests
         var other = CreatePhotoListItem("other.jpg");
         vm.UpdateSelection(new[] { other });
 
-        var result = vm.ResolveRightTapSelection(a, Array.Empty<PhotoListItem>());
+        var result = vm.ResolveRightTapSelection(a);
 
         Assert.Single(result);
         Assert.Same(a, result[0]);

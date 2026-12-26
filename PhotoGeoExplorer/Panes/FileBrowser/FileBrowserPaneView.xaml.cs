@@ -21,7 +21,6 @@ internal sealed partial class FileBrowserPaneView : UserControl
 {
     private bool _fileListInputHandlersRegistered;
     private bool _suppressSelectionChangedForRightTap;
-    private IReadOnlyList<PhotoListItem> _selectionBeforeChange = Array.Empty<PhotoListItem>();
     private FileBrowserPaneViewModel? _previousViewModel;
     private readonly FileBrowserActions _actions;
     private readonly FileBrowserShellActions _shellActions;
@@ -363,8 +362,6 @@ internal sealed partial class FileBrowserPaneView : UserControl
             return;
         }
 
-        var priorSelection = _selectionBeforeChange;
-
         var source = e.OriginalSource as DependencyObject;
         if (source is not null)
         {
@@ -372,7 +369,7 @@ internal sealed partial class FileBrowserPaneView : UserControl
             if (container is not null
                 && listView.ItemFromContainer(container) is PhotoListItem item)
             {
-                var toRestore = ViewModel.ResolveRightTapSelection(item, priorSelection);
+                var toRestore = ViewModel.ResolveRightTapSelection(item);
 
                 ViewModel.BeginBatchSelectionUpdate();
                 _suppressSelectionChangedForRightTap = true;
@@ -459,7 +456,7 @@ internal sealed partial class FileBrowserPaneView : UserControl
         }
     }
 
-    private async void OnFileSelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void OnFileSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         // RightTapped ハンドラ内で listView.SelectedItems を操作中は再帰的な更新を防ぐ。
         if (_suppressSelectionChangedForRightTap)
@@ -472,14 +469,7 @@ internal sealed partial class FileBrowserPaneView : UserControl
             return;
         }
 
-        // 右クリック直前の選択状態をスナップショットとして保持する。
-        // WinUI3 が右クリックで選択を変更した場合、RightTapped ハンドラで復元に使う。
-        _selectionBeforeChange = ViewModel.SelectedItems.ToList();
-
-        var selected = listView.SelectedItems
-            .OfType<PhotoListItem>()
-            .ToList();
-        ViewModel.UpdateSelection(selected);
+        ViewModel.UpdateSelectionFromList(listView.SelectedItems.OfType<PhotoListItem>().ToList());
     }
 
     private void OnFileListTapped(object sender, TappedRoutedEventArgs e)
@@ -513,46 +503,25 @@ internal sealed partial class FileBrowserPaneView : UserControl
             return;
         }
 
-        var ctrl = (InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control) & CoreVirtualKeyStates.Down) != 0;
-
-        switch (e.Key)
+        var isControlDown = (InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control) & CoreVirtualKeyStates.Down) != 0;
+        var command = FileListKeyCommands.Resolve(e.Key, isControlDown, ViewModel.CanModifySelection, ViewModel.CanRenameSelection);
+        if (command == FileListKeyCommand.None)
         {
-            case VirtualKey.A when ctrl:
-                e.Handled = true;
+            return;
+        }
+
+        e.Handled = true;
+        switch (command)
+        {
+            case FileListKeyCommand.SelectAll:
                 listView.SelectAll();
                 break;
-            case VirtualKey.C when ctrl:
-                e.Handled = true;
-                ViewModel.CopySelectionToClipboard();
-                break;
-            case VirtualKey.X when ctrl:
-                e.Handled = true;
-                ViewModel.CutSelectionToClipboard();
-                break;
-            case VirtualKey.V when ctrl:
-                e.Handled = true;
-                await _actions.PasteAsync().ConfigureAwait(true);
-                break;
-            case VirtualKey.Delete:
-                if (!ViewModel.CanModifySelection)
-                {
-                    break;
-                }
-                e.Handled = true;
-                await _actions.DeleteSelectionAsync().ConfigureAwait(true);
-                break;
-            case VirtualKey.F2:
-                if (!ViewModel.CanRenameSelection)
-                {
-                    break;
-                }
-                e.Handled = true;
-                await _actions.RenameSelectionAsync().ConfigureAwait(true);
-                break;
-            case VirtualKey.Escape:
-                e.Handled = true;
+            case FileListKeyCommand.ClearSelection:
                 listView.SelectedItems.Clear();
                 ViewModel.SelectedItem = null;
+                break;
+            default:
+                await _actions.PerformKeyCommandAsync(command).ConfigureAwait(true);
                 break;
         }
     }
