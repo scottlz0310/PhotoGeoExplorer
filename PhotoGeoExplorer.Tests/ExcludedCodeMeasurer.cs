@@ -14,11 +14,7 @@ namespace PhotoGeoExplorer.Tests;
 /// </summary>
 /// <param name="Lines">コードのある行数。空行・コメントだけの行・using は数えない</param>
 /// <param name="Branches">分岐の数。if・繰り返し・case・switch 式の腕・catch・?:・&amp;&amp;・|| を数える</param>
-internal readonly record struct CodeSize(int Lines, int Branches)
-{
-    public static CodeSize operator +(CodeSize left, CodeSize right)
-        => new(left.Lines + right.Lines, left.Branches + right.Branches);
-}
+internal readonly record struct CodeSize(int Lines, int Branches);
 
 /// <summary>
 /// カバレッジの計測対象から外したコードの大きさを、ソースの構文から数える（#517）
@@ -27,12 +23,14 @@ internal sealed class ExcludedCodeMeasurer
 {
     private static readonly CSharpParseOptions ParseOptions = new(LanguageVersion.Preview);
 
-    private readonly Dictionary<string, CompilationUnitSyntax> _sources;
+    // 値は、#if のシンボルの組み合わせごとの構文。
+    // ビルドの構成（パッケージ版・非パッケージ版など）によって有効になる側が変わるため、どちらの側も数える
+    private readonly Dictionary<string, List<CompilationUnitSyntax>> _sources;
 
     /// <param name="sources">キーはリポジトリのルートからの「/」区切りのパス、値はソースの内容</param>
     public ExcludedCodeMeasurer(IEnumerable<KeyValuePair<string, string>> sources)
     {
-        _sources = sources.ToDictionary(source => source.Key, source => Parse(source.Key, source.Value), StringComparer.Ordinal);
+        _sources = sources.ToDictionary(source => source.Key, source => ParseVariants(source.Key, source.Value), StringComparer.Ordinal);
     }
 
     public static ExcludedCodeMeasurer FromRepository(string root, params string[] projects)
@@ -53,7 +51,7 @@ internal sealed class ExcludedCodeMeasurer
         var pattern = ToRegex(ignorePattern);
         return _sources
             .Where(source => pattern.IsMatch(source.Key))
-            .ToDictionary(source => source.Key, source => Sum(source.Value.Members), StringComparer.Ordinal);
+            .ToDictionary(source => source.Key, source => Measure(source.Value.SelectMany(root => root.Members)), StringComparer.Ordinal);
     }
 
     /// <summary>
@@ -63,6 +61,7 @@ internal sealed class ExcludedCodeMeasurer
     public CodeSize MeasureMember(string target)
     {
         var types = _sources.Values
+            .SelectMany(variants => variants)
             .SelectMany(root => root.DescendantNodes().OfType<TypeDeclarationSyntax>())
             .Select(type => (Name: GetFullName(type), Syntax: type))
             .ToList();
@@ -76,48 +75,79 @@ internal sealed class ExcludedCodeMeasurer
         }
 
         return declarations.Count > 0
-            ? Sum(declarations)
+            ? Measure(declarations)
             : throw new InvalidOperationException($"除外の対象がソースに見つかりません: {target}");
     }
 
-    private static CompilationUnitSyntax Parse(string path, string text)
+    private static List<CompilationUnitSyntax> ParseVariants(string path, string text)
     {
-        var tree = CSharpSyntaxTree.ParseText(text, ParseOptions, path);
+        var symbols = CSharpSyntaxTree.ParseText(text, ParseOptions, path)
+            .GetRoot()
+            .DescendantNodes(descendIntoTrivia: true)
+            .OfType<ConditionalDirectiveTriviaSyntax>()
+            .SelectMany(directive => directive.Condition.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>())
+            .Select(name => name.Identifier.ValueText)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        return Enumerable.Range(0, 1 << symbols.Count)
+            .Select(bits => symbols.Where((_, index) => (bits & (1 << index)) != 0))
+            .Select(defined => Parse(path, text, ParseOptions.WithPreprocessorSymbols(defined)))
+            .ToList();
+    }
+
+    private static CompilationUnitSyntax Parse(string path, string text, CSharpParseOptions options)
+    {
+        var tree = CSharpSyntaxTree.ParseText(text, options, path);
         var error = tree.GetDiagnostics().FirstOrDefault(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
         return error is null
             ? tree.GetCompilationUnitRoot()
             : throw new InvalidDataException($"ソースを解析できません: {error}");
     }
 
-    private static CodeSize Sum(IEnumerable<SyntaxNode> nodes)
-        => nodes.Aggregate(default(CodeSize), (total, node) => total + Measure(node));
-
-    private static CodeSize Measure(SyntaxNode node)
+    // 同じソースを複数の組み合わせで解析しているため、位置で重複を除く
+    private static CodeSize Measure(IEnumerable<SyntaxNode> nodes)
     {
-        var lines = new HashSet<int>();
-        foreach (var token in node.DescendantTokens().Where(token => token.Span.Length > 0))
+        var lines = new HashSet<(string Path, int Line)>();
+        var branches = new HashSet<(string Path, int Position)>();
+        foreach (var node in nodes)
         {
-            var span = token.GetLocation().GetLineSpan();
-            lines.UnionWith(Enumerable.Range(span.StartLinePosition.Line, span.EndLinePosition.Line - span.StartLinePosition.Line + 1));
+            var path = node.SyntaxTree.FilePath;
+            foreach (var token in node.DescendantTokens().Where(token => token.Span.Length > 0))
+            {
+                var span = token.GetLocation().GetLineSpan();
+                for (var line = span.StartLinePosition.Line; line <= span.EndLinePosition.Line; line++)
+                {
+                    lines.Add((path, line));
+                }
+            }
+
+            foreach (var token in node.DescendantNodes().Select(GetBranchToken).OfType<SyntaxToken>())
+            {
+                branches.Add((path, token.SpanStart));
+            }
         }
 
-        return new CodeSize(lines.Count, node.DescendantNodes().Count(IsBranch));
+        return new CodeSize(lines.Count, branches.Count);
     }
 
-    private static bool IsBranch(SyntaxNode node) => node.Kind() is
-        SyntaxKind.IfStatement
-        or SyntaxKind.ForStatement
-        or SyntaxKind.ForEachStatement
-        or SyntaxKind.ForEachVariableStatement
-        or SyntaxKind.WhileStatement
-        or SyntaxKind.DoStatement
-        or SyntaxKind.CaseSwitchLabel
-        or SyntaxKind.CasePatternSwitchLabel
-        or SyntaxKind.SwitchExpressionArm
-        or SyntaxKind.CatchClause
-        or SyntaxKind.ConditionalExpression
-        or SyntaxKind.LogicalAndExpression
-        or SyntaxKind.LogicalOrExpression;
+    // 分岐を表す字句。構文全体の範囲は #if の組み合わせで変わり得るため、位置の比較にはこれを使う
+    private static SyntaxToken? GetBranchToken(SyntaxNode node) => node switch
+    {
+        IfStatementSyntax statement => statement.IfKeyword,
+        ForStatementSyntax statement => statement.ForKeyword,
+        CommonForEachStatementSyntax statement => statement.ForEachKeyword,
+        WhileStatementSyntax statement => statement.WhileKeyword,
+        DoStatementSyntax statement => statement.DoKeyword,
+        CaseSwitchLabelSyntax label => label.Keyword,
+        CasePatternSwitchLabelSyntax label => label.Keyword,
+        SwitchExpressionArmSyntax arm => arm.EqualsGreaterThanToken,
+        CatchClauseSyntax clause => clause.CatchKeyword,
+        ConditionalExpressionSyntax expression => expression.QuestionToken,
+        BinaryExpressionSyntax expression when expression.Kind() is SyntaxKind.LogicalAndExpression or SyntaxKind.LogicalOrExpression
+            => expression.OperatorToken,
+        _ => null
+    };
 
     private static bool IsExcluded(MemberDeclarationSyntax member)
         => member.AttributeLists

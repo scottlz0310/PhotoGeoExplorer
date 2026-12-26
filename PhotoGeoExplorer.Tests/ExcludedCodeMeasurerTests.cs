@@ -14,6 +14,8 @@ public class ExcludedCodeMeasurerTests
     [InlineData("string M() => \"if (a && b) // 文字列\";", 1, 0)]
     [InlineData("string M() => \"\"\"\n  a\n\n  b\n  \"\"\";", 5, 0)]
     [InlineData("void M(bool a, bool b) { if (a && b) { } else if (a || b) { } }", 1, 4)]
+    [InlineData("bool M(bool a, bool b, bool c) => a && b && c;", 1, 2)]
+    [InlineData("void M(bool a, bool b) { if (a) if (b) { } }", 1, 2)]
     [InlineData("void M(int[] x) { foreach (var i in x) { } for (;;) { } }", 1, 2)]
     [InlineData("void M() { while (true) { } }", 1, 1)]
     [InlineData("void M() { do { } while (true); }", 1, 1)]
@@ -39,6 +41,29 @@ public class ExcludedCodeMeasurerTests
             ("C.cs", "namespace Other;\nclass C { void M() { if (true) { } } }"));
 
         Assert.Equal(new CodeSize(3, 1), measurer.MeasureMember("N.C"));
+    }
+
+    [Theory]
+    [InlineData("", "", 1, 1)]
+    [InlineData("if (b) { }", "", 2, 2)]
+    [InlineData("", "if (b) { }", 2, 2)]
+    [InlineData("if (b) { }", "if (c) { }", 3, 3)]
+    [InlineData("#if Y\nif (b) { }\n#else\nif (c) { }\n#endif", "#if Z\nif (d) { }\n#endif", 4, 4)]
+    public void CountsBothSidesOfConditionalCompilationOnce(string whenDefined, string otherwise, int expectedLines, int expectedBranches)
+    {
+        var body = $"if (a) {{ }}\n#if !X\n{otherwise}\n#else\n{whenDefined}\n#endif";
+        var measurer = Create(("A.cs", $"class C\n{{\nvoid M(bool a, bool b, bool c, bool d)\n{{\n{body}\n}}\n}}"));
+
+        // 型とメソッドの宣言、波かっこの 6 行を除く
+        Assert.Equal(new CodeSize(expectedLines + 6, expectedBranches), measurer.MeasureMember("C"));
+    }
+
+    [Fact]
+    public void MemberDeclaredOnlyUnderASymbolIsMeasured()
+    {
+        var measurer = Create(("A.cs", "class C\n{\n#if X\n[ExcludeFromCodeCoverage]\nvoid M() { if (true) { } }\n#endif\n}"));
+
+        Assert.Equal(new CodeSize(2, 1), measurer.MeasureMember("C.M"));
     }
 
     [Fact]
