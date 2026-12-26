@@ -52,7 +52,6 @@ public partial class CoverageExclusionRatchetTests
         ["PhotoGeoExplorer.Services.HelpHtmlWindowController"] = "ヘルプウィンドウの制御。実ウィンドウが必要",
         ["PhotoGeoExplorer.Services.HelpService"] = "ヘルプウィンドウの表示。実ウィンドウが必要",
         ["PhotoGeoExplorer.Services.ShellLauncher"] = "OS のシェルとクリップボードの呼び出しだけ。実行すると他のアプリが開く（#517）",
-        ["PhotoGeoExplorer.Services.UpdateCheckDialogService"] = "ダイアログの表示。実ウィンドウが必要",
         ["PhotoGeoExplorer.Services.WindowSizing.Resize"] = "窓の大きさの設定。実ウィンドウと実モニターが必要。倍率の換算は ToPhysicalSize でテストしている（#427）",
         ["PhotoGeoExplorer.Services.WindowSizing.Restore"] = "保存した配置への移動と最大化。実ウィンドウと実モニターが必要。モニターにかかるかの判定と矩形の計算は ToRestoreBounds でテストしている",
         ["PhotoGeoExplorer.Services.WindowSizing.Capture"] = "窓の配置の読み取り（Win32）。実ウィンドウが必要。座標と倍率の換算は ToScreenPosition・ToLogicalSize でテストしている",

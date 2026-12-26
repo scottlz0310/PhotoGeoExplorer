@@ -29,7 +29,6 @@ public class CoverageExclusionBudgetTests
         ["PhotoGeoExplorer.Services.HelpHtmlWindowController"] = new(254, 31),
         ["PhotoGeoExplorer.Services.HelpService"] = new(250, 22),
         ["PhotoGeoExplorer.Services.ShellLauncher"] = new(12, 0),
-        ["PhotoGeoExplorer.Services.UpdateCheckDialogService"] = new(61, 5),
         ["PhotoGeoExplorer.Services.WindowSizing.Capture"] = new(19, 3),
         ["PhotoGeoExplorer.Services.WindowSizing.GetDpi"] = new(6, 1),
         ["PhotoGeoExplorer.Services.WindowSizing.GetMonitorDpi"] = new(9, 2),
