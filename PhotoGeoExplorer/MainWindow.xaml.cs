@@ -162,7 +162,7 @@ public sealed partial class MainWindow : Window, IDisposable
             _settingsCoordinator.SettingsFileExistsAtStartup,
             (message, severity) => _viewModel.ShowNotificationMessage(message, severity));
         _crashReportDialogService = new CrashReportDialogService(
-            dialogService,
+            new CrashReportDialog(dialogService),
             () => _crashReportService,
             () => _viewModel.CrashReportsDirectoryPath,
             (message, severity) => _viewModel.ShowNotificationMessage(message, severity));
