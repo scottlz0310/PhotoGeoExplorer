@@ -893,6 +893,40 @@ public class FileBrowserPaneViewModelTests
     }
 
     [Fact]
+    public async Task IsFileListEmptyChangesOnlyWhenTheLoadedListBecomesEmptyOrFilled()
+    {
+        var tempDir = CreateTempTestDirectory();
+        try
+        {
+            using var viewModel = CreateViewModelWithFakes(out var fakePaneService, out _);
+            var changes = new List<bool>();
+            viewModel.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(FileBrowserPaneViewModel.IsFileListEmpty))
+                {
+                    changes.Add(viewModel.IsFileListEmpty);
+                }
+            };
+            Assert.False(viewModel.IsFileListEmpty);
+
+            await viewModel.LoadFolderAsync(tempDir).ConfigureAwait(true);
+            Assert.Equal([true], changes);
+
+            fakePaneService.LoadResult = [new PhotoListItem(new PhotoItem(Path.Combine(tempDir, "a.jpg"), 1, DateTimeOffset.UnixEpoch, isFolder: false), thumbnail: null)];
+            await viewModel.RefreshAsync().ConfigureAwait(true);
+            Assert.Equal([true, false], changes);
+
+            // 項目を入れ替える間は、一時的に空になっても変わらない
+            await viewModel.RefreshAsync().ConfigureAwait(true);
+            Assert.Equal([true, false], changes);
+        }
+        finally
+        {
+            CleanupTempDirectory(tempDir);
+        }
+    }
+
+    [Fact]
     public void ResetFiltersWithDefaultFiltersDoesNotReloadFolder()
     {
         // フィルタが既定値のままなら再読み込みを起動しないこと
@@ -2067,11 +2101,12 @@ public class FileBrowserPaneViewModelTests
     private sealed class FakeFileBrowserPaneService : IFileBrowserPaneService
     {
         public int LoadFolderCallCount { get; private set; }
+        public List<PhotoListItem> LoadResult { get; set; } = [];
 
         public Task<List<PhotoListItem>> LoadFolderAsync(string folderPath, bool showImagesOnly, string? searchText)
         {
             LoadFolderCallCount++;
-            return Task.FromResult(new List<PhotoListItem>());
+            return Task.FromResult(LoadResult.ToList());
         }
 
         public ObservableCollection<BreadcrumbSegment> GetBreadcrumbs(string folderPath) => [];

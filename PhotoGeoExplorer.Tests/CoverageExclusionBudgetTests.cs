@@ -37,7 +37,7 @@ public class CoverageExclusionBudgetTests
         ["PhotoGeoExplorer/Panes/FileBrowser/FileBrowserDialogs.cs"] = new(256, 21),
         ["PhotoGeoExplorer/Panes/FileBrowser/FileBrowserDragDropHandler.cs"] = new(171, 22),
         ["PhotoGeoExplorer/Panes/FileBrowser/FileBrowserMenuBuilder.cs"] = new(288, 17),
-        ["PhotoGeoExplorer/Panes/FileBrowser/FileBrowserPaneView.xaml.cs"] = new(501, 66),
+        ["PhotoGeoExplorer/Panes/FileBrowser/FileBrowserPaneView.xaml.cs"] = new(510, 68), // 501・66 から: 空の一覧へのフォーカスと、項目が入ったときの移し替え。フォーカスの読み取りと移動は実際の部品でしかできない。空かどうかの判断は ViewModel にある（#529）
         ["PhotoGeoExplorer/Panes/FileBrowser/WrapRowPanel.cs"] = new(63, 13),
         ["PhotoGeoExplorer/Panes/Map/MapImageExportDialog.xaml.cs"] = new(92, 4),
         ["PhotoGeoExplorer/Panes/Map/MapPaneViewControl.xaml.cs"] = new(574, 77), // 573・76 から: マーカーを押したとき、ViewModel が外れていれば吹き出しを出さない検査。DataContext の有無は View にしか分からない（#535）
