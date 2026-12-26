@@ -135,6 +135,31 @@ public class UiDispatcherTests
         Assert.Equal(queue.ThreadId, await dispatcher.EnqueueAsync(() => Task.FromResult(Environment.CurrentManagedThreadId)));
     }
 
+    [Fact]
+    public async Task TryEnqueueRunsTheActionOnTheQueue()
+    {
+        using var queue = new DedicatedThreadQueue();
+        var dispatcher = new UiDispatcher(queue.TryEnqueue);
+        var threadId = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        Assert.True(dispatcher.TryEnqueue(() => threadId.SetResult(Environment.CurrentManagedThreadId)));
+
+        Assert.Equal(queue.ThreadId, await threadId.Task.ConfigureAwait(true));
+    }
+
+    [Fact]
+    public async Task TheCallerIsNotifiedWhenTheQueueRefusesTheAction()
+    {
+        var dispatcher = new UiDispatcher(_ => false);
+        var executed = false;
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => dispatcher.RunAsync(() => executed = true));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => dispatcher.EnqueueAsync(() => Task.FromResult(executed = true)));
+
+        Assert.False(dispatcher.TryEnqueue(() => executed = true));
+        Assert.False(executed);
+    }
+
     // 例外の後もキューのスレッドが次の処理を実行し、キューの外へ例外が抜けていないこと
     private static async Task AssertQueueKeepsRunningAsync(UiDispatcher dispatcher, DedicatedThreadQueue queue)
     {

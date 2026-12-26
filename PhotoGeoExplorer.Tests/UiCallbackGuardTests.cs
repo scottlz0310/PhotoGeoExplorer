@@ -126,6 +126,13 @@ public sealed class UiCallbackGuardTests
         Assert.Empty(received);
     }
 
+    [Fact]
+    public void GuardedSynchronizationContextRequiresItsDependencies()
+    {
+        Assert.Throws<ArgumentNullException>(() => new GuardedSynchronizationContext(null!, _ => true));
+        Assert.Throws<ArgumentNullException>(() => new GuardedSynchronizationContext(new SynchronizationContext(), null!));
+    }
+
     private static Func<Exception, bool> Handler(List<Exception> received, bool handled)
         => exception =>
         {
