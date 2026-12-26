@@ -8,6 +8,10 @@
 
 - カバレッジの計測対象から外したコードの大きさ（行数と分岐の数）を固定する単体テスト `CoverageExclusionBudgetTests` を追加した。増えると失敗して Service / ViewModel へ移せないかの確認を促し、減ると上限を下げさせる (#517)。
 
+### Changed
+
+- `MapPaneViewModel` と `RelayCommand` の UI スレッドへの受け渡しを `IUiDispatcher` に一本化した。`DispatcherQueue` を直接触らなくなり、地図の初期化の失敗や別のスレッドからの通知を単体テストで確かめられる (#516)。
+
 ## [2.2.1] - 2026-12-26
 
 ### Changed

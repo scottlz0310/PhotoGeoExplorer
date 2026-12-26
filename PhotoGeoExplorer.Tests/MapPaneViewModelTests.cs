@@ -713,7 +713,6 @@ public class MapPaneViewModelTests
             new MapPaneService(cacheRoot, new CrashReportService(), engine),
             new WorkspaceState(),
             new MapImageService(),
-            static () => null,
             secretStore);
 #pragma warning disable CA2000 // ownership is transferred to viewModel and disposed via viewModel.Cleanup.
         SetMapInitializedForTest(viewModel);
@@ -1161,7 +1160,7 @@ ext{index}.jpg", isFolder: false))
         => new(new PhotoItem(path, isFolder ? 0 : 1, DateTimeOffset.UtcNow, isFolder), thumbnail: null);
 
     private static MapPaneViewModel CreateViewModelWithSecretStore(ISecretStore secretStore)
-        => new(new MapPaneService(), new WorkspaceState(), new MapImageService(), static () => null, secretStore);
+        => new(new MapPaneService(), new WorkspaceState(), new MapImageService(), secretStore);
 
     private static SkiaMapSurface SetMapInitializedForTest(MapPaneViewModel viewModel)
     {
@@ -1189,7 +1188,7 @@ ext{index}.jpg", isFolder: false))
         var workspaceState = new WorkspaceState();
         var service = new MapImageMapPaneService();
         var viewModel = new MapPaneViewModel(
-            service, workspaceState, new RecordingMapImageService(), static () => null, new InMemorySecretStore());
+            service, workspaceState, new RecordingMapImageService(), new InMemorySecretStore());
         workspaceState.SelectedPhotos = selectsFolder
             ? [new PhotoListItem(new PhotoItem(@"C:\Photos\folder", 0, DateTimeOffset.UtcNow, isFolder: true), thumbnail: null)]
             : [];
@@ -1219,7 +1218,7 @@ ext{index}.jpg", isFolder: false))
         var workspaceState = new WorkspaceState();
         var service = new MapImageMapPaneService();
         var viewModel = new MapPaneViewModel(
-            service, workspaceState, new RecordingMapImageService(), static () => null, new InMemorySecretStore());
+            service, workspaceState, new RecordingMapImageService(), new InMemorySecretStore());
 
         try
         {
@@ -1260,7 +1259,7 @@ ext{index}.jpg", isFolder: false))
         var imageService = new RecordingMapImageService();
         var service = new MapImageMapPaneService();
         var viewModel = new MapPaneViewModel(
-            service, workspaceState, imageService, static () => null, secretStore ?? new InMemorySecretStore());
+            service, workspaceState, imageService, secretStore ?? new InMemorySecretStore());
         var flags = BindingFlags.Instance | BindingFlags.NonPublic;
         typeof(MapPaneViewModel).GetMethod("InitializeMapCore", flags)!.Invoke(viewModel, null);
         typeof(MapPaneViewModel).GetField("_isMapInitialized", flags)!.SetValue(viewModel, true);
@@ -1270,7 +1269,7 @@ ext{index}.jpg", isFolder: false))
     }
 
     private static MapPaneViewModel CreateViewModelWithoutDispatcher()
-        => new(new MapPaneService(), new WorkspaceState(), new MapImageService(), static () => null);
+        => new(new MapPaneService(), new WorkspaceState(), new MapImageService());
 
     // 実際のエンジンで背景を作りつつ、ViewModel が渡した生成要求を控える
     private sealed class RecordingMapEngine : IMapEngine
