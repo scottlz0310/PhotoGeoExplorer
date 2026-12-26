@@ -14,5 +14,10 @@ internal interface IShellLauncher
     /// <returns>開けたら <see langword="true"/></returns>
     Task<bool> OpenUriAsync(Uri uri);
 
+    /// <summary>
+    /// 項目のあるフォルダーをエクスプローラーで開き、その項目を選ぶ
+    /// </summary>
+    void ShowInExplorer(string itemPath);
+
     void CopyText(string text);
 }

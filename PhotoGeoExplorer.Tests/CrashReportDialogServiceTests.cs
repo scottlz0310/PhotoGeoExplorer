@@ -172,6 +172,8 @@ public sealed class CrashReportDialogServiceTests : IDisposable
             return Task.FromResult(true);
         }
 
+        public void ShowInExplorer(string itemPath) => throw new NotSupportedException();
+
         public void CopyText(string text) => Calls.Add($"copy {text}");
     }
 

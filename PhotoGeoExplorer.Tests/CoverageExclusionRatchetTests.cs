@@ -51,7 +51,7 @@ public partial class CoverageExclusionRatchetTests
         ["PhotoGeoExplorer.Services.DialogService.ShowMessageDialogAsync"] = "メッセージの ContentDialog の組み立てと表示。実ウィンドウが必要。表示されることは E2E（ResettingTheLanguageInSettingsShowsTheNoticeAfterSettingsClose）で確認している（#510）",
         ["PhotoGeoExplorer.Services.HelpDialog"] = "ContentDialog の組み立てと表示。実ウィンドウが必要。開くヘルプや保存の判断は HelpService でテストする（#517）",
         ["PhotoGeoExplorer.Services.HelpHtmlWindowController"] = "ヘルプウィンドウの制御。実ウィンドウが必要",
-        ["PhotoGeoExplorer.Services.ShellLauncher"] = "OS のシェルとクリップボードの呼び出しだけ。実行すると他のアプリが開く（#517）",
+        ["PhotoGeoExplorer.Services.ShellLauncher"] = "OS のシェルとクリップボードの呼び出しだけ。実行すると他のアプリが開く。エクスプローラーで項目を示す呼び出しは FileBrowserPaneView から移した（#517）",
         ["PhotoGeoExplorer.Services.WindowSizing.Resize"] = "窓の大きさの設定。実ウィンドウと実モニターが必要。倍率の換算は ToPhysicalSize でテストしている（#427）",
         ["PhotoGeoExplorer.Services.WindowSizing.Restore"] = "保存した配置への移動と最大化。実ウィンドウと実モニターが必要。モニターにかかるかの判定と矩形の計算は ToRestoreBounds でテストしている",
         ["PhotoGeoExplorer.Services.WindowSizing.Capture"] = "窓の配置の読み取り（Win32）。実ウィンドウが必要。座標と倍率の換算は ToScreenPosition・ToLogicalSize でテストしている",

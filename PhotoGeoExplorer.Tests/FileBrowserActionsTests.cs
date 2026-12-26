@@ -21,12 +21,13 @@ public sealed class FileBrowserActionsTests : IDisposable
     private readonly FileBrowserPaneViewModel _viewModel;
     private readonly FileBrowserActions _actions;
     private bool _isPaneClosed;
+    private string _home = string.Empty;
 
     public FileBrowserActionsTests()
     {
         _source = Directory.CreateDirectory(Path.Combine(_root, "source")).FullName;
         _target = Directory.CreateDirectory(Path.Combine(_root, "target")).FullName;
-        _viewModel = new FileBrowserPaneViewModel(new FileBrowserPaneService(), new WorkspaceState(), folderWatcherService: NoOpFolderWatcherService.Shared);
+        _viewModel = new FileBrowserPaneViewModel(new FileBrowserPaneService(), new WorkspaceState(), folderWatcherService: NoOpFolderWatcherService.Shared, getHomeFolderPath: () => _home);
         _actions = new FileBrowserActions(() => _isPaneClosed ? null : _viewModel, _dialogs);
     }
 
@@ -272,6 +273,73 @@ public sealed class FileBrowserActionsTests : IDisposable
         Assert.Empty(Directory.GetDirectories(_source));
         Assert.Empty(FileNames(_target));
         Assert.DoesNotContain("delete-error", _dialogs.Shown);
+    }
+
+    [Fact]
+    public async Task StatusActionOpensThePickedFolder()
+    {
+        _dialogs.PickedFolder = _target;
+
+        await _actions.PerformStatusActionAsync(StatusAction.OpenFolder);
+
+        Assert.Equal(_target, _viewModel.CurrentFolderPath);
+    }
+
+    [Fact]
+    public async Task StatusActionGoesToTheHomeFolder()
+    {
+        await _viewModel.LoadFolderAsync(_source);
+        _home = _target;
+
+        await _actions.PerformStatusActionAsync(StatusAction.GoHome);
+
+        Assert.Equal(_target, _viewModel.CurrentFolderPath);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UnavailableHomeFolderIsReportedAndTheFolderIsKept(bool hasPath)
+    {
+        await _viewModel.LoadFolderAsync(_source);
+        _home = hasPath ? Path.Combine(_root, "missing") : string.Empty;
+
+        await _actions.PerformStatusActionAsync(StatusAction.GoHome);
+
+        Assert.Equal(_source, _viewModel.CurrentFolderPath);
+        Assert.Equal(LocalizationService.GetString("Message.PicturesFolderNotFound"), _viewModel.Status.StatusDetail);
+    }
+
+    [Theory]
+    [InlineData(nameof(StatusAction.OpenFolder))]
+    [InlineData(nameof(StatusAction.GoHome))]
+    [InlineData(nameof(StatusAction.ResetFilters))]
+    public async Task StatusActionDoesNothingAfterThePaneIsClosed(string action)
+    {
+        await _viewModel.LoadFolderAsync(_source);
+        _viewModel.SearchText = "tokyo";
+        _home = _target;
+        _dialogs.PickedFolder = _target;
+        _isPaneClosed = true;
+
+        await _actions.PerformStatusActionAsync(Enum.Parse<StatusAction>(action));
+
+        Assert.Equal(_source, _viewModel.CurrentFolderPath);
+        Assert.Equal("tokyo", _viewModel.SearchText);
+        Assert.Empty(_dialogs.Pickers);
+    }
+
+    [Theory]
+    [InlineData(nameof(StatusAction.ResetFilters), null)]
+    [InlineData(nameof(StatusAction.None), "tokyo")]
+    public async Task StatusActionResetsTheFiltersOnlyWhenAsked(string action, string? searchText)
+    {
+        _viewModel.SearchText = "tokyo";
+
+        await _actions.PerformStatusActionAsync(Enum.Parse<StatusAction>(action));
+
+        Assert.Equal(searchText, _viewModel.SearchText);
+        Assert.Empty(_dialogs.Pickers);
     }
 
     private Task TransferSelectionAsync(bool copy) => copy ? _actions.CopySelectionAsync() : _actions.MoveSelectionAsync();

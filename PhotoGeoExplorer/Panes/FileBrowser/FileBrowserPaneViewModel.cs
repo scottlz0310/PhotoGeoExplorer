@@ -22,6 +22,7 @@ internal sealed class FileBrowserPaneViewModel : PaneViewModelBase, IDisposable
 {
     private readonly IFileBrowserPaneService _service;
     private readonly IFileOperationService _fileOperationService;
+    private readonly Func<string> _getHomeFolderPath;
     private readonly IExifEditorService? _exifEditorService;
     private readonly IDialogService? _dialogService;
     private readonly IUiDispatcher _uiDispatcher;
@@ -67,13 +68,15 @@ internal sealed class FileBrowserPaneViewModel : PaneViewModelBase, IDisposable
         IDialogService? dialogService = null,
         IFileOperationService? fileOperationService = null,
         IFolderWatcherService? folderWatcherService = null,
-        IUiDispatcher? uiDispatcher = null)
+        IUiDispatcher? uiDispatcher = null,
+        Func<string>? getHomeFolderPath = null)
     {
         ArgumentNullException.ThrowIfNull(service);
         ArgumentNullException.ThrowIfNull(workspaceState);
 
         _service = service;
         _fileOperationService = fileOperationService ?? new FileOperationService();
+        _getHomeFolderPath = getHomeFolderPath ?? (() => Environment.GetFolderPath(Environment.SpecialFolder.MyPictures));
         _workspaceState = workspaceState;
         _exifEditorService = exifEditorService;
         _dialogService = dialogService;
@@ -867,7 +870,7 @@ internal sealed class FileBrowserPaneViewModel : PaneViewModelBase, IDisposable
 
     public async Task OpenHomeAsync()
     {
-        var homePath = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
+        var homePath = _getHomeFolderPath();
         if (string.IsNullOrWhiteSpace(homePath) || !_fileOperationService.FolderExistsAtPath(homePath))
         {
             await _uiDispatcher.RunAsync(() =>
