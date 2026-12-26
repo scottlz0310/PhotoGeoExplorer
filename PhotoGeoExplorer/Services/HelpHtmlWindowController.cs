@@ -12,7 +12,7 @@ namespace PhotoGeoExplorer.Services;
 /// HTML ヘルプウィンドウ（WebView2）のライフサイクル・ナビゲーション制御を担う
 /// </summary>
 [ExcludeFromCodeCoverage]
-internal sealed class HelpHtmlWindowController : IDisposable
+internal sealed class HelpHtmlWindowController : IHelpHtmlWindow
 {
     // 論理サイズ（DIP）。表示倍率を掛けた物理サイズは WindowSizing が決める
     private const int HelpWindowWidthDip = 980;

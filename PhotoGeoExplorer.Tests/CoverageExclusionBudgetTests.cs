@@ -17,7 +17,7 @@ public class CoverageExclusionBudgetTests
     private static readonly Dictionary<string, CodeSize> Budgets = new(StringComparer.Ordinal)
     {
         ["PhotoGeoExplorer.App"] = new(237, 21),
-        ["PhotoGeoExplorer.MainWindow"] = new(613, 36),
+        ["PhotoGeoExplorer.MainWindow"] = new(614, 36), // 613 から: HelpService から分けた HelpDialog を生成して渡す行。組み立ては Shell の責務（#517）
         ["PhotoGeoExplorer.Panes.Map.MapViewConeHover"] = new(74, 8),
         ["PhotoGeoExplorer.Panes.Map.SkiaAdapter.SkiaMapView"] = new(196, 21),
         ["PhotoGeoExplorer.Program"] = new(207, 14),
@@ -26,8 +26,8 @@ public class CoverageExclusionBudgetTests
         ["PhotoGeoExplorer.Services.DialogService.ShowContentDialogAsync"] = new(10, 1),
         ["PhotoGeoExplorer.Services.DialogService.ShowMapImageSaveFilePickerAsync"] = new(27, 1),
         ["PhotoGeoExplorer.Services.DialogService.ShowMessageDialogAsync"] = new(19, 0),
+        ["PhotoGeoExplorer.Services.HelpDialog"] = new(45, 1),
         ["PhotoGeoExplorer.Services.HelpHtmlWindowController"] = new(254, 31),
-        ["PhotoGeoExplorer.Services.HelpService"] = new(250, 22),
         ["PhotoGeoExplorer.Services.ShellLauncher"] = new(12, 0),
         ["PhotoGeoExplorer.Services.WindowSizing.Capture"] = new(19, 3),
         ["PhotoGeoExplorer.Services.WindowSizing.GetDpi"] = new(6, 1),
