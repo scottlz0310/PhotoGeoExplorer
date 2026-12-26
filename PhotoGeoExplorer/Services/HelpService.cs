@@ -1,62 +1,82 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.IO;
 using System.Threading.Tasks;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
 using Microsoft.Windows.Globalization;
 
 namespace PhotoGeoExplorer.Services;
 
-[ExcludeFromCodeCoverage]
+/// <summary>
+/// どのヘルプを開くか・初回の案内を出すかを決め、表示を <see cref="IHelpDialog"/> と <see cref="IHelpHtmlWindow"/> に頼む
+/// </summary>
 internal sealed class HelpService : IHelpService
 {
     private readonly IDialogService _dialogService;
+    private readonly IHelpDialog _helpDialog;
+    private readonly IHelpHtmlWindow _helpHtmlWindow;
     private readonly Func<string?> _getLanguageOverride;
     private readonly Func<string?> _getExternalContentBaseUrl;
     private readonly Func<bool> _getShowQuickStartOnStartup;
     private readonly Action<bool> _setShowQuickStartOnStartup;
     private readonly Func<Task> _saveQuickStartPreferenceAsync;
     private readonly bool _settingsFileExistsAtStartup;
-    private readonly HelpHtmlWindowController _helpHtmlWindowController;
+    private readonly Func<IReadOnlyList<string>> _getPreferredLanguages;
+    private readonly string _baseDirectory;
     private bool _disposed;
 
     public HelpService(
         IDialogService dialogService,
+        IHelpDialog helpDialog,
+        IHelpHtmlWindow helpHtmlWindow,
         Func<string?> getLanguageOverride,
         Func<string?> getExternalContentBaseUrl,
         Func<bool> getShowQuickStartOnStartup,
         Action<bool> setShowQuickStartOnStartup,
         Func<Task> saveQuickStartPreferenceAsync,
         bool settingsFileExistsAtStartup,
-        Action<string, InfoBarSeverity> showNotification)
+        Func<IReadOnlyList<string>>? getPreferredLanguages = null,
+        string? baseDirectory = null)
     {
         _dialogService = dialogService ?? throw new ArgumentNullException(nameof(dialogService));
+        _helpDialog = helpDialog ?? throw new ArgumentNullException(nameof(helpDialog));
+        _helpHtmlWindow = helpHtmlWindow ?? throw new ArgumentNullException(nameof(helpHtmlWindow));
         _getLanguageOverride = getLanguageOverride ?? throw new ArgumentNullException(nameof(getLanguageOverride));
         _getExternalContentBaseUrl = getExternalContentBaseUrl ?? throw new ArgumentNullException(nameof(getExternalContentBaseUrl));
         _getShowQuickStartOnStartup = getShowQuickStartOnStartup ?? throw new ArgumentNullException(nameof(getShowQuickStartOnStartup));
         _setShowQuickStartOnStartup = setShowQuickStartOnStartup ?? throw new ArgumentNullException(nameof(setShowQuickStartOnStartup));
         _saveQuickStartPreferenceAsync = saveQuickStartPreferenceAsync ?? throw new ArgumentNullException(nameof(saveQuickStartPreferenceAsync));
         _settingsFileExistsAtStartup = settingsFileExistsAtStartup;
-        ArgumentNullException.ThrowIfNull(showNotification);
-        _helpHtmlWindowController = new HelpHtmlWindowController(_getExternalContentBaseUrl, showNotification);
+        _getPreferredLanguages = getPreferredLanguages ?? (() => ApplicationLanguages.Languages);
+        _baseDirectory = baseDirectory ?? AppContext.BaseDirectory;
     }
 
-    public Task ShowGettingStartedAsync()
+    public async Task ShowGettingStartedAsync()
     {
-        return ShowHelpDialogAsync(
-            "Dialog.Help.GettingStarted.Title",
-            "Dialog.Help.GettingStarted.Detail",
-            includeQuickStartToggle: true);
+        const string titleKey = "Dialog.Help.GettingStarted.Title";
+        var showOnStartup = await _helpDialog.ShowQuickStartAsync(
+            LocalizationService.GetString(titleKey),
+            LocalizationService.GetString("Dialog.Help.GettingStarted.Detail"),
+            _getShowQuickStartOnStartup()).ConfigureAwait(true);
+        if (showOnStartup is null)
+        {
+            LogSkippedDialog(titleKey);
+            return;
+        }
+
+        _setShowQuickStartOnStartup(showOnStartup.Value);
+        await _saveQuickStartPreferenceAsync().ConfigureAwait(true);
     }
 
-    public Task ShowBasicsAsync()
+    public async Task ShowBasicsAsync()
     {
-        return ShowHelpDialogAsync(
-            "Dialog.Help.Basics.Title",
-            "Dialog.Help.Basics.Detail");
+        const string titleKey = "Dialog.Help.Basics.Title";
+        if (!await _helpDialog.ShowHelpAsync(
+            LocalizationService.GetString(titleKey),
+            LocalizationService.GetString("Dialog.Help.Basics.Detail")).ConfigureAwait(true))
+        {
+            LogSkippedDialog(titleKey);
+        }
     }
 
     public async Task ShowHelpHtmlWindowAsync()
@@ -65,7 +85,7 @@ internal sealed class HelpService : IHelpService
         var externalUri = TryGetExternalHelpHtmlUri(
             _getExternalContentBaseUrl(),
             _getLanguageOverride(),
-            ApplicationLanguages.Languages,
+            _getPreferredLanguages(),
             CultureInfo.CurrentUICulture.Name);
         var uri = externalUri ?? localFallbackUri;
         if (uri is null)
@@ -78,7 +98,7 @@ internal sealed class HelpService : IHelpService
             ? null
             : GetExternalContentBaseUri(_getExternalContentBaseUrl());
 
-        _helpHtmlWindowController.ShowOrNavigate(
+        _helpHtmlWindow.ShowOrNavigate(
             uri,
             localFallbackUri,
             externalBaseUri,
@@ -107,7 +127,7 @@ internal sealed class HelpService : IHelpService
 
     public void CloseHelpWindow()
     {
-        _helpHtmlWindowController.Close();
+        _helpHtmlWindow.Close();
     }
 
     public void Dispose()
@@ -118,7 +138,7 @@ internal sealed class HelpService : IHelpService
         }
 
         _disposed = true;
-        _helpHtmlWindowController.Dispose();
+        _helpHtmlWindow.Dispose();
         GC.SuppressFinalize(this);
     }
 
@@ -204,68 +224,17 @@ internal sealed class HelpService : IHelpService
             : new Uri(baseUri, "privacy-policy");
     }
 
-    private async Task ShowHelpDialogAsync(string titleKey, string detailKey, bool includeQuickStartToggle = false)
+    private static void LogSkippedDialog(string titleKey)
     {
-        CheckBox? quickStartToggle = null;
-        UIElement content = CreateHelpDialogContent(LocalizationService.GetString(detailKey));
-        if (includeQuickStartToggle)
-        {
-            quickStartToggle = new CheckBox
-            {
-                Content = LocalizationService.GetString("Dialog.Help.QuickStartToggle"),
-                IsChecked = _getShowQuickStartOnStartup()
-            };
-
-            var stack = new StackPanel
-            {
-                Spacing = 12
-            };
-            stack.Children.Add(content);
-            stack.Children.Add(quickStartToggle);
-            content = stack;
-        }
-
-        var dialog = new ContentDialog
-        {
-            Title = LocalizationService.GetString(titleKey),
-            Content = content,
-            CloseButtonText = LocalizationService.GetString("Common.Ok")
-        };
-
-        var result = await _dialogService.ShowContentDialogAsync(dialog).ConfigureAwait(true);
-        if (result is null)
-        {
-            AppLog.Info($"ShowHelpDialogAsync skipped because XamlRoot is unavailable: {titleKey}");
-            return;
-        }
-
-        if (includeQuickStartToggle && quickStartToggle is not null)
-        {
-            _setShowQuickStartOnStartup(quickStartToggle.IsChecked ?? false);
-            await _saveQuickStartPreferenceAsync().ConfigureAwait(true);
-        }
-    }
-
-    private static ScrollViewer CreateHelpDialogContent(string message)
-    {
-        return new ScrollViewer
-        {
-            MaxHeight = 420,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            Content = new TextBlock
-            {
-                Text = message,
-                TextWrapping = TextWrapping.Wrap
-            }
-        };
+        AppLog.Info($"Help dialog skipped because XamlRoot is unavailable: {titleKey}");
     }
 
     private Uri? TryGetHelpHtmlUri()
     {
         return TryGetHelpHtmlUri(
-            AppContext.BaseDirectory,
+            _baseDirectory,
             _getLanguageOverride(),
-            ApplicationLanguages.Languages,
+            _getPreferredLanguages(),
             CultureInfo.CurrentUICulture.Name);
     }
 

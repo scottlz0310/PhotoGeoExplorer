@@ -154,13 +154,14 @@ public sealed partial class MainWindow : Window, IDisposable
             () => _startupCoordinator.StartupFilePath);
         _helpService = new HelpService(
             dialogService,
+            new HelpDialog(dialogService),
+            new HelpHtmlWindowController(() => _settingsCoordinator.ExternalContentBaseUrl, (message, severity) => _viewModel.ShowNotificationMessage(message, severity)),
             () => _settingsCoordinator.LanguageOverride,
             () => _settingsCoordinator.ExternalContentBaseUrl,
             () => _settingsCoordinator.ShowQuickStartOnStartup,
             value => _settingsCoordinator.ShowQuickStartOnStartup = value,
             () => _settingsCoordinator.SaveAsync(),
-            _settingsCoordinator.SettingsFileExistsAtStartup,
-            (message, severity) => _viewModel.ShowNotificationMessage(message, severity));
+            _settingsCoordinator.SettingsFileExistsAtStartup);
         _crashReportDialogService = new CrashReportDialogService(
             new CrashReportDialog(dialogService),
             () => _crashReportService,
