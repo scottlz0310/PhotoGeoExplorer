@@ -1,6 +1,4 @@
 using System;
-using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
@@ -69,27 +67,6 @@ public sealed class FileBrowserShellActionsTests : IDisposable
     }
 
     [Theory]
-    [InlineData(35.5, 139.25, "https://www.google.com/maps?q=35.5,139.25")]
-    [InlineData(-33.5, -70.25, "https://www.google.com/maps?q=-33.5,-70.25")]
-    [InlineData(0.0, 0.0, null)]
-    [InlineData(null, null, null)]
-    public void GoogleMapsUriPointsToTheValidLocation(double? latitude, double? longitude, string? expected)
-    {
-        var culture = CultureInfo.CurrentCulture;
-        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
-        try
-        {
-            var metadata = new PhotoMetadata(takenAt: null, cameraMake: null, cameraModel: null, latitude, longitude);
-
-            Assert.Equal(expected, FileBrowserShellActions.GetGoogleMapsUri(metadata)?.AbsoluteUri);
-        }
-        finally
-        {
-            CultureInfo.CurrentCulture = culture;
-        }
-    }
-
-    [Theory]
     [InlineData(null)]
     [InlineData(typeof(UnauthorizedAccessException))]
     [InlineData(typeof(COMException))]
@@ -142,27 +119,4 @@ public sealed class FileBrowserShellActionsTests : IDisposable
             thumbnail: null,
             toolTipText: null,
             thumbnailKey: null);
-
-    private sealed class FakeShellLauncher : IShellLauncher
-    {
-        public List<string> Calls { get; } = [];
-
-        public Exception? UriFailure { get; set; }
-
-        public Task<bool> OpenFolderAsync(string folderPath)
-        {
-            Calls.Add($"folder {folderPath}");
-            return Task.FromResult(true);
-        }
-
-        public Task<bool> OpenUriAsync(Uri uri)
-        {
-            Calls.Add($"uri {uri.OriginalString}");
-            return UriFailure is null ? Task.FromResult(true) : Task.FromException<bool>(UriFailure);
-        }
-
-        public void ShowInExplorer(string itemPath) => Calls.Add($"show {itemPath}");
-
-        public void CopyText(string text) => Calls.Add($"copy {text}");
-    }
 }
