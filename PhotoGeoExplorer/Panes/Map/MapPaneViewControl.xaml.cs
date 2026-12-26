@@ -26,13 +26,12 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
 
     private readonly MapExifLocationPicker _exifLocationPicker;
     private readonly MapRotationDrag _rotationDrag;
+    private readonly MapRectangleSelection _rectangleSelection;
     private readonly MapViewConeHover _viewConeHover;
     private IDialogService _dialogService = null!;
     private MapPaneViewModel? _viewModel;
     private XamlRoot? _observedXamlRoot;
     private PhotoMetadata? _flyoutMetadata;
-    private bool _mapRectangleSelecting;
-    private WorldPoint? _mapRectangleStart;
     private bool _pressAllowsViewConeClick;
     private readonly MapPaneViewLifecycle _lifecycle = new(AppLog.Info);
     private readonly IMapView _mapView = MapEngines.Current.CreateView();
@@ -44,6 +43,7 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
         MapHost.Children.Add(_mapView.Element);
         ConfigureMapHeaderCollapse();
         _rotationDrag = new MapRotationDrag(() => _viewModel?.Surface);
+        _rectangleSelection = new MapRectangleSelection(() => _viewModel?.Surface, paths => _viewModel?.RequestPhotoSelection(paths));
         ConnectMapView();
         _viewConeHover = new MapViewConeHover(
             _mapView.InputElement,
@@ -164,7 +164,7 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
         _exifLocationPicker.Cancel();
         StopObservingXamlRoot();
         _viewModel?.UpdateMapImageSaveState(hasValidViewport: false, isTileLoading: false);
-        AbortRectangleSelection();
+        _rectangleSelection.Cancel();
         DetachViewModel();
         _mapView.Surface = null;
     }
@@ -181,7 +181,8 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
             return;
         }
 
-        AbortRectangleSelection();
+        // 枠とパンの固定を残さないよう、ViewModel を外す前にやめる
+        _rectangleSelection.Cancel();
         DetachViewModel();
         _viewModel = viewModel;
         if (_viewModel is null)
@@ -695,25 +696,11 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
             return;
         }
 
-        if (!point.Properties.IsLeftButtonPressed)
+        if (!point.Properties.IsLeftButtonPressed || !ctrlPressed || !_rectangleSelection.Begin(point.Position))
         {
             return;
         }
 
-        if (!ctrlPressed)
-        {
-            return;
-        }
-
-        var start = GetWorldPosition(e);
-        if (start is null)
-        {
-            return;
-        }
-
-        _viewModel?.Surface?.LockPan();
-        _mapRectangleSelecting = true;
-        _mapRectangleStart = start;
         _mapView.InputElement.CapturePointer(e.Pointer);
         e.Handled = true;
     }
@@ -727,20 +714,10 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
             return;
         }
 
-        var rectangleStart = _mapRectangleStart;
-        if (!_mapRectangleSelecting || _viewModel?.Surface is null || rectangleStart is null)
+        if (_rectangleSelection.Move(e.GetCurrentPoint(_mapView.InputElement).Position))
         {
-            return;
+            e.Handled = true;
         }
-
-        var end = GetWorldPosition(e);
-        if (end is null)
-        {
-            return;
-        }
-
-        _viewModel?.Surface?.ShowSelectionRectangle(rectangleStart.Value, end.Value);
-        e.Handled = true;
     }
 
     private void OnMapPointerReleased(object sender, PointerRoutedEventArgs e)
@@ -769,57 +746,20 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
             return;
         }
 
-        var rectangleStart = _mapRectangleStart;
-        _mapRectangleSelecting = false;
-        _mapRectangleStart = null;
+        // キャプチャを離すと PointerCaptureLost で選択をやめるので、先に選び終える
+        if (_rectangleSelection.Complete(e.GetCurrentPoint(_mapView.InputElement).Position))
+        {
+            e.Handled = true;
+        }
+
         _mapView.InputElement.ReleasePointerCapture(e.Pointer);
-        var surface = _viewModel?.Surface;
-        surface?.RestorePan();
-
-        if (rectangleStart is null)
-        {
-            surface?.ClearSelectionRectangle();
-            return;
-        }
-
-        var end = GetWorldPosition(e);
-        if (end is null)
-        {
-            surface?.ClearSelectionRectangle();
-            return;
-        }
-
-        SelectPhotosInRectangle(rectangleStart.Value, end.Value);
-        surface?.ClearSelectionRectangle();
-        e.Handled = true;
     }
 
     private void OnMapPointerCaptureLost(object sender, PointerRoutedEventArgs e)
     {
         _exifLocationPicker.HandlePointerCaptureLost();
         _rotationDrag.End();
-        AbortRectangleSelection();
-    }
-
-    // 選択の途中で枠・パン固定を残さない（ペインが外れる場合やキャプチャ喪失）。ViewModel を外す前に呼ぶ
-    private void AbortRectangleSelection()
-    {
-        _mapRectangleSelecting = false;
-        _mapRectangleStart = null;
-        var surface = _viewModel?.Surface;
-        surface?.ClearSelectionRectangle();
-        surface?.RestorePan();
-    }
-
-    private WorldPoint? GetWorldPosition(PointerRoutedEventArgs e)
-    {
-        if (_viewModel?.Surface?.View is not { HasSize: true } view)
-        {
-            return null;
-        }
-
-        var screenPosition = e.GetCurrentPoint(_mapView.InputElement).Position;
-        return MapViewProjection.ToWorld(view, screenPosition.X, screenPosition.Y);
+        _rectangleSelection.Cancel();
     }
 
     private GeoPoint? GetGeoPosition(PointerRoutedEventArgs e)
@@ -835,26 +775,9 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
 
     public void Dispose()
     {
-        AbortRectangleSelection();
+        _rectangleSelection.Cancel();
         DetachViewModel();
         _mapView.Surface = null;
         GC.SuppressFinalize(this);
-    }
-
-    private void SelectPhotosInRectangle(WorldPoint corner1, WorldPoint corner2)
-    {
-        if (_viewModel?.Surface is not { } surface)
-        {
-            _viewModel?.RequestPhotoSelection(Array.Empty<string>());
-            return;
-        }
-
-        var selectedPhotos = MapPaneSelectionHelper.SelectPhotosInRectangle(surface.Markers, surface.View, corner1, corner2);
-        var selectedFilePaths = selectedPhotos
-            .Select(photo => photo.FilePath)
-            .Where(filePath => !string.IsNullOrWhiteSpace(filePath))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
-        _viewModel?.RequestPhotoSelection(selectedFilePaths);
     }
 }
