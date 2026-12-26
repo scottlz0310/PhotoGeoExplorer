@@ -117,7 +117,6 @@ internal sealed class FileBrowserDialogs
             SecondaryButtonText = LocalizationService.GetString("Common.Cancel"),
             DefaultButton = ContentDialogButton.Primary
         };
-        dialog.AttachTo(_xamlRootSource);
 
         dialog.IsPrimaryButtonEnabled = !string.IsNullOrWhiteSpace(textBox.Text);
         textBox.TextChanged += (_, _) =>
@@ -130,7 +129,7 @@ internal sealed class FileBrowserDialogs
             textBox.SelectAll();
         };
 
-        var result = await dialog.ShowAsync().AsTask().ConfigureAwait(true);
+        var result = await dialog.ShowOnAsync(_xamlRootSource).ConfigureAwait(true);
         if (result != ContentDialogResult.Primary)
         {
             return null;
@@ -166,9 +165,8 @@ internal sealed class FileBrowserDialogs
             SecondaryButtonText = LocalizationService.GetString("Common.Cancel"),
             DefaultButton = ContentDialogButton.Secondary
         };
-        dialog.AttachTo(_xamlRootSource);
 
-        var result = await dialog.ShowAsync().AsTask().ConfigureAwait(true);
+        var result = await dialog.ShowOnAsync(_xamlRootSource).ConfigureAwait(true);
         return result == ContentDialogResult.Primary;
     }
 
@@ -193,9 +191,8 @@ internal sealed class FileBrowserDialogs
             Content = messageBlock,
             CloseButtonText = LocalizationService.GetString("Common.Ok")
         };
-        dialog.AttachTo(_xamlRootSource);
 
-        await dialog.ShowAsync().AsTask().ConfigureAwait(true);
+        await dialog.ShowOnAsync(_xamlRootSource).ConfigureAwait(true);
     }
 
     /// <summary>
@@ -241,8 +238,6 @@ internal sealed class FileBrowserDialogs
             },
         };
 
-        dialog.AttachTo(_xamlRootSource);
-
         ConflictResolution? extraChoice = null;
         overwriteAllButton.Click += (_, _) =>
         {
@@ -255,7 +250,7 @@ internal sealed class FileBrowserDialogs
             dialog.Hide();
         };
 
-        var result = await dialog.ShowAsync();
+        var result = await dialog.ShowOnAsync(_xamlRootSource).ConfigureAwait(true);
         if (extraChoice.HasValue)
         {
             return extraChoice.Value;

@@ -132,7 +132,7 @@ public sealed class ThumbnailServiceTests
             thumbnailPath = Assert.Single(results.Distinct());
             Assert.NotNull(thumbnailPath);
             Assert.True(File.Exists(thumbnailPath));
-            Assert.DoesNotContain($"ERROR Failed to cache thumbnail: {imagePath}", ReadAllLogs(), StringComparison.Ordinal);
+            Assert.DoesNotContain($"ERROR Failed to cache thumbnail: {imagePath}", TestLogIsolation.ReadAllLogs(), StringComparison.Ordinal);
         }
         finally
         {
@@ -162,39 +162,12 @@ public sealed class ThumbnailServiceTests
                 out _);
 
             Assert.Null(result);
-            Assert.Contains($"ERROR Failed to cache thumbnail: {imagePath}", ReadAllLogs(), StringComparison.Ordinal);
+            Assert.Contains($"ERROR Failed to cache thumbnail: {imagePath}", TestLogIsolation.ReadAllLogs(), StringComparison.Ordinal);
         }
         finally
         {
             TryDeleteDirectory(root);
         }
-    }
-
-    // ローテーションで世代ファイルへ移ることがあるため、全世代を読む（パスは GUID 入りで一意）。
-    private static string ReadAllLogs()
-    {
-        var directory = Path.GetDirectoryName(AppLog.LogFilePath)!;
-        if (!Directory.Exists(directory))
-        {
-            return string.Empty;
-        }
-
-        var builder = new System.Text.StringBuilder();
-        foreach (var path in Directory.GetFiles(directory, "app*.log"))
-        {
-            try
-            {
-                using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-                using var reader = new StreamReader(stream);
-                builder.Append(reader.ReadToEnd());
-            }
-            catch (FileNotFoundException)
-            {
-                // 列挙後にローテーションで世代名が変わった。移動先の世代ファイルは別の反復で読まれる。
-            }
-        }
-
-        return builder.ToString();
     }
 
     private static void TryDeleteFile(string path)

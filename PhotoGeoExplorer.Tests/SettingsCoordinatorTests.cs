@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using Microsoft.UI.Xaml.Controls;
 using PhotoGeoExplorer.Models;
 using PhotoGeoExplorer.Panes.FileBrowser;
@@ -62,6 +63,62 @@ public sealed class SettingsCoordinatorTests : IDisposable
         Assert.Equal(PaneViewType.Preview, context.Coordinator.PaneRegion1View);
         Assert.Equal(PaneViewType.Map, context.Coordinator.PaneRegion2View);
         Assert.Equal(PaneViewType.File, context.Coordinator.PaneRegion3View);
+    }
+
+    // 設定画面の中から呼ぶと、メッセージは設定画面が閉じるまで出ない。その間に残りの処理を止めない（#510）
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ImportSettingsAsyncDoesNotWaitForTheNoticeToClose(bool isValidFile)
+    {
+        using var context = CreateContext();
+        var path = Path.Combine(CreateTempDirectory(), "import.json");
+        await File.WriteAllTextAsync(path, isValidFile ? """{"language":"en-US","theme":"light"}""" : "{").ConfigureAwait(true);
+        context.DialogService.FileToOpen = await StorageFile.GetFileFromPathAsync(path);
+        context.DialogService.MessageClosed = new TaskCompletionSource();
+
+        await context.Coordinator.ImportSettingsAsync().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(true);
+
+        Assert.Equal(1, context.DialogService.MessageCount);
+        var saved = await context.SettingsService.LoadAsync().ConfigureAwait(true);
+        Assert.Equal(isValidFile ? ThemePreference.Light : ThemePreference.System, saved.Theme);
+        context.DialogService.MessageClosed.SetResult();
+    }
+
+    [Theory]
+    [InlineData(true, "Dialog.LanguageChanged.Title")]
+    [InlineData(false, "Dialog.ImportFailed.Title")]
+    public async Task ImportSettingsAsyncLogsAndContinuesWhenTheNoticeCannotBeShown(bool isValidFile, string noticeKey)
+    {
+        using var context = CreateContext();
+        var path = Path.Combine(CreateTempDirectory(), "import.json");
+        await File.WriteAllTextAsync(path, isValidFile ? """{"language":"en-US","theme":"light"}""" : "{").ConfigureAwait(true);
+        context.DialogService.FileToOpen = await StorageFile.GetFileFromPathAsync(path);
+        var marker = "notice-" + Guid.NewGuid().ToString("N");
+#pragma warning disable CA2201 // WinUI がダイアログの表示に失敗したときに投げる例外を再現する
+        context.DialogService.MessageFailure = new COMException(marker);
+#pragma warning restore CA2201
+
+        await context.Coordinator.ImportSettingsAsync().ConfigureAwait(true);
+
+        var saved = await context.SettingsService.LoadAsync().ConfigureAwait(true);
+        Assert.Equal(isValidFile ? ThemePreference.Light : ThemePreference.System, saved.Theme);
+        var log = TestLogIsolation.ReadAllLogs();
+        Assert.Contains($"Failed to show the notice '{noticeKey}'.", log, StringComparison.Ordinal);
+        Assert.Contains(marker, log, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ChangeLanguageAsyncSavesWithoutWaitingForTheNoticeToClose()
+    {
+        using var context = CreateContext();
+        context.DialogService.MessageClosed = new TaskCompletionSource();
+
+        await context.Coordinator.ChangeLanguageAsync("en", showRestartPrompt: true).WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(true);
+
+        Assert.Equal(1, context.DialogService.MessageCount);
+        Assert.Equal("en-US", (await context.SettingsService.LoadAsync().ConfigureAwait(true)).Language);
+        context.DialogService.MessageClosed.SetResult();
     }
 
     [Fact]
@@ -447,6 +504,7 @@ public sealed class SettingsCoordinatorTests : IDisposable
 
         return new TestContext(
             coordinator,
+            dialogService,
             debounce,
             settingsPath,
             settingsService,
@@ -512,6 +570,7 @@ public sealed class SettingsCoordinatorTests : IDisposable
     {
         public TestContext(
             SettingsCoordinator coordinator,
+            FakeDialogService dialogService,
             ManualDebounce debounce,
             string settingsPath,
             SettingsService settingsService,
@@ -520,6 +579,7 @@ public sealed class SettingsCoordinatorTests : IDisposable
             MapPaneViewModel mapPaneViewModel)
         {
             Coordinator = coordinator;
+            DialogService = dialogService;
             Debounce = debounce;
             SettingsPath = settingsPath;
             SettingsService = settingsService;
@@ -529,6 +589,8 @@ public sealed class SettingsCoordinatorTests : IDisposable
         }
 
         public SettingsCoordinator Coordinator { get; }
+
+        public FakeDialogService DialogService { get; }
 
         public ManualDebounce Debounce { get; }
 
@@ -552,6 +614,16 @@ public sealed class SettingsCoordinatorTests : IDisposable
 
     private sealed class FakeDialogService : IDialogService
     {
+        public StorageFile? FileToOpen { get; set; }
+
+        /// <summary>設定すると、メッセージはこれが完了するまで開いたままになる</summary>
+        public TaskCompletionSource? MessageClosed { get; set; }
+
+        /// <summary>設定すると、メッセージの表示がこの例外で失敗する</summary>
+        public Exception? MessageFailure { get; set; }
+
+        public int MessageCount { get; private set; }
+
         public Task<ContentDialogResult?> ShowContentDialogAsync(ContentDialog dialog, CancellationToken cancellationToken = default)
         {
             return Task.FromResult<ContentDialogResult?>(ContentDialogResult.None);
@@ -559,7 +631,8 @@ public sealed class SettingsCoordinatorTests : IDisposable
 
         public Task ShowMessageDialogAsync(string title, string message, CancellationToken cancellationToken = default)
         {
-            return Task.CompletedTask;
+            MessageCount++;
+            return MessageFailure is not null ? Task.FromException(MessageFailure) : MessageClosed?.Task ?? Task.CompletedTask;
         }
 
         public Task<StorageFile?> ShowFilePickerAsync(
@@ -567,7 +640,7 @@ public sealed class SettingsCoordinatorTests : IDisposable
             IReadOnlyList<string>? fileTypeFilter = null,
             CancellationToken cancellationToken = default)
         {
-            return Task.FromResult<StorageFile?>(null);
+            return Task.FromResult(FileToOpen);
         }
 
         public Task<StorageFile?> ShowSaveFilePickerAsync(
