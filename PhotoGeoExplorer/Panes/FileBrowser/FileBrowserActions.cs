@@ -22,6 +22,10 @@ internal sealed class FileBrowserActions
 
     private FileBrowserPaneViewModel? ViewModel => _viewModelAccessor();
 
+    // ダイアログを開いている間にウィンドウが閉じられると、ViewModel は画面から外されて破棄される。
+    // その後に結果が返っても、ファイルを操作しない
+    private bool IsCurrent(FileBrowserPaneViewModel viewModel) => ReferenceEquals(ViewModel, viewModel);
+
     public async Task OpenFolderAsync()
     {
         if (ViewModel is not { } viewModel)
@@ -48,7 +52,7 @@ internal sealed class FileBrowserActions
             LocalizationService.GetString("Dialog.NewFolder.Primary"),
             LocalizationService.GetString("Dialog.NewFolder.DefaultName"),
             LocalizationService.GetString("Dialog.NewFolder.Placeholder")).ConfigureAwait(true);
-        if (string.IsNullOrWhiteSpace(folderName))
+        if (string.IsNullOrWhiteSpace(folderName) || !IsCurrent(viewModel))
         {
             return;
         }
@@ -72,7 +76,7 @@ internal sealed class FileBrowserActions
             LocalizationService.GetString("Dialog.Rename.Primary"),
             item.FileName,
             LocalizationService.GetString("Dialog.Rename.Placeholder")).ConfigureAwait(true);
-        if (string.IsNullOrWhiteSpace(newName))
+        if (string.IsNullOrWhiteSpace(newName) || !IsCurrent(viewModel))
         {
             return;
         }
@@ -167,7 +171,7 @@ internal sealed class FileBrowserActions
             LocalizationService.GetString("Dialog.DeleteConfirm.Title"),
             viewModel.BuildDeleteConfirmationMessage(),
             LocalizationService.GetString("Common.Delete")).ConfigureAwait(true);
-        if (!confirmed)
+        if (!confirmed || !IsCurrent(viewModel))
         {
             return;
         }
@@ -182,11 +186,12 @@ internal sealed class FileBrowserActions
     private async Task<string?> PickFolderAsync(FileBrowserPaneViewModel viewModel, string settingsIdentifier)
     {
         var folder = await _dialogs.PickFolderAsync(settingsIdentifier, viewModel.GetFolderPickerStartFolder(settingsIdentifier)).ConfigureAwait(true);
-        if (folder is not null)
+        if (folder is null || !IsCurrent(viewModel))
         {
-            viewModel.RecordFolderPickerSelection(settingsIdentifier, folder);
+            return null;
         }
 
+        viewModel.RecordFolderPickerSelection(settingsIdentifier, folder);
         return folder;
     }
 

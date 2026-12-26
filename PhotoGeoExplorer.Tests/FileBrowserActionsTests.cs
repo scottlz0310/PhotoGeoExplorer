@@ -20,13 +20,14 @@ public sealed class FileBrowserActionsTests : IDisposable
     private readonly FakeDialogs _dialogs = new();
     private readonly FileBrowserPaneViewModel _viewModel;
     private readonly FileBrowserActions _actions;
+    private bool _isPaneClosed;
 
     public FileBrowserActionsTests()
     {
         _source = Directory.CreateDirectory(Path.Combine(_root, "source")).FullName;
         _target = Directory.CreateDirectory(Path.Combine(_root, "target")).FullName;
         _viewModel = new FileBrowserPaneViewModel(new FileBrowserPaneService(), new WorkspaceState(), folderWatcherService: NoOpFolderWatcherService.Shared);
-        _actions = new FileBrowserActions(() => _viewModel, _dialogs);
+        _actions = new FileBrowserActions(() => _isPaneClosed ? null : _viewModel, _dialogs);
     }
 
     public void Dispose()
@@ -238,6 +239,41 @@ public sealed class FileBrowserActionsTests : IDisposable
         Assert.Empty(_dialogs.Pickers);
     }
 
+    [Theory]
+    [InlineData("open")]
+    [InlineData("create")]
+    [InlineData("rename")]
+    [InlineData("move")]
+    [InlineData("copy")]
+    [InlineData("delete")]
+    public async Task NothingIsChangedWhenThePaneIsClosedDuringTheDialog(string operation)
+    {
+        await _viewModel.LoadFolderAsync(_source);
+        var file = operation == "delete" ? CreateMissingFile("a.jpg") : CreateFile("a.jpg");
+        _viewModel.UpdateSelection([file]);
+        _dialogs.PickedFolder = _target;
+        _dialogs.EnteredText = "b";
+        _dialogs.Confirms = true;
+        _dialogs.Answering = () => _isPaneClosed = true;
+
+        await (operation switch
+        {
+            "open" => _actions.OpenFolderAsync(),
+            "create" => _actions.CreateFolderAsync(),
+            "rename" => _actions.RenameSelectionAsync(),
+            "move" => _actions.MoveSelectionAsync(),
+            "copy" => _actions.CopySelectionAsync(),
+            _ => _actions.DeleteSelectionAsync()
+        }).ConfigureAwait(true);
+
+        Assert.True(_isPaneClosed);
+        Assert.Equal(_source, _viewModel.CurrentFolderPath);
+        Assert.Equal(operation == "delete" ? [] : ["a.jpg"], FileNames(_source));
+        Assert.Empty(Directory.GetDirectories(_source));
+        Assert.Empty(FileNames(_target));
+        Assert.DoesNotContain("delete-error", _dialogs.Shown);
+    }
+
     private Task TransferSelectionAsync(bool copy) => copy ? _actions.CopySelectionAsync() : _actions.MoveSelectionAsync();
 
     private PhotoListItem CreateFile(string name)
@@ -276,11 +312,14 @@ public sealed class FileBrowserActionsTests : IDisposable
 
         public bool Confirms { get; set; }
 
+        public Action? Answering { get; set; }
+
         public string? ConfirmationMessage { get; private set; }
 
         public Task<string?> PickFolderAsync(string settingsIdentifier, string? suggestedStartFolder)
         {
             Pickers.Add((settingsIdentifier, suggestedStartFolder));
+            Answering?.Invoke();
             return Task.FromResult(PickedFolder);
         }
 
@@ -288,6 +327,7 @@ public sealed class FileBrowserActionsTests : IDisposable
         {
             Shown.Add("text");
             DefaultText = defaultText;
+            Answering?.Invoke();
             return Task.FromResult(EnteredText);
         }
 
@@ -295,6 +335,7 @@ public sealed class FileBrowserActionsTests : IDisposable
         {
             Shown.Add("confirm");
             ConfirmationMessage = message;
+            Answering?.Invoke();
             return Task.FromResult(Confirms);
         }
 
