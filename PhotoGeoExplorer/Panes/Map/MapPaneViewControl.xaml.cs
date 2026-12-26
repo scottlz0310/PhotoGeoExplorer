@@ -252,7 +252,7 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
         var propertyName = e.PropertyName;
         if (!HasUiThreadAccess())
         {
-            _ = DispatcherQueue?.TryEnqueue(() => HandleViewModelPropertyChanged(propertyName));
+            _ = DispatcherQueue?.TryEnqueueGuarded(() => HandleViewModelPropertyChanged(propertyName));
             return;
         }
 
@@ -358,7 +358,7 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
     {
         if (!HasUiThreadAccess())
         {
-            _ = DispatcherQueue?.TryEnqueue(UpdateMapImageSaveState);
+            _ = DispatcherQueue?.TryEnqueueGuarded(UpdateMapImageSaveState);
             return;
         }
 

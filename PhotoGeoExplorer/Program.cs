@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.Windows.AppLifecycle;
+using PhotoGeoExplorer.Services;
 
 // SDK の初期化用 P/Invoke でも作業ディレクトリや PATH から DLL を読み込ませない。
 [assembly: DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
@@ -97,7 +98,10 @@ internal static partial class Program
             WinRT.ComWrappersSupport.InitializeComWrappers();
             Application.Start(startArgs =>
             {
-                var context = new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread());
+                UiCallbackGuard.Initialize(App.TryHandleCallbackException);
+                var context = new GuardedSynchronizationContext(
+                    new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread()),
+                    App.TryHandleCallbackException);
                 SynchronizationContext.SetSynchronizationContext(context);
                 _ = startArgs;
                 _ = new App();

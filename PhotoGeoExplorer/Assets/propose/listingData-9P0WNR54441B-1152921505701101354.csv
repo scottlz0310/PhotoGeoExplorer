@@ -5,9 +5,11 @@ Windows 10/11 を対象とし、WinUI 3 で作られています。"
 ReleaseNotes,3,テキスト,,"Release Notes (v2.2.1)
 - Improved: The vector map (OpenFreeMap) redraws much faster in city areas around zoom level 14
 - Improved: The vector map is easier to read in city areas. Tunnels of subways and similar lines, footways, and cycleways are now shown at zoom level 15 and above
+- Fixed: An unexpected error in a single action could close the whole app. The app now shows a message, saves a diagnostic log, and keeps running whenever it can
 - Fixed: The app could close unexpectedly when one dialog opened while another was still open","リリースノート（v2.2.1）
 - 改善: ベクター地図（OpenFreeMap）で、市街地をズーム 14 前後で表示したときの描き直しを大幅に速くしました
 - 改善: ベクター地図の市街地を読みやすくしました。地下鉄などのトンネルと、歩道・自転車道は、ズーム 15 以上で表示します
+- 修正: 1 つの操作で想定外のエラーが起きただけで、アプリ全体が終了することがある不具合を直しました。画面でお知らせして診断ログを保存し、できるかぎりアプリを続けて使えるようにします
 - 修正: ダイアログが開いている間に別のダイアログが開くと、アプリが終了することがある不具合を直しました"
 Title,4,テキスト,,PhotoGeoExplorer,PhotoGeoExplorer
 ShortTitle,5,テキスト,,Explore Photos on a Map,写真を地図で整理・探索
