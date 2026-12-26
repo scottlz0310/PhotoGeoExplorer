@@ -51,7 +51,7 @@ public sealed class MapPaneViewModelBackgroundTests
     internal void BackgroundChosenBeforeInitializationIsTheOnlyOneRequestedOnFirstRender(MapTileSourceType saved)
     {
         var service = new FakeBackgroundMapPaneService();
-        var viewModel = new MapPaneViewModel(service, new WorkspaceState(), new RecordingImageService(), static () => null, new InMemorySecretStore());
+        var viewModel = new MapPaneViewModel(service, new WorkspaceState(), new RecordingImageService(), new InMemorySecretStore());
 
         try
         {
@@ -73,7 +73,7 @@ public sealed class MapPaneViewModelBackgroundTests
     public void FirstRenderUsesTheDefaultBackgroundWhenNothingWasChosen()
     {
         var service = new FakeBackgroundMapPaneService();
-        var viewModel = new MapPaneViewModel(service, new WorkspaceState(), new RecordingImageService(), static () => null, new InMemorySecretStore());
+        var viewModel = new MapPaneViewModel(service, new WorkspaceState(), new RecordingImageService(), new InMemorySecretStore());
 
         try
         {
@@ -204,7 +204,6 @@ public sealed class MapPaneViewModelBackgroundTests
             service,
             new WorkspaceState(),
             new RecordingImageService(),
-            static () => null,
             new InMemorySecretStore(),
             uiDispatcher: dispatcher);
         var flags = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -263,12 +262,174 @@ public sealed class MapPaneViewModelBackgroundTests
         Assert.False(viewModel.ViewController.CurrentStatus.HasValidViewport);
     }
 
+    [Fact]
+    public async Task InitializationRunsOnTheUiThreadAndCompletesAfterTheQueueRunsIt()
+    {
+        var service = new FakeBackgroundMapPaneService();
+        var queue = new Queue<Action>();
+        var viewModel = CreateViewModel(service, new UiDispatcher(action => { queue.Enqueue(action); return true; }));
+
+        try
+        {
+            var initialization = viewModel.InitializeAsync();
+
+            Assert.False(initialization.IsCompleted);
+            Assert.Null(viewModel.Surface);
+            Assert.Empty(service.Requests);
+
+            RunAll(queue);
+            await initialization.ConfigureAwait(true);
+
+            Assert.True(viewModel.IsMapInitialized);
+            Assert.NotNull(viewModel.Surface);
+            Assert.Single(service.Requests);
+        }
+        finally
+        {
+            viewModel.Cleanup();
+        }
+    }
+
+    [Theory]
+    [InlineData(typeof(InvalidOperationException))]
+    [InlineData(typeof(NotSupportedException))]
+    public async Task InitializationFailureIsShownOnTheMap(Type exceptionType)
+    {
+        ArgumentNullException.ThrowIfNull(exceptionType);
+        var service = new FakeBackgroundMapPaneService { InitializeFailure = (Exception)Activator.CreateInstance(exceptionType, "test")! };
+        var viewModel = CreateViewModel(service, new UiDispatcher(action => { action(); return true; }));
+
+        try
+        {
+            await viewModel.InitializeAsync().ConfigureAwait(true);
+
+            Assert.False(viewModel.IsMapInitialized);
+            Assert.Null(viewModel.Surface);
+            Assert.Equal(LocalizationService.GetString("MapStatus.InitFailedTitle"), viewModel.StatusTitle);
+            Assert.Equal(Microsoft.UI.Xaml.Visibility.Visible, viewModel.StatusVisibility);
+        }
+        finally
+        {
+            viewModel.Cleanup();
+        }
+    }
+
+    [Fact]
+    public async Task InitializationEndsWithoutAMapWhenTheUiThreadRejectsIt()
+    {
+        var service = new FakeBackgroundMapPaneService();
+        var viewModel = CreateViewModel(service, new UiDispatcher(static _ => false));
+
+        try
+        {
+            await viewModel.InitializeAsync().ConfigureAwait(true);
+
+            Assert.False(viewModel.IsMapInitialized);
+            Assert.Empty(service.Requests);
+        }
+        finally
+        {
+            viewModel.Cleanup();
+        }
+    }
+
+    [Fact]
+    public async Task BackgroundReachesTheUiThreadThroughTheDispatcher()
+    {
+        var service = new FakeBackgroundMapPaneService();
+        var accepts = true;
+        var viewModel = CreateViewModel(service, new UiDispatcher(action =>
+        {
+            if (accepts)
+            {
+                action();
+            }
+
+            return accepts;
+        }));
+
+        try
+        {
+            await viewModel.InitializeAsync().ConfigureAwait(true);
+            var tryPostToUi = Assert.Single(service.Requests).TryPostToUi!;
+            var count = 0;
+
+            Assert.True(tryPostToUi(() => count++));
+            Assert.Equal(1, count);
+
+            accepts = false;
+            Assert.False(tryPostToUi(() => count++));
+            Assert.Equal(1, count);
+        }
+        finally
+        {
+            viewModel.Cleanup();
+        }
+    }
+
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task MapboxAuthenticationFailureIsAppliedOnTheUiThreadOnlyForTheCurrentBackground(bool switchesBeforeApplied, bool expectsNotice)
+    {
+        var service = new FakeBackgroundMapPaneService();
+        var secretStore = new InMemorySecretStore();
+        secretStore.Set(SecretKeys.MapboxAccessToken, "pk.test");
+        var queue = new Queue<Action>();
+        var viewModel = CreateViewModel(service, new UiDispatcher(action => { queue.Enqueue(action); return true; }), secretStore);
+
+        try
+        {
+            viewModel.SwitchTileSource(MapTileSourceType.MapboxSatellite);
+            var initialization = viewModel.InitializeAsync();
+            RunAll(queue);
+            await initialization.ConfigureAwait(true);
+            var mapbox = Assert.Single(service.Requests);
+
+            await Task.Run(() => mapbox.AuthenticationFailed!()).ConfigureAwait(true);
+            Assert.Equal(string.Empty, viewModel.BackgroundNotice);
+
+            if (switchesBeforeApplied)
+            {
+                viewModel.SwitchTileSource(MapTileSourceType.OpenStreetMap);
+            }
+
+            RunAll(queue);
+            Assert.Equal(
+                expectsNotice ? LocalizationService.GetString("MapStatus.MapboxAuthFailed") : string.Empty,
+                viewModel.BackgroundNotice);
+        }
+        finally
+        {
+            viewModel.Cleanup();
+        }
+    }
+
+    private static void RunAll(Queue<Action> queue)
+    {
+        while (queue.TryDequeue(out var action))
+        {
+            action();
+        }
+    }
+
+    private static MapPaneViewModel CreateViewModel(
+        FakeBackgroundMapPaneService service,
+        IUiDispatcher uiDispatcher,
+        ISecretStore? secretStore = null)
+        => new(
+            service,
+            new WorkspaceState(),
+            new RecordingImageService(),
+            secretStore ?? new InMemorySecretStore(),
+            uiDispatcher: uiDispatcher);
+
     private static MapPaneViewModel CreateInitializedViewModel(
         FakeBackgroundMapPaneService service,
         RecordingImageService imageService,
         out SkiaMapSurface surface)
     {
-        var viewModel = new MapPaneViewModel(service, new WorkspaceState(), imageService, static () => null, new InMemorySecretStore());
+        var viewModel = new MapPaneViewModel(service, new WorkspaceState(), imageService, new InMemorySecretStore());
         var flags = BindingFlags.Instance | BindingFlags.NonPublic;
         surface = new SkiaMapSurface();
         typeof(MapPaneViewModel).GetField("_surface", flags)!.SetValue(viewModel, surface);
@@ -282,8 +443,15 @@ public sealed class MapPaneViewModelBackgroundTests
 
         public List<MapBackgroundRequest> Requests { get; } = [];
 
+        public Exception? InitializeFailure { get; init; }
+
         public (IMapBackground Background, IMapSurface Surface) InitializeMap(MapBackgroundRequest background)
         {
+            if (InitializeFailure is not null)
+            {
+                throw InitializeFailure;
+            }
+
             Requests.Add(background);
             var created = new FakeSkiaBackground();
             Created.Add(created);

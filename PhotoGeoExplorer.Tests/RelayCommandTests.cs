@@ -1,5 +1,7 @@
 using System;
+using System.Threading;
 using System.Threading.Tasks;
+using PhotoGeoExplorer.Services;
 using PhotoGeoExplorer.ViewModels;
 using Xunit;
 
@@ -115,21 +117,72 @@ public class RelayCommandTests
         Assert.True(command.CanExecute(null));
     }
 
-    private static async Task WaitForCanExecuteChangedAsync(RelayCommand command, int timeoutMs = 5000)
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Execute_CompletionIsNotifiedThroughTheUiDispatcher(bool generic)
     {
         var tcs = new TaskCompletionSource();
-        void Handler(object? s, EventArgs e)
-        {
-            command.CanExecuteChanged -= Handler;
-            tcs.TrySetResult();
-        }
+        var posted = new TaskCompletionSource<Action>();
+        var dispatcher = new UiDispatcher(action => posted.TrySetResult(action));
+        var command = CreateCommand(generic, () => tcs.Task, dispatcher);
+        var changeCount = 0;
+        command.CanExecuteChanged += (_, _) => changeCount++;
 
-        command.CanExecuteChanged += Handler;
-        await tcs.Task.WaitAsync(TimeSpan.FromMilliseconds(timeoutMs)).ConfigureAwait(true);
-        command.CanExecuteChanged -= Handler;
+        command.Execute(null);
+        Assert.Equal(1, changeCount);
+
+        tcs.SetResult();
+        var notify = await posted.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+
+        // キューが処理するまでは知らせない
+        Assert.Equal(1, changeCount);
+        notify();
+        Assert.Equal(2, changeCount);
+        Assert.True(command.CanExecute(null));
     }
 
-    private static async Task WaitForCanExecuteChangedAsync(RelayCommand<string> command, int timeoutMs = 5000)
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Execute_CanRunAgainWhenTheUiThreadRejectsTheNotification(bool generic)
+    {
+        var executionCount = 0;
+        var command = CreateCommand(generic, () => { executionCount++; return Task.CompletedTask; }, new UiDispatcher(static _ => false));
+
+        command.Execute(null);
+        command.Execute(null);
+
+        Assert.Equal(2, executionCount);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Execute_CancellationIsNotAnError(bool generic)
+    {
+        var command = CreateCommand(generic, () => Task.FromCanceled(new CancellationToken(canceled: true)), uiDispatcher: null);
+
+        command.Execute(null);
+
+        Assert.True(command.CanExecute(null));
+    }
+
+    [Fact]
+    public void CanExecute_Generic_PassesTheParameter()
+    {
+        var command = new RelayCommand<string>(_ => Task.CompletedTask, parameter => parameter == "ok");
+
+        Assert.True(command.CanExecute("ok"));
+        Assert.False(command.CanExecute("other"));
+    }
+
+    private static RelayCommandBase CreateCommand(bool generic, Func<Task> execute, IUiDispatcher? uiDispatcher)
+        => generic
+            ? new RelayCommand<string>(_ => execute(), uiDispatcher: uiDispatcher)
+            : new RelayCommand(execute, uiDispatcher: uiDispatcher);
+
+    private static async Task WaitForCanExecuteChangedAsync(RelayCommandBase command, int timeoutMs = 5000)
     {
         var tcs = new TaskCompletionSource();
         void Handler(object? s, EventArgs e)

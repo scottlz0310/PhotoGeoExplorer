@@ -7,7 +7,6 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.UI;
-using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using PhotoGeoExplorer.Models;
@@ -32,9 +31,7 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
     private readonly MapViewController _viewController = new();
     private readonly ISecretStore _secretStore;
     private readonly FolderPickerHistory _saveFolderHistory = new();
-    private readonly Func<DispatcherQueue?> _dispatcherQueueAccessor;
     private readonly IUiDispatcher _uiDispatcher;
-    private DispatcherQueue? _dispatcherQueue;
     private double _pixelDensity = 1.0;
     private int _backgroundGeneration;
     private string _backgroundNotice = string.Empty;
@@ -75,7 +72,6 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
         IMapPaneService service,
         WorkspaceState workspaceState,
         IMapImageService mapImageService,
-        Func<DispatcherQueue?>? dispatcherQueueAccessor = null,
         ISecretStore? secretStore = null,
         IAreaNameResolver? areaNameResolver = null,
         IRoadNameSuggester? roadNameSuggester = null,
@@ -90,7 +86,6 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
         _service = service ?? throw new ArgumentNullException(nameof(service));
         _workspaceState = workspaceState ?? throw new ArgumentNullException(nameof(workspaceState));
         _mapImageService = mapImageService ?? throw new ArgumentNullException(nameof(mapImageService));
-        _dispatcherQueueAccessor = dispatcherQueueAccessor ?? DispatcherQueue.GetForCurrentThread;
         _uiDispatcher = uiDispatcher ?? new UiDispatcher();
         ZoomIndicator = new MapZoomIndicatorViewModel(_viewController, LocationInfo.DisplaySettings, _uiDispatcher);
         Compass = new MapCompassViewModel(_viewController, _uiDispatcher, () => Surface?.TurnTo(0));
@@ -289,58 +284,15 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
     {
         try
         {
-            // UI スレッドで地図を初期化
-            DispatcherQueue? dispatcherQueue = null;
-            const int ClassNotRegisteredHresult = unchecked((int)0x80040154);
-            try
+            if (!_uiDispatcher.IsAvailable)
             {
-                dispatcherQueue = _dispatcherQueueAccessor();
-            }
-            catch (COMException ex) when (ex.HResult == ClassNotRegisteredHresult)
-            {
-                // テスト環境の場合は初期化をスキップ
-                AppLog.Info("DispatcherQueue is not available. Skipping map initialization.");
+                // UI スレッドの無い環境（単体テスト）では、地図の初期化を省く
+                AppLog.Info("UI dispatcher is not available. Skipping map initialization.");
                 IsMapInitialized = true;
                 return;
             }
 
-            if (dispatcherQueue is null)
-            {
-                // テスト環境の場合は初期化をスキップ
-                IsMapInitialized = true;
-                return;
-            }
-
-            _dispatcherQueue = dispatcherQueue;
-
-            var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            var enqueued = dispatcherQueue.TryEnqueueGuarded(() =>
-            {
-                try
-                {
-                    CompleteMapInitialization();
-                    tcs.TrySetResult(true);
-                }
-#pragma warning disable CA1031 // This callback must complete the TaskCompletionSource on any failure.
-                catch (Exception ex)
-                {
-                    AppLog.Error("Failed to initialize map in MapPaneViewModel.", ex);
-                    ShowStatus(
-                        LocalizationService.GetString("MapStatus.InitFailedTitle"),
-                        LocalizationService.GetString("MapStatus.SeeLogDetail"),
-                        Symbol.Map);
-                    tcs.TrySetException(ex);
-                }
-#pragma warning restore CA1031 // This callback must complete the TaskCompletionSource on any failure.
-            });
-
-            if (!enqueued)
-            {
-                AppLog.Error("Failed to enqueue map initialization.");
-                tcs.TrySetException(new InvalidOperationException("Failed to enqueue map initialization."));
-            }
-
-            await tcs.Task.ConfigureAwait(false);
+            await _uiDispatcher.RunAsync(InitializeMapOrShowFailure).ConfigureAwait(false);
         }
         catch (InvalidOperationException ex)
         {
@@ -349,6 +301,23 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
         catch (NotSupportedException ex)
         {
             AppLog.Error("Failed to initialize map pane.", ex);
+        }
+    }
+
+    private void InitializeMapOrShowFailure()
+    {
+        try
+        {
+            CompleteMapInitialization();
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("Failed to initialize map in MapPaneViewModel.", ex);
+            ShowStatus(
+                LocalizationService.GetString("MapStatus.InitFailedTitle"),
+                LocalizationService.GetString("MapStatus.SeeLogDetail"),
+                Symbol.Map);
+            throw;
         }
     }
 
@@ -837,14 +806,14 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
         notice = string.Empty;
         if (!MapBackgroundCatalog.Get(requested).RequiresMapboxAccessToken)
         {
-            return new MapBackgroundRequest(requested, UserAgentProvider.UserAgent, TryPostToUi: TryPostToUi);
+            return new MapBackgroundRequest(requested, UserAgentProvider.UserAgent, TryPostToUi: _uiDispatcher.TryEnqueue);
         }
 
         var token = ReadMapboxAccessToken();
         if (token is null)
         {
             notice = LocalizationService.Format("MapStatus.MapboxTokenMissing", MapBackgroundCatalog.Default.DisplayName);
-            return new MapBackgroundRequest(MapBackgroundCatalog.Default.Type, UserAgentProvider.UserAgent, TryPostToUi: TryPostToUi);
+            return new MapBackgroundRequest(MapBackgroundCatalog.Default.Type, UserAgentProvider.UserAgent, TryPostToUi: _uiDispatcher.TryEnqueue);
         }
 
         return new MapBackgroundRequest(
@@ -852,14 +821,7 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
             UserAgentProvider.UserAgent,
             token,
             () => OnMapboxAuthenticationFailed(generation),
-            TryPostToUi);
-    }
-
-    // 任意のスレッドから呼ばれる（ベクター背景は、描いた画像の反映を UI スレッドへ渡すために使う）
-    private bool TryPostToUi(Action action)
-    {
-        var dispatcherQueue = _dispatcherQueue;
-        return dispatcherQueue is not null && dispatcherQueue.TryEnqueueGuarded(action);
+            _uiDispatcher.TryEnqueue);
     }
 
     private double GetPixelDensity() => Volatile.Read(ref _pixelDensity);
@@ -922,14 +884,13 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
             }
         }
 
-        var dispatcherQueue = _dispatcherQueue;
-        if (dispatcherQueue is null || dispatcherQueue.HasThreadAccess)
+        if (!_uiDispatcher.IsAvailable)
         {
             Apply();
             return;
         }
 
-        _ = dispatcherQueue.TryEnqueueGuarded(Apply);
+        _ = _uiDispatcher.TryEnqueue(Apply);
     }
 
     private static bool TryGetValidLocation(PhotoMetadata metadata, out double latitude, out double longitude)
