@@ -27,7 +27,7 @@ public class CoverageExclusionBudgetTests
         ["PhotoGeoExplorer.Services.DialogService.ShowMapImageSaveFilePickerAsync"] = new(27, 1),
         ["PhotoGeoExplorer.Services.DialogService.ShowMessageDialogAsync"] = new(19, 0),
         ["PhotoGeoExplorer.Services.HelpDialog"] = new(45, 1),
-        ["PhotoGeoExplorer.Services.HelpHtmlWindowController"] = new(254, 31),
+        ["PhotoGeoExplorer.Services.HelpHtmlWindowController"] = new(170, 16),
         ["PhotoGeoExplorer.Services.ShellLauncher"] = new(12, 0),
         ["PhotoGeoExplorer.Services.WindowSizing.Capture"] = new(19, 3),
         ["PhotoGeoExplorer.Services.WindowSizing.GetDpi"] = new(6, 1),
