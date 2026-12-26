@@ -24,7 +24,7 @@ internal sealed partial class FileBrowserPaneView : UserControl
     private bool _suppressSelectionChangedForRightTap;
     private IReadOnlyList<PhotoListItem> _selectionBeforeChange = Array.Empty<PhotoListItem>();
     private FileBrowserPaneViewModel? _previousViewModel;
-    private readonly FileBrowserDialogs _dialogs;
+    private readonly FileBrowserActions _actions;
     private readonly FileBrowserDragDropHandler _dragDropHandler;
     private readonly FileBrowserMenuBuilder _menuBuilder;
 
@@ -35,8 +35,9 @@ internal sealed partial class FileBrowserPaneView : UserControl
     {
         InitializeComponent();
 
-        _dialogs = new FileBrowserDialogs(RootGrid, () => HostWindow);
-        _dragDropHandler = new FileBrowserDragDropHandler(RootGrid, new FileBrowserDragDropCoordinator(() => ViewModel, _dialogs));
+        var dialogs = new FileBrowserDialogs(RootGrid, () => HostWindow);
+        _actions = new FileBrowserActions(() => ViewModel, dialogs);
+        _dragDropHandler = new FileBrowserDragDropHandler(RootGrid, new FileBrowserDragDropCoordinator(() => ViewModel, dialogs));
         _menuBuilder = new FileBrowserMenuBuilder(
             () => ViewModel,
             () => GeoExport,
@@ -52,12 +53,12 @@ internal sealed partial class FileBrowserPaneView : UserControl
                 OnCopyClicked,
                 OnDeleteClicked));
 
-        OpenFolderCommand = new RelayCommand(async () => await OpenFolderAsync().ConfigureAwait(false));
-        CreateFolderCommand = new RelayCommand(async () => await CreateFolderAsync().ConfigureAwait(false), () => ViewModel?.CanCreateFolder ?? false);
-        RenameSelectionCommand = new RelayCommand(async () => await RenameSelectionAsync().ConfigureAwait(false), () => ViewModel?.CanRenameSelection ?? false);
-        MoveSelectionCommand = new RelayCommand(async () => await MoveSelectionAsync().ConfigureAwait(false), () => ViewModel?.CanModifySelection ?? false);
-        MoveSelectionToParentCommand = new RelayCommand(async () => await MoveSelectionToParentAsync().ConfigureAwait(false), () => ViewModel?.CanMoveToParentSelection ?? false);
-        DeleteSelectionCommand = new RelayCommand(async () => await DeleteSelectionAsync().ConfigureAwait(false), () => ViewModel?.CanModifySelection ?? false);
+        OpenFolderCommand = new RelayCommand(async () => await _actions.OpenFolderAsync().ConfigureAwait(false));
+        CreateFolderCommand = new RelayCommand(async () => await _actions.CreateFolderAsync().ConfigureAwait(false), () => ViewModel?.CanCreateFolder ?? false);
+        RenameSelectionCommand = new RelayCommand(async () => await _actions.RenameSelectionAsync().ConfigureAwait(false), () => ViewModel?.CanRenameSelection ?? false);
+        MoveSelectionCommand = new RelayCommand(async () => await _actions.MoveSelectionAsync().ConfigureAwait(false), () => ViewModel?.CanModifySelection ?? false);
+        MoveSelectionToParentCommand = new RelayCommand(async () => await _actions.MoveSelectionToParentAsync().ConfigureAwait(false), () => ViewModel?.CanMoveToParentSelection ?? false);
+        DeleteSelectionCommand = new RelayCommand(async () => await _actions.DeleteSelectionAsync().ConfigureAwait(false), () => ViewModel?.CanModifySelection ?? false);
     }
 
     public Window? HostWindow { get; set; }
@@ -123,12 +124,12 @@ internal sealed partial class FileBrowserPaneView : UserControl
             vm.SelectionRevealRequested += OnSelectionRevealRequested;
             vm.SelectionRestored += OnSelectionRestored;
             vm.ConfigureUiActionHandlers(
-                OpenFolderAsync,
-                CreateFolderAsync,
-                RenameSelectionAsync,
-                MoveSelectionAsync,
-                MoveSelectionToParentAsync,
-                DeleteSelectionAsync);
+                _actions.OpenFolderAsync,
+                _actions.CreateFolderAsync,
+                _actions.RenameSelectionAsync,
+                _actions.MoveSelectionAsync,
+                _actions.MoveSelectionToParentAsync,
+                _actions.DeleteSelectionAsync);
             _previousViewModel = vm;
         }
         else
@@ -183,11 +184,6 @@ internal sealed partial class FileBrowserPaneView : UserControl
         (listView.ContainerFromItem(item) as UIElement)?.StartBringIntoView();
     }
 
-    public Task OpenFolderAsync()
-    {
-        return OpenFolderPickerAsync();
-    }
-
     public Task NavigateHomeAsync()
     {
         return ViewModel?.OpenHomeAsync() ?? Task.CompletedTask;
@@ -210,31 +206,6 @@ internal sealed partial class FileBrowserPaneView : UserControl
         // メニュー経路（ResetFiltersCommand）と同じく再読み込みを 1 回に揃える。
         ViewModel?.ResetFilters();
         return Task.CompletedTask;
-    }
-
-    public Task CreateFolderAsync()
-    {
-        return CreateFolderAsyncCore();
-    }
-
-    public Task RenameSelectionAsync()
-    {
-        return RenameSelectionAsyncCore();
-    }
-
-    public Task MoveSelectionAsync()
-    {
-        return MoveSelectionAsyncCore();
-    }
-
-    public Task MoveSelectionToParentAsync()
-    {
-        return MoveSelectionToParentAsyncCore();
-    }
-
-    public Task DeleteSelectionAsync()
-    {
-        return DeleteSelectionAsyncCore();
     }
 
     internal void SelectItems(IReadOnlyList<PhotoListItem> selectedItems)
@@ -299,7 +270,7 @@ internal sealed partial class FileBrowserPaneView : UserControl
 
     private async void OnOpenFolderClicked(object sender, RoutedEventArgs e)
     {
-        await OpenFolderAsync().ConfigureAwait(true);
+        await _actions.OpenFolderAsync().ConfigureAwait(true);
     }
 
     private async void OnApplyFiltersClicked(object sender, RoutedEventArgs e)
@@ -345,7 +316,7 @@ internal sealed partial class FileBrowserPaneView : UserControl
         switch (action)
         {
             case StatusAction.OpenFolder:
-                await OpenFolderAsync().ConfigureAwait(true);
+                await _actions.OpenFolderAsync().ConfigureAwait(true);
                 break;
             case StatusAction.GoHome:
                 await NavigateHomeAsync().ConfigureAwait(true);
@@ -594,7 +565,7 @@ internal sealed partial class FileBrowserPaneView : UserControl
                 break;
             case VirtualKey.V when ctrl:
                 e.Handled = true;
-                await PasteSelectionAsyncCore().ConfigureAwait(true);
+                await _actions.PasteAsync().ConfigureAwait(true);
                 break;
             case VirtualKey.Delete:
                 if (!ViewModel.CanModifySelection)
@@ -602,7 +573,7 @@ internal sealed partial class FileBrowserPaneView : UserControl
                     break;
                 }
                 e.Handled = true;
-                await DeleteSelectionAsyncCore().ConfigureAwait(true);
+                await _actions.DeleteSelectionAsync().ConfigureAwait(true);
                 break;
             case VirtualKey.F2:
                 if (!ViewModel.CanRenameSelection)
@@ -610,37 +581,13 @@ internal sealed partial class FileBrowserPaneView : UserControl
                     break;
                 }
                 e.Handled = true;
-                await RenameSelectionAsyncCore().ConfigureAwait(true);
+                await _actions.RenameSelectionAsync().ConfigureAwait(true);
                 break;
             case VirtualKey.Escape:
                 e.Handled = true;
                 listView.SelectedItems.Clear();
                 ViewModel.SelectedItem = null;
                 break;
-        }
-    }
-
-    private async Task PasteSelectionAsyncCore()
-    {
-        if (ViewModel is null || !ViewModel.CanPasteSelection)
-        {
-            return;
-        }
-
-        var isCut = ViewModel.IsCutClipboard;
-        var summary = await ViewModel.ExecutePasteAsync(
-            resolveMoveConflictAsync: isCut ? _dialogs.ShowMoveConflictAsync : null,
-            resolveCopyConflictAsync: isCut ? null : _dialogs.ShowCopyConflictAsync).ConfigureAwait(true);
-        if (summary.HasReportableFailures)
-        {
-            if (isCut)
-            {
-                await _dialogs.ShowMoveOperationErrorAsync(summary).ConfigureAwait(true);
-            }
-            else
-            {
-                await _dialogs.ShowCopyOperationErrorAsync(summary).ConfigureAwait(true);
-            }
         }
     }
 
@@ -653,143 +600,30 @@ internal sealed partial class FileBrowserPaneView : UserControl
 
         await ViewModel.RefreshAsync().ConfigureAwait(true);
     }
+
     private async void OnCreateFolderClicked(object sender, RoutedEventArgs e)
     {
-        await CreateFolderAsyncCore().ConfigureAwait(true);
-    }
-
-    private async Task CreateFolderAsyncCore()
-    {
-        if (ViewModel is null || string.IsNullOrWhiteSpace(ViewModel.CurrentFolderPath))
-        {
-            return;
-        }
-
-        var folderName = await _dialogs.ShowTextInputAsync(
-            LocalizationService.GetString("Dialog.NewFolder.Title"),
-            LocalizationService.GetString("Dialog.NewFolder.Primary"),
-            LocalizationService.GetString("Dialog.NewFolder.DefaultName"),
-            LocalizationService.GetString("Dialog.NewFolder.Placeholder")).ConfigureAwait(true);
-        if (string.IsNullOrWhiteSpace(folderName))
-        {
-            return;
-        }
-
-        var result = await ViewModel.ExecuteCreateFolderAsync(folderName).ConfigureAwait(true);
-        if (!result.IsSuccess)
-        {
-            await _dialogs.ShowFileOperationErrorAsync(result.Error, "Dialog.CreateFolderFailed.Title").ConfigureAwait(true);
-        }
+        await _actions.CreateFolderAsync().ConfigureAwait(true);
     }
 
     private async void OnRenameClicked(object sender, RoutedEventArgs e)
     {
-        await RenameSelectionAsyncCore().ConfigureAwait(true);
-    }
-
-    private async Task RenameSelectionAsyncCore()
-    {
-        if (ViewModel is null || ViewModel.SelectedItems.Count != 1 || ViewModel.SelectedItems[0] is not PhotoListItem item)
-        {
-            return;
-        }
-
-        var newName = await _dialogs.ShowTextInputAsync(
-            LocalizationService.GetString("Dialog.Rename.Title"),
-            LocalizationService.GetString("Dialog.Rename.Primary"),
-            item.FileName,
-            LocalizationService.GetString("Dialog.Rename.Placeholder")).ConfigureAwait(true);
-        if (string.IsNullOrWhiteSpace(newName))
-        {
-            return;
-        }
-
-        var result = await ViewModel.ExecuteRenameAsync(item, newName).ConfigureAwait(true);
-        if (!result.IsSuccess)
-        {
-            await _dialogs.ShowFileOperationErrorAsync(result.Error, "Dialog.RenameFailed.Title").ConfigureAwait(true);
-        }
+        await _actions.RenameSelectionAsync().ConfigureAwait(true);
     }
 
     private async void OnMoveClicked(object sender, RoutedEventArgs e)
     {
-        await MoveSelectionAsyncCore().ConfigureAwait(true);
-    }
-
-    private async Task MoveSelectionAsyncCore()
-    {
-        if (ViewModel is null || ViewModel.SelectedItems.Count == 0)
-        {
-            return;
-        }
-
-        if (ViewModel.IsSingleFolderSelected)
-        {
-            await ViewModel.LoadFolderAsync(ViewModel.SelectedItems[0].FilePath).ConfigureAwait(true);
-            return;
-        }
-
-        var destination = await PickFolderWithHistoryAsync(FileBrowserDialogs.MoveFolderPickerSettingsIdentifier).ConfigureAwait(true);
-        if (destination is null)
-        {
-            return;
-        }
-
-        var summary = await ViewModel.ExecuteMoveItemsToFolderAsync(
-            ViewModel.SelectedItems, destination, _dialogs.ShowMoveConflictAsync)
-            .ConfigureAwait(true);
-        if (summary.HasReportableFailures)
-        {
-            await _dialogs.ShowMoveOperationErrorAsync(summary).ConfigureAwait(true);
-        }
+        await _actions.MoveSelectionAsync().ConfigureAwait(true);
     }
 
     private async void OnMoveToParentClicked(object sender, RoutedEventArgs e)
     {
-        await MoveSelectionToParentAsyncCore().ConfigureAwait(true);
-    }
-
-    private async Task MoveSelectionToParentAsyncCore()
-    {
-        if (ViewModel is null || ViewModel.SelectedItems.Count == 0)
-        {
-            return;
-        }
-
-        var summary = await ViewModel.ExecuteMoveToParentAsync().ConfigureAwait(true);
-        if (summary.HasReportableFailures)
-        {
-            await _dialogs.ShowMoveOperationErrorAsync(summary).ConfigureAwait(true);
-        }
+        await _actions.MoveSelectionToParentAsync().ConfigureAwait(true);
     }
 
     private async void OnDeleteClicked(object sender, RoutedEventArgs e)
     {
-        await DeleteSelectionAsyncCore().ConfigureAwait(true);
-    }
-
-    private async Task DeleteSelectionAsyncCore()
-    {
-        if (ViewModel is null || ViewModel.SelectedItems.Count == 0)
-        {
-            return;
-        }
-
-        var confirmed = await _dialogs.ShowConfirmationAsync(
-            LocalizationService.GetString("Dialog.DeleteConfirm.Title"),
-            ViewModel.BuildDeleteConfirmationMessage(),
-            LocalizationService.GetString("Common.Delete")).ConfigureAwait(true);
-        if (!confirmed)
-        {
-            return;
-        }
-
-        var itemsToDelete = ViewModel.SelectedItems.ToList();
-        var summary = await ViewModel.ExecuteDeleteItemsAsync(itemsToDelete).ConfigureAwait(true);
-        if (summary.HasReportableFailures)
-        {
-            await _dialogs.ShowDeleteOperationErrorAsync(summary).ConfigureAwait(true);
-        }
+        await _actions.DeleteSelectionAsync().ConfigureAwait(true);
     }
 
     private void OnOpenInExplorerClicked(object sender, RoutedEventArgs e)
@@ -860,28 +694,7 @@ internal sealed partial class FileBrowserPaneView : UserControl
 
     private async void OnCopyClicked(object sender, RoutedEventArgs e)
     {
-        await CopySelectionAsyncCore().ConfigureAwait(true);
-    }
-
-    private async Task CopySelectionAsyncCore()
-    {
-        if (ViewModel is null || ViewModel.SelectedItems.Count == 0)
-        {
-            return;
-        }
-
-        var destination = await PickFolderWithHistoryAsync(FileBrowserDialogs.CopyFolderPickerSettingsIdentifier).ConfigureAwait(true);
-        if (destination is null)
-        {
-            return;
-        }
-
-        var summary = await ViewModel.ExecuteCopyItemsToFolderAsync(ViewModel.SelectedItems, destination)
-            .ConfigureAwait(true);
-        if (summary.HasReportableFailures)
-        {
-            await _dialogs.ShowCopyOperationErrorAsync(summary).ConfigureAwait(true);
-        }
+        await _actions.CopySelectionAsync().ConfigureAwait(true);
     }
 
     private void OnDetailsSortClicked(object sender, RoutedEventArgs e)
@@ -913,40 +726,6 @@ internal sealed partial class FileBrowserPaneView : UserControl
         }
 
         return null;
-    }
-
-    private async Task<string?> PickFolderWithHistoryAsync(string settingsIdentifier)
-    {
-        var viewModel = ViewModel;
-        if (viewModel is null)
-        {
-            return null;
-        }
-
-        var folder = await _dialogs.PickFolderAsync(settingsIdentifier, viewModel.GetFolderPickerStartFolder(settingsIdentifier)).ConfigureAwait(true);
-        if (folder is not null)
-        {
-            viewModel.RecordFolderPickerSelection(settingsIdentifier, folder);
-        }
-
-        return folder;
-    }
-
-    private async Task OpenFolderPickerAsync()
-    {
-        if (ViewModel is null)
-        {
-            return;
-        }
-
-        var folder = await PickFolderWithHistoryAsync(FileBrowserDialogs.OpenFolderPickerSettingsIdentifier).ConfigureAwait(true);
-
-        if (folder is null)
-        {
-            return;
-        }
-
-        await ViewModel.LoadFolderAsync(folder).ConfigureAwait(true);
     }
 
     private ListViewBase? GetFileListView()

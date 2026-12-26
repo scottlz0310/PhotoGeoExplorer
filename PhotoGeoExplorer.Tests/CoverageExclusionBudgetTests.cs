@@ -37,7 +37,7 @@ public class CoverageExclusionBudgetTests
         ["PhotoGeoExplorer/Panes/FileBrowser/FileBrowserDialogs.cs"] = new(256, 21),
         ["PhotoGeoExplorer/Panes/FileBrowser/FileBrowserDragDropHandler.cs"] = new(171, 22),
         ["PhotoGeoExplorer/Panes/FileBrowser/FileBrowserMenuBuilder.cs"] = new(288, 17),
-        ["PhotoGeoExplorer/Panes/FileBrowser/FileBrowserPaneView.xaml.cs"] = new(792, 118),
+        ["PhotoGeoExplorer/Panes/FileBrowser/FileBrowserPaneView.xaml.cs"] = new(603, 83),
         ["PhotoGeoExplorer/Panes/FileBrowser/WrapRowPanel.cs"] = new(63, 13),
         ["PhotoGeoExplorer/Panes/Map/MapImageExportDialog.xaml.cs"] = new(92, 4),
         ["PhotoGeoExplorer/Panes/Map/MapPaneViewControl.xaml.cs"] = new(705, 90),
