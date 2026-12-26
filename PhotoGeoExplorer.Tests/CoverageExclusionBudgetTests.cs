@@ -16,7 +16,7 @@ public class CoverageExclusionBudgetTests
     // 上限を上げるときは、Service / ViewModel へ移せない理由をその行のコメントに書く
     private static readonly Dictionary<string, CodeSize> Budgets = new(StringComparer.Ordinal)
     {
-        ["PhotoGeoExplorer.App"] = new(237, 21),
+        ["PhotoGeoExplorer.App"] = new(211, 20),
         ["PhotoGeoExplorer.MainWindow"] = new(614, 36), // 613 から: HelpService から分けた HelpDialog を生成して渡す行。組み立ては Shell の責務（#517）
         ["PhotoGeoExplorer.Panes.Map.MapViewConeHover"] = new(74, 8),
         ["PhotoGeoExplorer.Panes.Map.SkiaAdapter.SkiaMapView"] = new(196, 21),

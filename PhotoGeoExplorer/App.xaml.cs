@@ -23,9 +23,8 @@ public partial class App : Application
     private DateTimeOffset _splashShownAt;
     private bool _splashCloseRequested;
     private bool _mainWindowShown;
-    private static readonly object PendingActivationLock = new();
     private static App? _current;
-    private static RedirectedActivation? _pendingRedirectedActivation;
+    private static readonly RedirectedActivationQueue RedirectedActivations = new();
     private static readonly Services.CrashReportService CrashReporter = new();
     private static readonly UnhandledExceptionHandler ExceptionHandler = new(
         CrashReporter,
@@ -41,11 +40,7 @@ public partial class App : Application
         AppDomain.CurrentDomain.UnhandledException += OnDomainUnhandledException;
         AppDomain.CurrentDomain.ProcessExit += OnProcessExit;
         TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
-        lock (PendingActivationLock)
-        {
-            _current = this;
-        }
-
+        _current = this;
         AppLog.Info("App constructed.");
     }
 
@@ -69,20 +64,8 @@ public partial class App : Application
             mainWindow.SetStartupFilePath(_startupFilePath);
         }
 
-        // _window の公開と、App 構築前から保留された pending の回収を同じ lock 境界で直列化し、
-        // 起動シーケンスのどの時点で activation が届いても取りこぼさない。
-        RedirectedActivation? pendingActivation;
-        lock (PendingActivationLock)
-        {
-            _window = mainWindow;
-            pendingActivation = _pendingRedirectedActivation;
-            _pendingRedirectedActivation = null;
-        }
-
-        if (pendingActivation is not null)
-        {
-            ApplyRedirectedActivation(mainWindow, pendingActivation);
-        }
+        _window = mainWindow;
+        RedirectedActivations.Connect(filePath => ApplyRedirectedActivation(mainWindow, filePath));
 
         _window.Activated += OnMainWindowActivated;
         _window.Activate();
@@ -92,27 +75,13 @@ public partial class App : Application
     {
         // 転送元プロセスはこのハンドラの復帰後すぐに終了する。args.Data の StorageFile は転送元プロセス上のオブジェクトで、
         // 復帰後に参照すると RPC_S_SERVER_UNAVAILABLE となり CoreMessagingXP.dll がクラッシュする（#240）ため、必ずここでパスへ解決する。
-        var activation = new RedirectedActivation(ResolveRedirectedFilePath(args));
+        var filePath = ResolveRedirectedFilePath(args);
 
         // Program で Application.Start 前に購読するため、App 構築前に届いた activation も pending に保留する。
-        MainWindow? mainWindow;
-        lock (PendingActivationLock)
-        {
-            if (_current?._window is MainWindow existing)
-            {
-                mainWindow = existing;
-            }
-            else
-            {
-                _pendingRedirectedActivation = activation;
-                AppLog.Info($"Redirected activation received before the main window was ready. Kind: {args.Kind}. Pending.");
-                return;
-            }
-        }
-
-        AppLog.Info($"Redirected activation received. Kind: {args.Kind}");
-
-        ApplyRedirectedActivation(mainWindow, activation);
+        var delivered = RedirectedActivations.Receive(filePath);
+        AppLog.Info(delivered
+            ? $"Redirected activation received. Kind: {args.Kind}"
+            : $"Redirected activation received before the main window was ready. Kind: {args.Kind}. Pending.");
     }
 
     private static string? ResolveRedirectedFilePath(AppActivationArguments args)
@@ -128,15 +97,15 @@ public partial class App : Application
         }
     }
 
-    private static void ApplyRedirectedActivation(MainWindow mainWindow, RedirectedActivation activation)
+    private static void ApplyRedirectedActivation(MainWindow mainWindow, string? filePath)
     {
         mainWindow.DispatcherQueue.TryEnqueueGuarded(() =>
         {
             mainWindow.BringToForeground();
 
-            if (!string.IsNullOrWhiteSpace(activation.FilePath))
+            if (!string.IsNullOrWhiteSpace(filePath))
             {
-                _ = mainWindow.NavigateToFileAsync(activation.FilePath).ContinueWith(
+                _ = mainWindow.NavigateToFileAsync(filePath).ContinueWith(
                     task => AppLog.Error("Failed to navigate to redirected file.", task.Exception),
                     System.Threading.CancellationToken.None,
                     TaskContinuationOptions.OnlyOnFaulted,
@@ -144,8 +113,6 @@ public partial class App : Application
             }
         });
     }
-
-    private sealed record RedirectedActivation(string? FilePath);
 
     private void OnMainWindowActivated(object sender, Microsoft.UI.Xaml.WindowActivatedEventArgs e)
     {
