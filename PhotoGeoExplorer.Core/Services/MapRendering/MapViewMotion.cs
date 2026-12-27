@@ -117,6 +117,14 @@ internal sealed class MapViewMotion
         return StartTurnTo(view, (_transition?.End ?? ToPose(view)) with { Pitch = Math.Clamp(pitch, 0, MapViewProjection.MaxPitch) });
     }
 
+    /// <summary>北を上に、真上からの向きへ、補間つきで戻す。動いている補間の行き先は引き継ぐ。</summary>
+    /// <returns>補間を始めたとき true。大きさが未確定か、すでに戻っているときは false</returns>
+    internal bool StartReset()
+    {
+        var view = _viewport.View;
+        return StartTurnTo(view, (_transition?.End ?? ToPose(view)) with { Bearing = 0, Pitch = 0 });
+    }
+
     private bool StartTurnTo(MapViewState view, MapViewPose end)
     {
         if (!view.HasSize)
@@ -163,8 +171,7 @@ internal sealed class MapViewMotion
         {
             var elapsed = _timeProvider.GetElapsedTime(_startTimestamp);
             var pose = transition.At(elapsed);
-            _viewport.SetBearing(pose.Bearing);
-            _viewport.SetPitch(pose.Pitch);
+            _viewport.SetOrientation(pose.Bearing, pose.Pitch);
             _viewport.SetView(pose.CenterX, pose.CenterY, pose.Resolution);
             if (elapsed < transition.Duration)
             {

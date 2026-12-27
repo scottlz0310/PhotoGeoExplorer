@@ -52,18 +52,19 @@ public sealed class MapImageExportViewModelTests
     }
 
     [Fact]
-    public async Task TheImageKeepsTheBearingOfTheCurrentView()
+    public async Task TheImageKeepsTheBearingAndThePitchOfTheCurrentView()
     {
         var exporter = new FakeMapImageExporter();
         var source = Source(1.0);
-        source = source with { View = source.View with { Bearing = 30 } };
+        source = source with { View = source.View with { Bearing = 30, Pitch = 40 } };
         var viewModel = new MapImageExportViewModel(exporter, source);
         await using (viewModel.ConfigureAwait(true))
         {
             viewModel.Start();
             await viewModel.PreviewTask.ConfigureAwait(true);
 
-            Assert.Equal(30, Assert.Single(exporter.Rendered).ToView().Bearing);
+            var view = Assert.Single(exporter.Rendered).ToView();
+            Assert.Equal((30, 40), (view.Bearing, view.Pitch));
         }
     }
 

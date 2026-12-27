@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using Microsoft.UI.Xaml;
 using PhotoGeoExplorer.Models;
 using PhotoGeoExplorer.Panes.Map;
 using PhotoGeoExplorer.Services;
@@ -11,29 +10,43 @@ namespace PhotoGeoExplorer.Tests;
 public sealed class MapCompassViewModelTests
 {
     [Fact]
-    public void TheCompassIsShownOnlyWhileTheMapIsTurnedAndPointsNorth()
+    public void TheNeedlePointsNorth()
     {
         using var surface = new FakeMapSurface { View = new MapViewState(true, 0, 0, 1, 800, 600) };
         var controller = new MapViewController();
         controller.Attach(surface, MapTileSourceType.OpenStreetMap, MapTileSourceType.OpenStreetMap, string.Empty, 1.0, isBusy: false);
-        using var compass = new MapCompassViewModel(controller, new UiDispatcher(), () => surface.TurnTo(0));
+        using var compass = new MapCompassViewModel(controller, new UiDispatcher(), () => surface);
         var changed = new List<string?>();
         compass.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
-        Assert.Equal(Visibility.Collapsed, compass.Visibility);
 
         // 東が上なら、北は画面の左
         surface.View = surface.View with { Bearing = 90 };
         surface.RaiseViewChanged();
 
-        Assert.Equal(Visibility.Visible, compass.Visibility);
         Assert.Equal(-90, compass.NeedleAngle);
-        Assert.Equal([nameof(MapCompassViewModel.NeedleAngle), nameof(MapCompassViewModel.Visibility)], changed);
+        Assert.Equal([nameof(MapCompassViewModel.NeedleAngle)], changed);
+    }
 
-        compass.TurnToNorthCommand.Execute(null);
-        Assert.Equal([0], surface.Turns);
+    [Fact]
+    public void TheButtonsTurnTiltAndResetTheMap()
+    {
+        using var surface = new FakeMapSurface { View = new MapViewState(true, 0, 0, 1, 800, 600) };
+        IMapSurface? current = null;
+        using var compass = new MapCompassViewModel(new MapViewController(), new UiDispatcher(), () => current);
 
-        surface.View = surface.View with { Bearing = 0 };
-        surface.RaiseViewChanged();
-        Assert.Equal(Visibility.Collapsed, compass.Visibility);
+        // 地図がない間に押しても何もしない
+        compass.ResetCommand.Execute(null);
+        current = surface;
+
+        compass.TurnLeftCommand.Execute(null);
+        compass.TurnRightCommand.Execute(null);
+        compass.TiltUpCommand.Execute(null);
+        compass.TiltDownCommand.Execute(null);
+        Assert.Equal([-15, 15], surface.Turns);
+        Assert.Equal([15, -15], surface.Tilts);
+        Assert.Equal(0, surface.ResetOrientationCount);
+
+        compass.ResetCommand.Execute(null);
+        Assert.Equal(1, surface.ResetOrientationCount);
     }
 }

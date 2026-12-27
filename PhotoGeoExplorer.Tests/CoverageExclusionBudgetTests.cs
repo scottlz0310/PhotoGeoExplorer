@@ -40,11 +40,11 @@ public class CoverageExclusionBudgetTests
         ["PhotoGeoExplorer/Panes/FileBrowser/FileBrowserPaneView.xaml.cs"] = new(510, 68), // 501・66 から: 空の一覧へのフォーカスと、項目が入ったときの移し替え。フォーカスの読み取りと移動は実際の部品でしかできない。空かどうかの判断は ViewModel にある（#529）
         ["PhotoGeoExplorer/Panes/FileBrowser/WrapRowPanel.cs"] = new(63, 13),
         ["PhotoGeoExplorer/Panes/Map/MapImageExportDialog.xaml.cs"] = new(92, 4),
-        ["PhotoGeoExplorer/Panes/Map/MapPaneViewControl.xaml.cs"] = new(574, 77), // 573・76 から: マーカーを押したとき、ViewModel が外れていれば吹き出しを出さない検査。DataContext の有無は View にしか分からない（#535）
+        ["PhotoGeoExplorer/Panes/Map/MapPaneViewControl.xaml.cs"] = new(564, 71),
         ["PhotoGeoExplorer/Panes/Map/PriorityCollapsePanel.cs"] = new(105, 11),
         ["PhotoGeoExplorer/Panes/Places/PlacesPaneView.xaml.cs"] = new(15, 2),
         ["PhotoGeoExplorer/Panes/Preview/PreviewPaneViewControl.xaml.cs"] = new(95, 4),
-        ["PhotoGeoExplorer/Services/PanZoom/PanZoomInputAdapter.cs"] = new(82, 11)
+        ["PhotoGeoExplorer/Services/PanZoom/PanZoomInputAdapter.cs"] = new(85, 11) // 82 から: 押されたボタンと修飾キーを OrientationDrag へ渡す行。ポインターの状態は実際の入力からしか読めない。判断は OrientationDrag にある（#502）
     };
 
     [Fact]

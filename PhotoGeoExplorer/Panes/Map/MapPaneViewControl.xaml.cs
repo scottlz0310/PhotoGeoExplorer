@@ -19,9 +19,6 @@ namespace PhotoGeoExplorer.Panes.Map;
 
 internal sealed partial class MapPaneViewControl : UserControl, IDisposable
 {
-    // キー 1 回で変える向き（度）
-    private const double TurnStepDegrees = 15;
-
     private readonly MapExifLocationPicker _exifLocationPicker;
     private readonly MapRotationDrag _rotationDrag;
     private readonly MapRectangleSelection _rectangleSelection;
@@ -326,21 +323,8 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
 
     private void OnMapKeyDown(object sender, KeyRoutedEventArgs e)
     {
-        var step = e.Key switch
-        {
-            VirtualKey.Left => -TurnStepDegrees,
-            VirtualKey.Right => TurnStepDegrees,
-            _ => 0
-        };
-        if (step == 0
-            || !Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(CoreVirtualKeyStates.Down)
-            || _viewModel?.Surface is not { } surface)
-        {
-            return;
-        }
-
-        surface.TurnBy(step);
-        e.Handled = true;
+        var isShiftDown = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(CoreVirtualKeyStates.Down);
+        e.Handled = MapOrientationKeys.TryApply(_viewModel?.Surface, e.Key, isShiftDown);
     }
 
     // データ・視点・レイヤー構成のどれが変わっても保存可否を再評価する。
@@ -614,9 +598,12 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
             return;
         }
 
-        if (point.Properties.IsRightButtonPressed)
+        if (_rotationDrag.TryBegin(
+            point.Position,
+            point.Properties.IsLeftButtonPressed,
+            point.Properties.IsRightButtonPressed,
+            e.KeyModifiers))
         {
-            _rotationDrag.Begin(point.Position);
             _mapView.InputElement.CapturePointer(e.Pointer);
             e.Handled = true;
             return;

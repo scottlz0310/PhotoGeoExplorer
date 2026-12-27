@@ -3,6 +3,7 @@ using PhotoGeoExplorer.Panes.Map;
 using PhotoGeoExplorer.Services.MapRendering;
 using PhotoGeoExplorer.Services.PanZoom;
 using Windows.Foundation;
+using Windows.System;
 using Xunit;
 
 namespace PhotoGeoExplorer.Tests;
@@ -17,7 +18,7 @@ public sealed class MapRotationDragTests
         using var surface = CreateSurface();
         var drag = new MapRotationDrag(() => surface);
 
-        drag.Begin(new Point(400, 100));
+        Assert.True(drag.TryBegin(new Point(400, 100), isLeftButton: false, isRightButton: true, VirtualKeyModifiers.None));
         drag.Move(new Point(404, 100));
         drag.Move(new Point(410, 100));
         Assert.Empty(surface.Gestures);
@@ -41,7 +42,7 @@ public sealed class MapRotationDragTests
 
         drag.Move(new Point(500, 500));
         drag.End();
-        drag.Begin(new Point(400, 100));
+        Assert.True(drag.TryBegin(new Point(400, 100), isLeftButton: false, isRightButton: true, VirtualKeyModifiers.None));
         Assert.True(drag.IsActive);
         drag.Move(new Point(402, 101));
         drag.End();
@@ -57,7 +58,7 @@ public sealed class MapRotationDragTests
         IMapSurface? current = null;
         var drag = new MapRotationDrag(() => current);
 
-        drag.Begin(new Point(0, 0));
+        Assert.True(drag.TryBegin(new Point(0, 0), isLeftButton: false, isRightButton: true, VirtualKeyModifiers.None));
         drag.Move(new Point(50, 0));
         drag.Move(new Point(60, 0));
         current = surface;
@@ -65,5 +66,35 @@ public sealed class MapRotationDragTests
 
         Assert.Empty(surface.Gestures);
         Assert.Throws<ArgumentNullException>(() => new MapRotationDrag(null!));
+    }
+
+    // 右へ引くと時計回りの方位へ、上へ引くと遠くまで見える側へ変わる
+    [Fact]
+    public void ShiftAndTheLeftButtonTurnAndTilt()
+    {
+        using var surface = CreateSurface();
+        var drag = new MapRotationDrag(() => surface);
+
+        Assert.True(drag.TryBegin(new Point(100, 100), isLeftButton: true, isRightButton: false, VirtualKeyModifiers.Shift));
+        drag.Move(new Point(110, 100));
+        drag.Move(new Point(150, 80));
+        drag.End();
+
+        Assert.Equal([(10.0, 5.0)], surface.Orbits);
+        Assert.Empty(surface.Gestures);
+        Assert.Equal(1, surface.CompleteGestureCount);
+    }
+
+    [Theory]
+    [InlineData(true, false, VirtualKeyModifiers.None, false)]
+    [InlineData(true, false, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, false)]
+    [InlineData(false, false, VirtualKeyModifiers.Shift, false)]
+    [InlineData(false, true, VirtualKeyModifiers.Control, true)]
+    public void OnlyTheRightButtonOrShiftAndTheLeftButtonStartTheDrag(bool isLeftButton, bool isRightButton, VirtualKeyModifiers modifiers, bool expected)
+    {
+        var drag = new MapRotationDrag(() => null);
+
+        Assert.Equal(expected, drag.TryBegin(new Point(0, 0), isLeftButton, isRightButton, modifiers));
+        Assert.Equal(expected, drag.IsActive);
     }
 }

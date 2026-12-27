@@ -14,7 +14,7 @@ internal sealed class PanZoomInputAdapter
     private readonly IPanZoomTarget _receiver;
     private readonly ManipulationModes _previousManipulationMode;
     private readonly PointerEventHandler? _pointerPressedHandler;
-    private bool _isRightButtonDrag;
+    private bool _isOrientationDrag;
     private bool _isAttached = true;
 
     /// <param name="target">入力を受ける要素</param>
@@ -23,7 +23,7 @@ internal sealed class PanZoomInputAdapter
     /// 離した後の慣性を OS に任せる（移動量として受け手へ届く）か。受け手が自分で慣性を持つ場合は <see langword="false"/>
     /// </param>
     /// <param name="acceptsRotation">
-    /// 2 本指の回転を受けるか。受ける場合、マウスの右ドラッグは回転の操作に使うものとし、移動としては受け手へ渡さない
+    /// 2 本指の回転を受けるか。受ける場合、マウスの右ドラッグと Shift + ドラッグは向きを変える操作に使うものとし、移動としては受け手へ渡さない
     /// </param>
     internal PanZoomInputAdapter(UIElement target, IPanZoomTarget receiver, bool useSystemInertia = true, bool acceptsRotation = false)
     {
@@ -75,11 +75,14 @@ internal sealed class PanZoomInputAdapter
     }
 
     private void OnPointerPressed(object sender, PointerRoutedEventArgs e)
-        => _isRightButtonDrag = e.GetCurrentPoint(_target).Properties.IsRightButtonPressed;
+    {
+        var properties = e.GetCurrentPoint(_target).Properties;
+        _isOrientationDrag = OrientationDrag.Starts(properties.IsLeftButtonPressed, properties.IsRightButtonPressed, e.KeyModifiers);
+    }
 
     private void OnManipulationDelta(object sender, ManipulationDeltaRoutedEventArgs e)
     {
-        if (_isRightButtonDrag)
+        if (_isOrientationDrag)
         {
             e.Handled = true;
             return;
@@ -99,7 +102,7 @@ internal sealed class PanZoomInputAdapter
 
     private void OnManipulationCompleted(object sender, ManipulationCompletedRoutedEventArgs e)
     {
-        if (!_isRightButtonDrag)
+        if (!_isOrientationDrag)
         {
             _receiver.CompleteManipulation();
         }

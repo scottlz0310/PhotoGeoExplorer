@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using PhotoGeoExplorer.Services;
 using PhotoGeoExplorer.Services.MapRendering;
 using SkiaSharp;
@@ -10,7 +11,7 @@ namespace PhotoGeoExplorer.Panes.Map.SkiaAdapter;
 /// 字地名の境界を描く（#476）。背景の上、扇形とピンの下に描く。
 /// </summary>
 /// <remarks>
-/// パスは境界が替わったときだけ作り、移動・拡大は座標変換だけで描く。線は 1 物理ピクセル（太さ 0）にする。
+/// パスは境界が替わったときだけ作り、移動・拡大は座標変換だけで描く。傾いた地図では、頂点を画面へ移したパスを描くたびに作る（<see cref="PlaneTransform.MapRing"/>）。線は 1 物理ピクセル（太さ 0）にする。
 /// 太い線は輪郭の計算が重く、市街地の z14 で 1 回 20 ms を超えて操作に追従できない（太さ 0 なら約 4 ms。札幌、1920×1000 での計測）。
 /// </remarks>
 internal sealed class SkiaAreaBoundaryRenderer : IDisposable
@@ -42,21 +43,35 @@ internal sealed class SkiaAreaBoundaryRenderer : IDisposable
             return;
         }
 
-        var (x, y) = MapViewProjection.ToScreen(view, _origin);
         var scale = (float)(1 / view.Resolution);
+        if (view.Pitch != 0)
+        {
+            var tilted = BuildTiltedPaths(layer.Boundaries, view);
+            DrawPaths(canvas, tilted, layer.HighlightedKeyCode, scale: 1);
+            DisposePaths(tilted);
+            return;
+        }
+
+        var (x, y) = MapViewProjection.ToScreen(view, _origin);
         canvas.Save();
         canvas.Translate((float)x, (float)y);
         canvas.RotateDegrees((float)-view.Bearing);
         canvas.Scale(scale);
-        foreach (var (_, path) in _paths)
+        DrawPaths(canvas, _paths, layer.HighlightedKeyCode, scale);
+        canvas.Restore();
+    }
+
+    private void DrawPaths(SKCanvas canvas, List<(string KeyCode, SKPath Path)> paths, string? highlightedKeyCode, float scale)
+    {
+        foreach (var (_, path) in paths)
         {
             canvas.DrawPath(path, _linePaint);
         }
 
-        if (layer.HighlightedKeyCode is { } highlighted)
+        if (highlightedKeyCode is { } highlighted)
         {
             _highlightPaint.StrokeWidth = HighlightWidth / scale;
-            foreach (var (keyCode, path) in _paths)
+            foreach (var (keyCode, path) in paths)
             {
                 if (string.Equals(keyCode, highlighted, StringComparison.Ordinal))
                 {
@@ -65,8 +80,39 @@ internal sealed class SkiaAreaBoundaryRenderer : IDisposable
                 }
             }
         }
+    }
 
-        canvas.Restore();
+    private static List<(string KeyCode, SKPath Path)> BuildTiltedPaths(IReadOnlyList<AreaBoundary> boundaries, MapViewState view)
+    {
+        // Web メルカトルの位置（Y は北が正）から、画面の位置へ
+        var toScreen = MapViewProjection.GroundToScreen(view)
+            * PlaneTransform.Scaling(1 / view.Resolution)
+            * new PlaneTransform(1, 0, -view.CenterX, 0, -1, view.CenterY, 0, 0, 1);
+        var paths = new List<(string KeyCode, SKPath Path)>(boundaries.Count);
+        foreach (var boundary in boundaries)
+        {
+            using var builder = new SKPathBuilder { FillType = SKPathFillType.EvenOdd };
+            foreach (var ring in boundary.Rings)
+            {
+                var points = toScreen.MapRing(ring);
+                if (points.Count > 0)
+                {
+                    builder.AddPoly([.. points.Select(static p => new SKPoint((float)p.X, (float)p.Y))], close: true);
+                }
+            }
+
+            paths.Add((boundary.KeyCode, builder.Detach()));
+        }
+
+        return paths;
+    }
+
+    private static void DisposePaths(List<(string KeyCode, SKPath Path)> paths)
+    {
+        foreach (var (_, path) in paths)
+        {
+            path.Dispose();
+        }
     }
 
     public void Dispose()
@@ -80,11 +126,7 @@ internal sealed class SkiaAreaBoundaryRenderer : IDisposable
     // Web メルカトルの値は float では粗いので、最初の点を原点にした差で持つ
     private void RebuildPaths(IReadOnlyList<AreaBoundary>? boundaries)
     {
-        foreach (var (_, path) in _paths)
-        {
-            path.Dispose();
-        }
-
+        DisposePaths(_paths);
         _paths.Clear();
         _source = boundaries;
         if (boundaries is not { Count: > 0 })

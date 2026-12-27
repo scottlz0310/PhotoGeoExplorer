@@ -42,11 +42,12 @@ public sealed class VectorFrameSourceTests
     }
 
     [Fact]
-    public void ViewRequestCarriesTheBearing()
+    public void ViewRequestCarriesTheBearingAndThePitch()
     {
-        Assert.True(ViewExtentRequest.TryCreate(new MapViewState(true, 0, 0, 1, 100, 80, 123.5), 1.0, "test", out var request));
+        Assert.True(ViewExtentRequest.TryCreate(new MapViewState(true, 0, 0, 1, 100, 80, 123.5, 40), 1.0, "test", out var request));
 
-        Assert.Equal(123.5, VectorFrameSource.CreateViewRequest(request, allowIncompleteMaps: true).Bearing);
+        var view = VectorFrameSource.CreateViewRequest(request, allowIncompleteMaps: true);
+        Assert.Equal((123.5, 40), (view.Bearing, view.Pitch));
     }
 
     [Fact]

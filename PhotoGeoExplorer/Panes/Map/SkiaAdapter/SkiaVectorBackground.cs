@@ -31,7 +31,8 @@ internal sealed class SkiaVectorBackground : ISkiaMapBackground
     private long _notifiedGeneration;
     private ViewExtentRequest? _drawnRequest;
     private long _drawnGeneration = -1;
-    private double? _lastBearing;
+    private readonly SkiaPlane _plane = new();
+    private (double Bearing, double Pitch)? _lastOrientation;
     private bool _isTurning;
     private bool _disposed;
 
@@ -86,12 +87,13 @@ internal sealed class SkiaVectorBackground : ISkiaMapBackground
             canvas.Clear(OpaqueBaseColor);
         }
 
-        // 回している間は、描けた頃には向きが変わっている。画面の大きさで描くと隅が欠けるので、どの向きでも足りる大きさで描く。
+        // 回している間や傾けている間は、描けた頃には向きが変わっている。画面の大きさで描くと隅が欠けるので、広めに描く。
         // 描けた画像の反映などで同じ向きのまま描き直しになっても、操作が続いている間は大きさを保つ。
         // 操作を終えた後の描き直しで、画面の大きさの確定した画像へ入れ替わる
-        _isTurning = (_lastBearing is { } last && last != view.Bearing) || (_isTurning && zooming is not null);
-        _lastBearing = view.Bearing;
-        var requestView = _isTurning ? ViewExtentPlacement.CoverAnyBearing(view) : view;
+        var orientation = (view.Bearing, view.Pitch);
+        _isTurning = (_lastOrientation is { } last && last != orientation) || (_isTurning && zooming is not null);
+        _lastOrientation = orientation;
+        var requestView = _isTurning ? CoverWhileTurning(view, zooming) : view;
         if (!ViewExtentRequest.TryCreate(requestView, pixelDensity, VectorFrameSource.SourceKey, out var request))
         {
             return;
@@ -180,6 +182,16 @@ internal sealed class SkiaVectorBackground : ISkiaMapBackground
 
         previous?.Release();
         _paint.Dispose();
+        _plane.Dispose();
+    }
+
+    // 傾いた地図は描き直しが重い。縮尺が変わらず行き先が分かっていれば、途中の向きでなく行き先だけを描く
+    private static MapViewState CoverWhileTurning(MapViewState view, MapZooming? zooming)
+    {
+        var target = zooming?.Destination is { } destination && destination.Resolution == view.Resolution ? destination : view;
+        return view.Pitch == 0 && target.Pitch == 0
+            ? ViewExtentPlacement.CoverAnyBearing(view)
+            : ViewExtentPlacement.CoverTilted(target);
     }
 
     // 描いた画像の置き換え。UI スレッドで呼ばれ、受け取った参照はこの背景が引き継ぐ。破棄の後に届いた画像は、そのまま解放する
@@ -240,22 +252,7 @@ internal sealed class SkiaVectorBackground : ISkiaMapBackground
 
         using (lease)
         {
-            var destination = ViewExtentPlacement.ToScreenRect(imageRequest.View, view);
-            var scale = ViewExtentPlacement.ComputeScale(destination, pixelDensity, lease.Value.Width);
-            var sampling = ViewExtentPlacement.ShouldUseMipmaps(scale)
-                ? new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear)
-                : new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.None);
-            canvas.Save();
-            canvas.RotateDegrees(
-                (float)ViewExtentPlacement.RotationDegrees(imageRequest.View, view),
-                (float)((destination.Left + destination.Right) / 2),
-                (float)((destination.Top + destination.Bottom) / 2));
-            canvas.DrawImage(
-                lease.Value,
-                new SKRect((float)destination.Left, (float)destination.Top, (float)destination.Right, (float)destination.Bottom),
-                sampling,
-                _paint);
-            canvas.Restore();
+            DrawImage(canvas, view, pixelDensity, imageRequest, lease.Value);
         }
 
         lock (_gate)
@@ -263,5 +260,46 @@ internal sealed class SkiaVectorBackground : ISkiaMapBackground
             _drawnRequest = drawnFor;
             _drawnGeneration = generation;
         }
+    }
+
+    private void DrawImage(SKCanvas canvas, MapViewState view, double pixelDensity, ViewExtentRequest imageRequest, SKImage image)
+    {
+        // 傾いた地図でも、描いた視点のままなら変形は要らない
+        if (imageRequest.View != view && (imageRequest.View.Pitch != 0 || view.Pitch != 0))
+        {
+            var matrix = SkiaPlane.ToMatrix(ViewExtentPlacement.ToScreenTransform(imageRequest.View, view));
+            _plane.Draw(canvas, view, pixelDensity, target =>
+            {
+                target.Concat(matrix);
+                target.DrawImage(
+                    image,
+                    SKRect.Create((float)imageRequest.View.WidthDip, (float)imageRequest.View.HeightDip),
+                    new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.None),
+                    _paint);
+            });
+            return;
+        }
+
+        if (view.Pitch == 0)
+        {
+            _plane.Release();
+        }
+
+        var destination = ViewExtentPlacement.ToScreenRect(imageRequest.View, view);
+        var scale = ViewExtentPlacement.ComputeScale(destination, pixelDensity, image.Width);
+        var sampling = ViewExtentPlacement.ShouldUseMipmaps(scale)
+            ? new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear)
+            : new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.None);
+        canvas.Save();
+        canvas.RotateDegrees(
+            (float)ViewExtentPlacement.RotationDegrees(imageRequest.View, view),
+            (float)((destination.Left + destination.Right) / 2),
+            (float)((destination.Top + destination.Bottom) / 2));
+        canvas.DrawImage(
+            image,
+            new SKRect((float)destination.Left, (float)destination.Top, (float)destination.Right, (float)destination.Bottom),
+            sampling,
+            _paint);
+        canvas.Restore();
     }
 }

@@ -88,4 +88,32 @@ public sealed class ViewExtentPlacementTests
         Assert.Equal(800, rect.Right, 6);
         Assert.Equal(700, rect.Bottom, 6);
     }
+
+    // 描いた画像の中の点は、いまの視点で同じ地点が写る位置へ移る
+    [Theory]
+    [InlineData(0, 45)]
+    [InlineData(45, 45)]
+    [InlineData(45, 0)]
+    public void ATiltedImageIsPlacedWhereTheSameGroundIsSeen(double drawnPitch, double currentPitch)
+    {
+        var drawn = ViewExtentPlacement.CoverTilted(new MapViewState(true, 1000, 2000, 2, 800, 600, 10, drawnPitch));
+        var current = new MapViewState(true, 1100, 2050, 1.5, 800, 600, 25, currentPitch);
+        var point = new WorldPoint(1150, 1900);
+        var (imageX, imageY) = MapViewProjection.ToScreen(drawn, point);
+        var expected = MapViewProjection.ToScreen(current, point);
+
+        var (x, y, depth) = ViewExtentPlacement.ToScreenTransform(drawn, current).Map(imageX, imageY);
+
+        Assert.True(depth > 0);
+        Assert.Equal(expected.X, x, 1e-6);
+        Assert.Equal(expected.Y, y, 1e-6);
+    }
+
+    [Fact]
+    public void ATiltedCoverIsLargerThanTheScreenAroundTheSameCenter()
+    {
+        var view = new MapViewState(true, 1000, 2000, 2, 800, 600, 10, 45);
+
+        Assert.Equal(view with { WidthDip = 1040, HeightDip = 780 }, ViewExtentPlacement.CoverTilted(view));
+    }
 }

@@ -345,7 +345,26 @@ internal sealed class SkiaMapSurface : IMapSurface
         NotifyIfZoomEnded(wasZooming);
     }
 
-    public void TurnTo(double bearing)
+    public void TurnTo(double bearing) => Animate(() => _motion.StartTurn(bearing));
+
+    public void TiltBy(double degrees) => Animate(() => _motion.StartTilt((_motion.TransitionTarget?.Pitch ?? View.Pitch) + degrees));
+
+    public void ResetOrientation() => Animate(_motion.StartReset);
+
+    public void ApplyOrbit(double turnDegrees, double tiltDegrees)
+    {
+        if (_panSuspended || !_viewport.View.HasSize)
+        {
+            return;
+        }
+
+        StopMotion();
+        _turning = true;
+        var view = _viewport.View;
+        _viewport.SetOrientation(view.Bearing + turnDegrees, view.Pitch + tiltDegrees);
+    }
+
+    private void Animate(Func<bool> start)
     {
         if (_panSuspended)
         {
@@ -353,7 +372,7 @@ internal sealed class SkiaMapSurface : IMapSurface
         }
 
         var wasZooming = Zooming is not null;
-        if (_motion.StartTurn(bearing))
+        if (start())
         {
             AnimationStarted?.Invoke(this, EventArgs.Empty);
         }

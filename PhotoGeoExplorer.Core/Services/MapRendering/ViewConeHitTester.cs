@@ -21,8 +21,10 @@ internal static class ViewConeHitTester
         }
 
         var (x, y) = MapViewProjection.ToScreen(view, position);
-        var dx = screenX - x;
-        var dy = screenY - y;
+        // 描画と同じだけ、傾いた地面に寝かせてつぶす
+        var (shear, scaleY) = MapViewProjection.GroundTiltAt(view, x, y);
+        var dy = (screenY - y) / scaleY;
+        var dx = screenX - x - (shear * dy);
         if ((dx * dx) + (dy * dy) > Radius * Radius)
         {
             return false;

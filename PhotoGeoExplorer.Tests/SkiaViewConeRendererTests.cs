@@ -112,4 +112,29 @@ public sealed class SkiaViewConeRendererTests
         Assert.NotEqual(SKColors.White, bitmap.GetPixel(150, 100));
         Assert.Equal(SKColors.White, bitmap.GetPixel(200, 150));
     }
+
+    // 描いた所と押せる所が、傾けて回した地図の中心から外れた位置でも一致する
+    [Fact]
+    public void TheConeOnATiltedMapIsDrawnWhereItIsHit()
+    {
+        var direction = new ShotDirection(70, ShotDirectionReference.TrueNorth, 60);
+        var marker = CreateMarker(direction);
+        var view = View with { CenterX = -60, CenterY = 70, Bearing = 25, Pitch = 45 };
+        using var bitmap = Paint(marker, view);
+        var hits = 0;
+        var mismatches = 0;
+        for (var y = 0; y < 300; y += 3)
+        {
+            for (var x = 0; x < 300; x += 3)
+            {
+                var hit = ViewConeHitTester.Contains(view, new GeoPoint(0, 0), direction, x + 0.5, y + 0.5);
+                hits += hit ? 1 : 0;
+                mismatches += hit != (bitmap.GetPixel(x, y) != SKColors.White) ? 1 : 0;
+            }
+        }
+
+        // 縁取りの幅の分だけは食い違う
+        Assert.InRange(hits, 100, 1000);
+        Assert.InRange(mismatches, 0, hits / 5);
+    }
 }

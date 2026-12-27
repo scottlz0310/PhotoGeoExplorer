@@ -443,4 +443,43 @@ public sealed class SkiaRasterBackgroundTests
 
         Assert.All(bitmap.Pixels, pixel => Assert.Equal(SKColors.Red, pixel));
     }
+
+    // 見下ろす地図でも、画面の隅・タイルの継ぎ目・並列に描く帯の境目に、下地が見えない。
+    // 欠けるかどうかは視点と帯の数（CPU の数）で変わり、欠ける視点は 100 に数個なので、多くの視点で確かめる
+    [Fact]
+    public void ATiltedMapHasNoGaps()
+    {
+        var red = SolidPng(SKColors.Red);
+        double[] densities = [1.0, 1.25, 1.5, 2.0];
+        double[] pitches = [5, 15, 30, 45];
+        for (var i = 0; i < 160; i++)
+        {
+            using var background = CreateImmediate(_ => red);
+            var view = new MapViewState(
+                true, 1234 + (i * 5381), 5678 - (i * 7919), WebMercator.ZoomZeroResolution / (32 + (i % 32)), 500, 300, i % 3 == 0 ? 0 : i * 37 % 360, pitches[i % 4]);
+            var density = densities[i / 4 % 4];
+            using var first = Render(background, view, density);
+            using var bitmap = Render(background, view, density);
+
+            var gaps = bitmap.Pixels.Count(static pixel => pixel != SKColors.Red);
+            Assert.True(gaps == 0, $"{gaps} px: {view}, {density}");
+        }
+    }
+
+    // 階層 1 の 4 枚の境目は、傾けても中心を通り、左右の境目は投影どおりの位置に出る
+    [Fact]
+    public void TheTilesTiltWithTheMap()
+    {
+        SKColor[] colors = [new(0xFFFF0000), new(0xFF00FF00), new(0xFF0000FF), new(0xFFFFFF00)];
+        using var background = CreateImmediate(key => SolidPng(colors[(key.Y * 2) + key.X]));
+        var view = new MapViewState(true, 0, 0, WebMercator.ZoomZeroResolution / 2, 200, 200, 30, 45);
+        using var first = Render(background, view, 1.0);
+        using var bitmap = Render(background, view, 1.0);
+
+        foreach (var (east, north, color) in new[] { (-40, 40, 0), (40, 40, 1), (-40, -40, 2), (40, -40, 3) })
+        {
+            var (x, y) = MapViewProjection.ToScreen(view, new WorldPoint(east * view.Resolution, north * view.Resolution));
+            Assert.Equal(colors[color], bitmap.GetPixel((int)x, (int)y));
+        }
+    }
 }

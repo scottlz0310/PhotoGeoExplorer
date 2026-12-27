@@ -126,6 +126,50 @@ public sealed class SkiaVectorBackgroundTests
         Assert.Equal((Size, Size, 90.0), (settled.PixelWidth, settled.PixelHeight, settled.Bearing));
     }
 
+    // 傾いた地図の描き直しは重いので、行き先が分かっていれば、途中の向きは描かずに行き先だけを広めに描く
+    [Fact]
+    public async Task WhileTiltingOnlyTheDestinationIsDrawnAndTheOldImageIsTilted()
+    {
+        using var renderer = new FakeRenderer();
+        using var background = Create(renderer);
+        var invalidated = new SemaphoreSlim(0);
+        background.Invalidated += (_, _) => invalidated.Release();
+        using (Render(background, View()))
+        {
+        }
+
+        await renderer.NextRequestAsync().ConfigureAwait(true);
+        Assert.True(await invalidated.WaitAsync(Timeout).ConfigureAwait(true));
+        var destination = View() with { Pitch = 45 };
+        using (var tilting = Render(background, View() with { Pitch = 20 }, zooming: new MapZooming(destination)))
+        {
+            // 真上から描いた画像を奥へ倒すと、上の隅は画像が足りず、下地が見える
+            Assert.Equal(Drawn, tilting.GetPixel(Size / 2, Size / 2));
+            Assert.Equal(SKColors.White, tilting.GetPixel(1, 1));
+        }
+
+        var request = await renderer.NextRequestAsync().ConfigureAwait(true);
+        Assert.Equal((130, 130, 45.0), (request.PixelWidth, request.PixelHeight, request.Pitch));
+        Assert.True(await invalidated.WaitAsync(Timeout).ConfigureAwait(true));
+
+        using (var tilting = Render(background, View() with { Pitch = 40 }, zooming: new MapZooming(destination)))
+        {
+            Assert.All(tilting.Pixels, pixel => Assert.Equal(Drawn, pixel));
+        }
+
+        // 止まった後の描き直しで、画面の大きさの画像へ入れ替わる
+        using (Render(background, destination))
+        {
+        }
+
+        Assert.Equal(2, renderer.CallCount);
+        using (Render(background, destination))
+        {
+        }
+
+        Assert.Equal(Size, (await renderer.NextRequestAsync().ConfigureAwait(true)).PixelWidth);
+    }
+
     // 回転の途中で、描けた画像の反映などのために同じ向きのまま描き直しても、画面の大きさへ戻さない。戻すと、続きを回したときに隅が欠ける
     [Fact]
     public async Task RedrawingAtTheSameBearingKeepsTheCoveringSizeUntilTheOperationEnds()

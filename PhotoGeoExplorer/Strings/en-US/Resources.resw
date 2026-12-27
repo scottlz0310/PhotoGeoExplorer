@@ -457,10 +457,34 @@
     <value>Map</value>
   </data>
   <data name="MapCompassButton.ToolTipService.ToolTip" xml:space="preserve">
-    <value>Turn the map back to north up</value>
+    <value>Return to north up, seen from above</value>
   </data>
   <data name="MapCompassButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Turn the map back to north up</value>
+    <value>Return to north up, seen from above</value>
+  </data>
+  <data name="MapTiltUpButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Tilt the map to see farther (Shift + Up)</value>
+  </data>
+  <data name="MapTiltUpButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Tilt the map to see farther (Shift + Up)</value>
+  </data>
+  <data name="MapTiltDownButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Tilt the map back (Shift + Down)</value>
+  </data>
+  <data name="MapTiltDownButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Tilt the map back (Shift + Down)</value>
+  </data>
+  <data name="MapTurnLeftButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Turn the view left (Shift + Left)</value>
+  </data>
+  <data name="MapTurnLeftButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Turn the view left (Shift + Left)</value>
+  </data>
+  <data name="MapTurnRightButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Turn the view right (Shift + Right)</value>
+  </data>
+  <data name="MapTurnRightButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Turn the view right (Shift + Right)</value>
   </data>
   <data name="MapShotDirection.DirectionUp" xml:space="preserve">
     <value>Turn the map so the shooting direction is up</value>

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using PhotoGeoExplorer.Models;
@@ -26,9 +27,13 @@ internal sealed class SkiaRasterBackground : ISkiaMapBackground
     // 失敗したタイルを再び取得するまでの待ち。通信の障害の間、同じタイルへ要求を繰り返さない
     private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(30);
 
+    // 傾いた地図で、隣のタイルと重ねる幅（地面の上の物理ピクセル）
+    private const double TiltedTileOverlapPixels = 0.25;
+
     private readonly RasterTilePlanner _planner;
     private readonly TileImageStore<SKImage> _store;
     private readonly SKPaint _paint = new() { IsAntialias = false };
+    private readonly SkiaPlane _plane = new();
     private readonly SKSamplingOptions _sampling = new(SKFilterMode.Linear, SKMipmapMode.None);
     private IDisposable? _owned;
     private MapViewState _lastView;
@@ -124,17 +129,32 @@ internal sealed class SkiaRasterBackground : ISkiaMapBackground
 
         NotifyBusyIfChanged();
 
-        canvas.Save();
-        canvas.RotateDegrees((float)-view.Bearing, (float)(view.WidthDip / 2), (float)(view.HeightDip / 2));
+        var tiles = new List<(SKImage Image, SKRect Source, SKRect Destination)>(plan.Draws.Count);
         foreach (var draw in plan.Draws)
         {
             if (_store.TryGet(draw.Source, out var image))
             {
-                canvas.DrawImage(image, ToRect(draw.SourceRect), SnapToPixels(draw.Destination, pixelDensity), _sampling, _paint);
+                tiles.Add((image, ToRect(draw.SourceRect), SnapToPixels(draw.Destination, pixelDensity)));
             }
         }
 
-        canvas.Restore();
+        // タイルの置き先は、北を上にして真上から見た表示面の位置
+        var matrix = SkiaPlane.ToMatrix(
+            MapViewProjection.GroundToScreen(view) * PlaneTransform.Translation(-view.WidthDip / 2, -view.HeightDip / 2));
+        if (view.Pitch == 0)
+        {
+            _plane.Release();
+            DrawTiles(canvas, matrix, tiles);
+        }
+        else
+        {
+            var overlap = (float)(TiltedTileOverlapPixels / pixelDensity);
+
+            // 遠近をつけると、隣のタイルと共有する辺でも、タイルごとの丸めの差で下地が見えることがある。見て分からない幅だけ重ねる
+            var overlapping = tiles.ConvertAll(tile => tile with { Destination = SKRect.Inflate(tile.Destination, overlap, overlap) });
+            _plane.Draw(canvas, view, pixelDensity, target => DrawTiles(target, matrix, overlapping));
+        }
+
         _lastPlanComplete = plan.IsComplete;
         _store.Trim();
     }
@@ -161,6 +181,7 @@ internal sealed class SkiaRasterBackground : ISkiaMapBackground
         _store.Dispose();
         DisposeOwnedWhenIdle();
         _paint.Dispose();
+        _plane.Dispose();
     }
 
     private void OnFetchCompletedAfterDispose(object? sender, EventArgs e) => DisposeOwnedWhenIdle();
@@ -172,6 +193,18 @@ internal sealed class SkiaRasterBackground : ISkiaMapBackground
         {
             Interlocked.Exchange(ref _owned, null)?.Dispose();
         }
+    }
+
+    private void DrawTiles(SKCanvas canvas, SKMatrix matrix, List<(SKImage Image, SKRect Source, SKRect Destination)> tiles)
+    {
+        canvas.Save();
+        canvas.Concat(matrix);
+        foreach (var (image, source, destination) in tiles)
+        {
+            canvas.DrawImage(image, source, destination, _sampling, _paint);
+        }
+
+        canvas.Restore();
     }
 
     private bool HasTile(TileKey key) => _store.TryGet(key, out _);

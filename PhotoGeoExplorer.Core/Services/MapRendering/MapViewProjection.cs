@@ -111,6 +111,41 @@ internal static class MapViewProjection
                 -far * ((pitchCos / halfHeightDip) - depthPerDip)));
     }
 
+    /// <summary>
+    /// 地面の位置（中心から東・南への距離。論理ピクセル）を、表示面上の位置（論理ピクセル）へ移す変換。<see cref="ToScreen(MapViewState, WorldPoint)"/> と同じ投影。
+    /// </summary>
+    internal static PlaneTransform GroundToScreen(MapViewState view)
+    {
+        var (sin, cos) = SinCos(view.Bearing);
+        var (pitchSin, pitchCos) = SinCos(view.Pitch);
+        var depthPerDip = view.Pitch == 0 ? 0 : pitchSin / CameraDistance(view);
+        var centerX = view.WidthDip / 2;
+        var centerY = view.HeightDip / 2;
+        var depthEast = depthPerDip * sin;
+        var depthSouth = -depthPerDip * cos;
+        return new PlaneTransform(
+            cos + (centerX * depthEast), sin + (centerX * depthSouth), centerX,
+            (-sin * pitchCos) + (centerY * depthEast), (cos * pitchCos) + (centerY * depthSouth), centerY,
+            depthEast, depthSouth, 1);
+    }
+
+    /// <summary>
+    /// 表示面上の位置に、地面に寝かせた図形を一定の大きさで置くときの、つぶれ方。図形の画面での奥行き（下が正）の 1 が、横へ <c>Shear</c>・縦へ <c>ScaleY</c> 動く。
+    /// </summary>
+    internal static (double Shear, double ScaleY) GroundTiltAt(MapViewState view, double screenX, double screenY)
+    {
+        if (view.Pitch == 0)
+        {
+            return (0, 1);
+        }
+
+        var (pitchSin, pitchCos) = SinCos(view.Pitch);
+        var depthPerDip = pitchSin / CameraDistance(view);
+        // 奥行きは、画面の上ほど大きい（中心が 1）
+        var depth = pitchCos / (pitchCos + ((screenY - (view.HeightDip / 2)) * depthPerDip));
+        return ((screenX - (view.WidthDip / 2)) * depthPerDip, pitchCos / depth);
+    }
+
     /// <summary>表示面上の位置に写る地面の、中心から東と南への距離（論理ピクセル）。</summary>
     internal static (double East, double South) ToGroundOffset(MapViewState view, double screenX, double screenY)
     {

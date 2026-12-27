@@ -224,4 +224,49 @@ public sealed class MapViewProjectionTests
         public Task<byte[]?> GetTileAsync(int z, int x, int y, TileFetchSession? session, CancellationToken cancellationToken = default)
             => Task.FromResult<byte[]?>(Tile);
     }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(200, 0)]
+    [InlineData(0, 45)]
+    [InlineData(200, 30)]
+    public void TheGroundTransformIsTheSameProjectionAsToScreen(double bearing, double pitch)
+    {
+        var view = View(bearing, pitch);
+        var transform = MapViewProjection.GroundToScreen(view);
+        foreach (var (east, south) in new[] { (0.0, 0.0), (150.0, -200.0), (-80.0, 120.0) })
+        {
+            var expected = MapViewProjection.ToScreen(view, new WorldPoint(1000 + (east * 2), 2000 - (south * 2)));
+            var (x, y, depth) = transform.Map(east, south);
+            Assert.True(depth > 0);
+            Assert.Equal(expected.X, x, Epsilon);
+            Assert.Equal(expected.Y, y, Epsilon);
+
+            var (backEast, backSouth, _) = transform.Invert().Map(x, y);
+            Assert.Equal(east, backEast, Epsilon);
+            Assert.Equal(south, backSouth, Epsilon);
+        }
+    }
+
+    // その位置の地面に小さな十字を置いて投影した向きと、つぶれ方が一致する
+    [Theory]
+    [InlineData(400, 300)]
+    [InlineData(100, 50)]
+    [InlineData(700, 580)]
+    public void TheGroundTiltIsTheSlopeOfTheProjectionAtThePosition(double x, double y)
+    {
+        var view = View(0, 45);
+        var ground = MapViewProjection.GroundToScreen(view);
+        var (east, south, _) = ground.Invert().Map(x, y);
+        const double Step = 1e-4;
+        var right = ground.Map(east + Step, south);
+        var down = ground.Map(east, south + Step);
+        var unit = right.X - x;
+
+        var (shear, scaleY) = MapViewProjection.GroundTiltAt(view, x, y);
+
+        Assert.Equal((down.X - x) / unit, shear, 1e-3);
+        Assert.Equal((down.Y - y) / unit, scaleY, 1e-3);
+        Assert.Equal((0, 1), MapViewProjection.GroundTiltAt(View(77), x, y));
+    }
 }

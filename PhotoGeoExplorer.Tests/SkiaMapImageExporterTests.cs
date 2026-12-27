@@ -64,6 +64,26 @@ public sealed class SkiaMapImageExporterTests : IAsyncLifetime
         Assert.Equal(TileColor, bitmap.GetPixel(width - 2, 1));
     }
 
+    // 傾けた地図の保存でも、タイルの継ぎ目に下地が見えない。道路を重ねる背景では、下の航空写真を確かめる
+    [Theory]
+    [InlineData(MapTileSourceType.EsriWorldImagery)]
+    [InlineData(MapTileSourceType.EsriWorldImageryRoads)]
+    internal async Task RenderPngAsyncLeavesNoGapsInATiltedMap(MapTileSourceType sourceType)
+    {
+        using var handler = new TileHandler(_ => HttpStatusCode.OK);
+        using var exporter = CreateExporter(handler, new SolidVectorRenderer(SKColors.Transparent));
+        for (var i = 0; i < 40; i++)
+        {
+            var request = Request(sourceType, zoom: 13 + (i / 40.0), density: i % 2 == 0 ? 1.0 : 1.5) with { Bearing = i % 2 == 0 ? 0 : i * 37 % 360, Pitch = 45 };
+
+            using var bitmap = await RenderAsync(exporter, request).ConfigureAwait(true);
+
+            // 下端の帰属表示にかかる行を除く
+            var gaps = bitmap.Pixels.Take(bitmap.Width * (bitmap.Height - 80)).Count(static pixel => pixel != TileColor);
+            Assert.True(gaps == 0, $"{gaps} px: {i}, {request}");
+        }
+    }
+
     // 出典が切れる大きさは作らない。示した最小の大きさなら作れる
     [Theory]
     [InlineData(MapTileSourceType.OpenStreetMap, 1.0)]
