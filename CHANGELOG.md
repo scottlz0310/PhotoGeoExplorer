@@ -12,6 +12,10 @@
 - 背景地図の切り替えを、`MapPaneViewModel` から `MapBackgroundViewModel` へ分けた (#546)。
 - 選択された写真の地図への反映を、`MapPaneViewModel` から `MapSelectionPresenter` へ分けた (#546)。
 
+### Fixed
+
+- 地図画像の保存先を選ぶ画面が、前回の保存先や表示中のフォルダーではなく、以前に使った無関係なフォルダーで開くことがある問題を修正した (#550)。
+
 ## [2.3.0] - 2026-12-27
 
 ### Added

@@ -182,7 +182,8 @@ internal sealed class DialogService : IDialogService
             SettingsIdentifier = MapImageSavePickerOptions.SettingsIdentifier,
             SuggestedFileName = options.SuggestedFileName,
             // SettingsIdentifier では前回の場所が復元されないため、呼び出し側が実行中の前回保存先を含めて初期位置を決める。
-            SuggestedStartFolder = options.SuggestedStartFolder,
+            // SuggestedStartFolder は、保存の画面で一度でも場所を選ぶと無視されるため使わない (#550)
+            SuggestedFolder = options.SuggestedFolder,
             SuggestedStartLocation = AppSdkPickerLocationId.PicturesLibrary
         };
         picker.FileTypeChoices.Add(

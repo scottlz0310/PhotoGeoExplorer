@@ -28,7 +28,7 @@ public sealed class MapImageSavePickerOptionsTests
             _ => sourceFolderExists,
             () => @"C:\Pictures");
 
-        Assert.Equal(expected, options.SuggestedStartFolder);
+        Assert.Equal(expected, options.SuggestedFolder);
         Assert.Equal("map.png", options.SuggestedFileName);
     }
 
