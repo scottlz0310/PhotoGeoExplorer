@@ -196,7 +196,7 @@ internal sealed class SettingsCoordinator : ISettingsCoordinator
         sourceType = MapBackgroundCatalog.ResolveSource(sourceType, JapanMapSourcesEnabled);
         var changed = _mapTileSource != sourceType;
         _mapTileSource = sourceType;
-        _mapPaneViewModel.SwitchTileSource(sourceType);
+        _mapPaneViewModel.Background.SwitchTileSource(sourceType);
         UpdateShellSettingsState();
 
         if (changed && !_isApplyingSettings)
@@ -207,7 +207,7 @@ internal sealed class SettingsCoordinator : ISettingsCoordinator
 
     public void RefreshMapBackground()
     {
-        _mapPaneViewModel.SwitchTileSource(_mapTileSource);
+        _mapPaneViewModel.Background.SwitchTileSource(_mapTileSource);
     }
 
     public void ChangePaneLayout(PaneLayoutPreset preset, PaneViewType region1View, PaneViewType region2View, PaneViewType region3View)
@@ -299,7 +299,7 @@ internal sealed class SettingsCoordinator : ISettingsCoordinator
         var savedTileSource = MapBackgroundCatalog.ResolveSource(settings.MapTileSource, JapanMapSourcesEnabled);
         if (savedTileSource != _mapTileSource)
         {
-            _mapPaneViewModel.SwitchTileSource(savedTileSource);
+            _mapPaneViewModel.Background.SwitchTileSource(savedTileSource);
             _mapTileSource = savedTileSource;
         }
 

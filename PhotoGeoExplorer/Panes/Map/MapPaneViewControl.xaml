@@ -324,11 +324,11 @@
                 HorizontalAlignment="Left"
                 VerticalAlignment="Top"
                 Background="{ThemeResource SystemFillColorCautionBackgroundBrush}"
-                Visibility="{Binding BackgroundNoticeVisibility, Mode=OneWay}"
+                Visibility="{Binding Background.NoticeVisibility, Mode=OneWay}"
                 AutomationProperties.AutomationId="MapBackgroundNotice"
                 IsHitTestVisible="False">
                 <TextBlock
-                    Text="{Binding BackgroundNotice, Mode=OneWay}"
+                    Text="{Binding Background.Notice, Mode=OneWay}"
                     FontSize="12"
                     TextWrapping="Wrap" />
             </Border>

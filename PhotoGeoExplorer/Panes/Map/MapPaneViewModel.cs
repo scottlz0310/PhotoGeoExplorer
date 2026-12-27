@@ -30,12 +30,7 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
     private readonly MapBackgroundRequestResolver _backgroundRequestResolver;
     private readonly IUiDispatcher _uiDispatcher;
     private double _pixelDensity = 1.0;
-    private int _backgroundGeneration;
-    private string _backgroundNotice = string.Empty;
-    private IMapBackground? _background;
-    private MapBackgroundRequest? _displayedBackgroundRequest;
     private IMapSurface? _surface;
-    private MapTileSourceType _currentTileSource = AppSettings.DefaultMapTileSource;
     private int _mapDefaultZoomLevel = MapZoomLevelCatalog.Default;
     private CancellationTokenSource? _mapUpdateCts;
     private int _selectionGeneration;
@@ -76,6 +71,9 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
         ImageSave = new MapImageSaveViewModel(
             mapImageService, _workspaceState, () => IsMapInitialized, CreateExportSource, _service.CreateImageExporter);
         _uiDispatcher = uiDispatcher ?? new UiDispatcher();
+        Background = new MapBackgroundViewModel(
+            _service, _backgroundRequestResolver, _viewController, _uiDispatcher, () => IsMapInitialized ? _surface : null);
+        Background.Switched += (_, _) => UpdateStatusPanelMargin();
         ZoomIndicator = new MapZoomIndicatorViewModel(_viewController, LocationInfo.DisplaySettings, _uiDispatcher);
         Compass = new MapCompassViewModel(_viewController, _uiDispatcher, () => Surface);
         ShotDirection = new MapShotDirectionViewModel(_viewController, _uiDispatcher, () => Surface);
@@ -125,47 +123,9 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
     public MapStatusViewModel Status { get; } = new();
 
     /// <summary>
-    /// 現在のタイルソース
+    /// 背景地図の切り替えと状態
     /// </summary>
-    public MapTileSourceType CurrentTileSource
-    {
-        get => _currentTileSource;
-        private set => SetProperty(ref _currentTileSource, value);
-    }
-
-    /// <summary>
-    /// 背景地図についての注意書き（トークン未設定で代替表示中、認証エラーなど）。なければ空
-    /// </summary>
-    public string BackgroundNotice
-    {
-        get => _backgroundNotice;
-        private set
-        {
-            if (SetProperty(ref _backgroundNotice, value))
-            {
-                OnPropertyChanged(nameof(BackgroundNoticeVisibility));
-            }
-        }
-    }
-
-    public Visibility BackgroundNoticeVisibility => string.IsNullOrEmpty(_backgroundNotice)
-        ? Visibility.Collapsed
-        : Visibility.Visible;
-
-    /// <summary>
-    /// 地図に表示中の帰属表示の文言
-    /// </summary>
-    internal string AttributionText => _background?.AttributionText ?? string.Empty;
-
-    /// <summary>
-    /// 背景が読み込み・描画の待機中かどうか。待機中は地図画像を保存できない
-    /// </summary>
-    internal bool IsBackgroundBusy => _background?.IsBusy == true;
-
-    /// <summary>
-    /// <see cref="IsBackgroundBusy"/> が変化したとき。任意のスレッドから呼ばれる
-    /// </summary>
-    internal event EventHandler? BackgroundBusyChanged;
+    public MapBackgroundViewModel Background { get; }
 
     /// <summary>
     /// 描画エンジンに依存しない地図の表示状態の参照・操作契約（#362 / #363 / #364）
@@ -264,14 +224,7 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
         ShotDirection.Dispose();
         _areaBoundaryOverlay.Detach();
 
-        var existingBackground = Interlocked.Exchange(ref _background, null);
-        if (existingBackground is not null)
-        {
-            existingBackground.BusyChanged -= OnBackgroundBusyChanged;
-            existingBackground.FrameRendered -= OnBackgroundFrameRendered;
-            existingBackground.Dispose();
-        }
-
+        Background.Release();
         _viewController.Detach();
         var surface = _surface;
         Surface = null;
@@ -282,7 +235,7 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
     private MapImageExportSource CreateExportSource()
     {
         var surface = _surface ?? throw new InvalidOperationException("The map surface is not initialized.");
-        var background = _displayedBackgroundRequest
+        var background = Background.DisplayedRequest
             ?? throw new InvalidOperationException("The map background is not initialized.");
         return new MapImageExportSource(
             _backgroundRequestResolver.CreateChoices(background, IsJapanMapSourcesEnabled()),
@@ -439,66 +392,6 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
     }
 
     /// <summary>
-    /// タイルソースを切り替える
-    /// </summary>
-    public void SwitchTileSource(MapTileSourceType newSource)
-    {
-        if (_surface is null || !IsMapInitialized)
-        {
-            // 地図の初期化前は、最初の描画に使う背景として記録するだけにする。
-            // 既定の背景で先に通信を始めないよう、設定は地図の初期化より先に読む（MainWindow）。
-            CurrentTileSource = newSource;
-            return;
-        }
-
-        try
-        {
-            var background = CreateBackgroundRequest(newSource, out var notice);
-            var newBackground = _service.CreateBackground(background);
-            var oldBackground = SwapBackground(newBackground);
-            _surface.ReplaceBackground(newBackground);
-            oldBackground?.Dispose();
-            _displayedBackgroundRequest = background;
-            CurrentTileSource = newSource;
-            BackgroundNotice = notice;
-            UpdateStatusPanelMargin();
-            _viewController.UpdateTileSource(newSource, background.SourceType, newBackground.AttributionText, newBackground.IsBusy);
-
-            AppLog.Info($"Switched map tile source to {newSource} (displaying {background.SourceType})");
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException)
-        {
-            AppLog.Error("Map tile switch failed.", ex);
-        }
-    }
-
-    // 新しい背景を先に作ってから差し替える。作成に失敗しても、表示中の背景は変わらない。
-    // 通知の購読は、新しい背景を地図へ載せる（描画を始める）前に付け替える。古い背景は、表示面が外したあとに呼び出し側が破棄する
-    private IMapBackground? SwapBackground(IMapBackground newBackground)
-    {
-        var oldBackground = Volatile.Read(ref _background);
-        if (oldBackground is not null)
-        {
-            oldBackground.BusyChanged -= OnBackgroundBusyChanged;
-            oldBackground.FrameRendered -= OnBackgroundFrameRendered;
-        }
-
-        newBackground.BusyChanged += OnBackgroundBusyChanged;
-        newBackground.FrameRendered += OnBackgroundFrameRendered;
-        Volatile.Write(ref _background, newBackground);
-        return oldBackground;
-    }
-
-    private void OnBackgroundBusyChanged(object? sender, EventArgs e)
-    {
-        _viewController.UpdateBusy(IsBackgroundBusy);
-        BackgroundBusyChanged?.Invoke(this, EventArgs.Empty);
-    }
-
-    private void OnBackgroundFrameRendered(object? sender, EventArgs e)
-        => _viewController.NotifyFrameRendered();
-
-    /// <summary>
     /// マーカーの写真へ移り、吹き出しに出す内容を返す。マーカーの写真は一覧を作った時点のもので、寸法を持たない。
     /// 寸法は一覧の項目へあとから入るため、解像度はそちらから取る
     /// </summary>
@@ -576,24 +469,21 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
             return;
         }
 
-        var background = CreateBackgroundRequest(_currentTileSource, out var notice);
+        var background = Background.CreateRequest(Background.CurrentTileSource, out var notice);
         var (mapBackground, surface) = _service.InitializeMap(background);
 
         _viewController.Attach(
             surface,
-            _currentTileSource,
+            Background.CurrentTileSource,
             background.SourceType,
             mapBackground.AttributionText,
             GetPixelDensity(),
             mapBackground.IsBusy,
             HideStatusOnUiThread,
             InvokeOnUiThreadAsync);
-        SwapBackground(mapBackground);
         surface.PixelDensity = GetPixelDensity();
         surface.ShowsViewCones = LocationInfo.DisplaySettings.ShowShotDirection;
-        surface.ReplaceBackground(mapBackground);
-        _displayedBackgroundRequest = background;
-        BackgroundNotice = notice;
+        Background.Display(surface, mapBackground, Background.CurrentTileSource, background, notice);
         _areaBoundaryOverlay.Attach(surface);
         UpdateStatusPanelMargin();
 
@@ -605,21 +495,10 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
 
     private void UpdateStatusPanelMargin()
     {
-        if (_displayedBackgroundRequest is { } displayed)
+        if (Background.DisplayedRequest is { } displayed)
         {
             Status.AvoidAttribution(displayed.SourceType, _areaBoundaryOverlay.IsVisible);
         }
-    }
-
-    // 代替の背景で表示するときも、保存済みの設定値（CurrentTileSource）は書き換えない
-    private MapBackgroundRequest CreateBackgroundRequest(MapTileSourceType requested, out string notice)
-    {
-        var generation = ++_backgroundGeneration;
-        return _backgroundRequestResolver.Resolve(
-            requested,
-            () => OnMapboxAuthenticationFailed(generation),
-            _uiDispatcher.TryEnqueue,
-            out notice);
     }
 
     private double GetPixelDensity() => Volatile.Read(ref _pixelDensity);
@@ -655,26 +534,6 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
     {
         cancellationToken.ThrowIfCancellationRequested();
         return _uiDispatcher.RunAsync(action).WaitAsync(cancellationToken);
-    }
-
-    // タイル取得スレッドから呼ばれる。切り替え済みの古い背景からの通知は捨てる。
-    private void OnMapboxAuthenticationFailed(int generation)
-    {
-        void Apply()
-        {
-            if (generation == _backgroundGeneration)
-            {
-                BackgroundNotice = LocalizationService.GetString("MapStatus.MapboxAuthFailed");
-            }
-        }
-
-        if (!_uiDispatcher.IsAvailable)
-        {
-            Apply();
-            return;
-        }
-
-        _ = _uiDispatcher.TryEnqueue(Apply);
     }
 
     private static bool TryGetValidLocation(PhotoMetadata metadata, out double latitude, out double longitude)
