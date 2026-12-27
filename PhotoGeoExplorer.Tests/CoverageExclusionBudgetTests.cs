@@ -40,7 +40,7 @@ public class CoverageExclusionBudgetTests
         ["PhotoGeoExplorer/Panes/FileBrowser/FileBrowserPaneView.xaml.cs"] = new(510, 68), // 501・66 から: 空の一覧へのフォーカスと、項目が入ったときの移し替え。フォーカスの読み取りと移動は実際の部品でしかできない。空かどうかの判断は ViewModel にある（#529）
         ["PhotoGeoExplorer/Panes/FileBrowser/WrapRowPanel.cs"] = new(63, 13),
         ["PhotoGeoExplorer/Panes/Map/MapImageExportDialog.xaml.cs"] = new(92, 4),
-        ["PhotoGeoExplorer/Panes/Map/MapPaneViewControl.xaml.cs"] = new(564, 71),
+        ["PhotoGeoExplorer/Panes/Map/MapPaneViewControl.xaml.cs"] = new(563, 71),
         ["PhotoGeoExplorer/Panes/Map/PriorityCollapsePanel.cs"] = new(105, 11),
         ["PhotoGeoExplorer/Panes/Places/PlacesPaneView.xaml.cs"] = new(15, 2),
         ["PhotoGeoExplorer/Panes/Preview/PreviewPaneViewControl.xaml.cs"] = new(95, 4),

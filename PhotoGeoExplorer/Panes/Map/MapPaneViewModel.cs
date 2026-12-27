@@ -46,11 +46,6 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
     private bool _hasValidMapViewport;
     private bool _isMapTileLoading;
     private bool _isMapImageSaving;
-    private string _statusTitle = string.Empty;
-    private string _statusDetail = string.Empty;
-    private Symbol _statusIcon = Symbol.Map;
-    private Visibility _statusVisibility = Visibility.Collapsed;
-    private Thickness _statusPanelMargin = CreateStatusPanelMargin(MapBackgroundCatalog.Default.Type);
 
     public MapPaneViewModel()
         : this(new MapPaneService(), new WorkspaceState(), new MapImageService())
@@ -148,49 +143,9 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
         && !IsMapImageSaving;
 
     /// <summary>
-    /// ステータスメッセージのタイトル
+    /// 地図に重ねる案内カード（写真の未選択、位置情報なし、初期化の失敗）
     /// </summary>
-    public string StatusTitle
-    {
-        get => _statusTitle;
-        private set => SetProperty(ref _statusTitle, value);
-    }
-
-    /// <summary>
-    /// ステータスメッセージの詳細
-    /// </summary>
-    public string StatusDetail
-    {
-        get => _statusDetail;
-        private set => SetProperty(ref _statusDetail, value);
-    }
-
-    /// <summary>
-    /// ステータスアイコン
-    /// </summary>
-    public Symbol StatusIcon
-    {
-        get => _statusIcon;
-        private set => SetProperty(ref _statusIcon, value);
-    }
-
-    /// <summary>
-    /// ステータスの表示状態
-    /// </summary>
-    public Visibility StatusVisibility
-    {
-        get => _statusVisibility;
-        private set => SetProperty(ref _statusVisibility, value);
-    }
-
-    /// <summary>
-    /// ステータスの案内カードの外側の余白。下側は、表示中の背景の帰属表示を避ける高さにする
-    /// </summary>
-    public Thickness StatusPanelMargin
-    {
-        get => _statusPanelMargin;
-        private set => SetProperty(ref _statusPanelMargin, value);
-    }
+    public MapStatusViewModel Status { get; } = new();
 
     /// <summary>
     /// 現在のタイルソース
@@ -312,10 +267,7 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
         catch (Exception ex)
         {
             AppLog.Error("Failed to initialize map in MapPaneViewModel.", ex);
-            ShowStatus(
-                LocalizationService.GetString("MapStatus.InitFailedTitle"),
-                LocalizationService.GetString("MapStatus.SeeLogDetail"),
-                Symbol.Map);
+            Status.ShowInitializationFailed();
             throw;
         }
     }
@@ -490,7 +442,7 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
         if (previousCts is not null)
         {
             // ConfigureAwait(false) にすると、登録済みコールバックの実行でスレッドプールへ移った後、
-            // ShowStatus / HideStatus が UI スレッド外で PropertyChanged を発火して RPC_E_WRONG_THREAD になる (#277)
+            // Status が UI スレッド外で PropertyChanged を発火して RPC_E_WRONG_THREAD になる (#277)
             await previousCts.CancelAsync().ConfigureAwait(true);
             previousCts.Dispose();
         }
@@ -504,10 +456,7 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
                 MapMarkerPresenter.ClearMarkers(surfaceAfterCancel);
             }
 
-            ShowStatus(
-                LocalizationService.GetString("MapStatus.SelectPhotoTitle"),
-                LocalizationService.GetString("MapStatus.SelectPhotoDetail"),
-                Symbol.Map);
+            Status.ShowPhotoNotSelected();
             return;
         }
 
@@ -584,10 +533,7 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
                 MapMarkerPresenter.ClearMarkers(surfaceForClear);
             }
 
-            ShowStatus(
-                LocalizationService.GetString("MapStatus.LocationMissingTitle"),
-                LocalizationService.GetString("MapStatus.LocationMissingSelectionDetail"),
-                Symbol.Map);
+            Status.ShowLocationMissing();
             return;
         }
 
@@ -600,7 +546,7 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
 
             var single = points[0];
             _markerPresenter.SetMarker(surfaceForSingle, single.Latitude, single.Longitude, single.Metadata, single.Item, _mapDefaultZoomLevel, showsViewCone: isSinglePhoto);
-            HideStatus();
+            Status.Hide();
             return;
         }
 
@@ -610,7 +556,7 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
         }
 
         _markerPresenter.SetMarkers(surfaceForMulti, points);
-        HideStatus();
+        Status.Hide();
     }
 
     /// <summary>
@@ -774,24 +720,15 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
 
         // Surface プロパティ経由で更新し、PropertyChanged を発火させる（View が地図を接続する）
         Surface = surface;
-        HideStatus();
+        Status.Hide();
         AppLog.Info($"Map initialized in MapPaneViewModel (displaying {background.SourceType})");
-    }
-
-    // 引数は、実際に表示する背景（トークンがない Mapbox の代わりの背景を含む）
-    private static Thickness CreateStatusPanelMargin(MapTileSourceType displayedSource, bool showsAreaBoundaries = false)
-    {
-        const double margin = 8;
-        var descriptor = MapBackgroundCatalog.Get(displayedSource);
-        var bottom = MapAttributionLayout.GetReservedHeight(showsAreaBoundaries ? descriptor.WithAreaBoundaries() : descriptor);
-        return new Thickness(margin, margin, margin, bottom);
     }
 
     private void UpdateStatusPanelMargin()
     {
         if (_displayedBackgroundRequest is { } displayed)
         {
-            StatusPanelMargin = CreateStatusPanelMargin(displayed.SourceType, _areaBoundaryOverlay.IsVisible);
+            Status.AvoidAttribution(displayed.SourceType, _areaBoundaryOverlay.IsVisible);
         }
     }
 
@@ -829,9 +766,9 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
 
     private void HideStatusOnUiThread()
     {
-        if (!_uiDispatcher.TryEnqueue(HideStatus))
+        if (!_uiDispatcher.TryEnqueue(Status.Hide))
         {
-            HideStatus();
+            Status.Hide();
         }
     }
 
@@ -875,18 +812,5 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
         latitude = lat;
         longitude = lon;
         return true;
-    }
-
-    private void ShowStatus(string title, string detail, Symbol icon)
-    {
-        StatusTitle = title;
-        StatusDetail = detail;
-        StatusIcon = icon;
-        StatusVisibility = Visibility.Visible;
-    }
-
-    private void HideStatus()
-    {
-        StatusVisibility = Visibility.Collapsed;
     }
 }

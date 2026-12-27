@@ -473,7 +473,7 @@
                 IsHitTestVisible="False" />
             <!-- 案内カードは帰属表示より上に置き、収まらない大きさの地図では縮める -->
             <Viewbox
-                Margin="{Binding StatusPanelMargin, Mode=OneWay}"
+                Margin="{Binding Status.PanelMargin, Mode=OneWay}"
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center"
                 StretchDirection="DownOnly"

@@ -7,6 +7,7 @@
 ### Changed
 
 - 選ばれた背景と Mapbox のトークンの有無から、表示する背景と保存画像の背景の候補を決める処理を、`MapPaneViewModel` から `MapBackgroundRequestResolver` へ分けた (#546)。
+- 地図に重ねる案内カードの内容と位置を決める処理を、`MapPaneViewModel` から `MapStatusViewModel` へ分けた (#546)。
 
 ## [2.3.0] - 2026-12-27
 
