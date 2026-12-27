@@ -1,6 +1,5 @@
 using System;
 using System.Linq;
-using System.Runtime.InteropServices;
 using PhotoGeoExplorer.Models;
 using PhotoGeoExplorer.Services;
 
@@ -37,7 +36,7 @@ internal sealed class MapBackgroundRequestResolver
             return new MapBackgroundRequest(requested, UserAgentProvider.UserAgent, TryPostToUi: tryPostToUi);
         }
 
-        var token = ReadMapboxAccessToken();
+        _secretStore.TryReadMapboxAccessToken(out var token);
         if (token is null)
         {
             notice = LocalizationService.Format("MapStatus.MapboxTokenMissing", MapBackgroundCatalog.Default.DisplayName);
@@ -54,7 +53,7 @@ internal sealed class MapBackgroundRequestResolver
     {
         ArgumentNullException.ThrowIfNull(displayed);
 
-        var token = ReadMapboxAccessToken();
+        _secretStore.TryReadMapboxAccessToken(out var token);
         return MapBackgroundCatalog.All
             .Where(descriptor => descriptor.Type == displayed.SourceType
                 || (MapBackgroundCatalog.IsListed(descriptor, japanMapSourcesEnabled)
@@ -68,19 +67,5 @@ internal sealed class MapBackgroundRequestResolver
                         UserAgentProvider.UserAgent,
                         descriptor.RequiresMapboxAccessToken ? token : null)))
             .ToArray();
-    }
-
-    private string? ReadMapboxAccessToken()
-    {
-        try
-        {
-            var token = _secretStore.Get(SecretKeys.MapboxAccessToken);
-            return string.IsNullOrWhiteSpace(token) ? null : token;
-        }
-        catch (COMException ex)
-        {
-            AppLog.Error("Failed to read the Mapbox access token from the credential locker.", ex);
-            return null;
-        }
     }
 }
