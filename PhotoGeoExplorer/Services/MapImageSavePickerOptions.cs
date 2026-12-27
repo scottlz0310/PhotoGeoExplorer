@@ -9,13 +9,13 @@ internal sealed record MapImageSavePickerOptions
     internal const string FileTypeLabel = "PNG";
     internal const string SettingsIdentifier = "PhotoGeoExplorer.MapImageExport";
 
-    private MapImageSavePickerOptions(string suggestedStartFolder, string suggestedFileName)
+    private MapImageSavePickerOptions(string suggestedFolder, string suggestedFileName)
     {
-        SuggestedStartFolder = suggestedStartFolder;
+        SuggestedFolder = suggestedFolder;
         SuggestedFileName = suggestedFileName;
     }
 
-    public string SuggestedStartFolder { get; }
+    public string SuggestedFolder { get; }
 
     public string SuggestedFileName { get; }
 
@@ -48,12 +48,12 @@ internal sealed record MapImageSavePickerOptions
         ArgumentNullException.ThrowIfNull(directoryExists);
         ArgumentNullException.ThrowIfNull(picturesFolderPathProvider);
 
-        var suggestedStartFolder = !string.IsNullOrWhiteSpace(lastSavedFolderPath)
+        var suggestedFolder = !string.IsNullOrWhiteSpace(lastSavedFolderPath)
             ? lastSavedFolderPath
             : !string.IsNullOrWhiteSpace(imageSourceFolderPath) && directoryExists(imageSourceFolderPath)
                 ? imageSourceFolderPath
                 : picturesFolderPathProvider();
 
-        return new MapImageSavePickerOptions(suggestedStartFolder, suggestedFileName);
+        return new MapImageSavePickerOptions(suggestedFolder, suggestedFileName);
     }
 }

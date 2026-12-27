@@ -78,7 +78,7 @@ public class MapImageSaveViewModelTests
             (options, _) =>
             {
                 pickerCallCount++;
-                Assert.Equal(Path.GetTempPath(), options.SuggestedStartFolder);
+                Assert.Equal(Path.GetTempPath(), options.SuggestedFolder);
                 Assert.Equal("map.png", options.SuggestedFileName);
                 return Task.FromResult<string?>(@"C:\Exports\map.png");
             });
@@ -114,7 +114,7 @@ public class MapImageSaveViewModelTests
 
         Task<string?> PickAsync(MapImageSavePickerOptions options, CancellationToken cancellationToken)
         {
-            startFolders.Add(options.SuggestedStartFolder);
+            startFolders.Add(options.SuggestedFolder);
             return Task.FromResult(pickerResult);
         }
 
