@@ -142,6 +142,58 @@ public sealed class SettingsPaneMapboxSectionViewModelTests
         Assert.Equal(expectedStatus, viewModel.StatusMessage);
     }
 
+    [Theory]
+    [InlineData("   ", false)]
+    [InlineData(PublicToken, true)]
+    public async Task TestConnectionReportsNoTokenWhenTheStoredTokenIsUnusable(string storedToken, bool storeFails)
+    {
+        _secretStore.Set(SecretKeys.MapboxAccessToken, storedToken);
+        if (storeFails)
+        {
+            _secretStore.FailWithVaultError();
+        }
+
+        var viewModel = CreateViewModel();
+
+        await viewModel.TestConnectionAsync().ConfigureAwait(true);
+
+        Assert.Empty(_connectionTester.TestedTokens);
+        Assert.Equal("Mapbox.TokenEmpty", viewModel.StatusMessage);
+    }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("   ", false)]
+    [InlineData(PublicToken, true)]
+    public void RefreshShowsWhetherAUsableTokenIsStored(string? storedToken, bool expected)
+    {
+        if (storedToken is not null)
+        {
+            _secretStore.Set(SecretKeys.MapboxAccessToken, storedToken);
+        }
+
+        var viewModel = CreateViewModel();
+
+        viewModel.Refresh();
+
+        Assert.Equal(expected, viewModel.HasToken);
+        Assert.Equal(string.Empty, viewModel.StatusMessage);
+    }
+
+    [Fact]
+    public void RefreshReportsTheStoreFailure()
+    {
+        _secretStore.Set(SecretKeys.MapboxAccessToken, PublicToken);
+        var viewModel = CreateViewModel();
+        viewModel.Refresh();
+        _secretStore.FailWithVaultError();
+
+        viewModel.Refresh();
+
+        Assert.False(viewModel.HasToken);
+        Assert.Equal("Mapbox.TokenStoreFailed", viewModel.StatusMessage);
+    }
+
     private SettingsPaneMapboxSectionViewModel CreateViewModel()
         => new(_secretStore, _connectionTester, () => _tokenChangedCount++);
 }

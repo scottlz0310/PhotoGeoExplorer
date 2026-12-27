@@ -89,14 +89,10 @@ internal sealed class SettingsPaneMapboxSectionViewModel : BindableBase
 
     internal void Refresh()
     {
-        try
+        var storeAvailable = _secretStore.TryReadMapboxAccessToken(out var token);
+        HasToken = token is not null;
+        if (!storeAvailable)
         {
-            HasToken = !string.IsNullOrWhiteSpace(_secretStore.Get(SecretKeys.MapboxAccessToken));
-        }
-        catch (COMException ex)
-        {
-            AppLog.Error("Failed to read the Mapbox access token from the credential locker.", ex);
-            HasToken = false;
             StatusMessage = LocalizationService.GetString("Mapbox.TokenStoreFailed");
         }
     }
@@ -157,7 +153,7 @@ internal sealed class SettingsPaneMapboxSectionViewModel : BindableBase
         string? token;
         if (string.IsNullOrWhiteSpace(TokenInput))
         {
-            token = ReadStoredToken();
+            _secretStore.TryReadMapboxAccessToken(out token);
             if (token is null)
             {
                 StatusMessage = LocalizationService.GetString("Mapbox.TokenEmpty");
@@ -185,20 +181,6 @@ internal sealed class SettingsPaneMapboxSectionViewModel : BindableBase
         finally
         {
             IsTesting = false;
-        }
-    }
-
-    private string? ReadStoredToken()
-    {
-        try
-        {
-            var token = _secretStore.Get(SecretKeys.MapboxAccessToken);
-            return string.IsNullOrWhiteSpace(token) ? null : token;
-        }
-        catch (COMException ex)
-        {
-            AppLog.Error("Failed to read the Mapbox access token from the credential locker.", ex);
-            return null;
         }
     }
 

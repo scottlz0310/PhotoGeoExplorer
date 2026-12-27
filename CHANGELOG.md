@@ -11,6 +11,7 @@
 - 地図画像の保存の可否と手順を、`MapPaneViewModel` から `MapImageSaveViewModel` へ分けた (#546)。
 - 背景地図の切り替えを、`MapPaneViewModel` から `MapBackgroundViewModel` へ分けた (#546)。
 - 選択された写真の地図への反映を、`MapPaneViewModel` から `MapSelectionPresenter` へ分けた (#546)。
+- 保存済みの Mapbox のトークンを読む処理を、地図と設定画面で共通にした (#547)。
 
 ### Fixed
 
