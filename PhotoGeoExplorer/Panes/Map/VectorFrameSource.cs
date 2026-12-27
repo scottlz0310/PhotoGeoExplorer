@@ -125,6 +125,8 @@ internal sealed class VectorFrameSource : IDisposable
             PixelRatio = request.PixelDensity,
             Bearing = request.View.Bearing,
             Pitch = request.View.Pitch,
+            // 傾けた地図の論理ズーム 17 以上でだけ効く。建物の高さを持つ OpenFreeMap 以外の地図は変わらない
+            ExtrudeBuildings = true,
             AllowIncompleteMaps = allowIncompleteMaps,
             BandCount = DefaultBandCount,
             ParallelLabels = true,
