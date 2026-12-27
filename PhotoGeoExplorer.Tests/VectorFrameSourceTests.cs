@@ -50,6 +50,17 @@ public sealed class VectorFrameSourceTests
         Assert.Equal((123.5, 40), (view.Bearing, view.Pitch));
     }
 
+    // 画面と保存する画像のどちらの描画要求でも、建物を立体にする（傾いていない地図では、描画側が平面のまま描く）
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ViewRequestAsksForExtrudedBuildings(bool allowIncompleteMaps)
+    {
+        Assert.True(ViewExtentRequest.TryCreate(new MapViewState(true, 0, 0, 1, 100, 80, 0, 45), 1.0, "test", out var request));
+
+        Assert.True(VectorFrameSource.CreateViewRequest(request, allowIncompleteMaps).ExtrudeBuildings);
+    }
+
     [Fact]
     public void ViewRequestKeepsTheCenterOfAnOffsetViewport()
     {
