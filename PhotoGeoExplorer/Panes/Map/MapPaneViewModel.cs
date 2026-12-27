@@ -23,13 +23,11 @@ namespace PhotoGeoExplorer.Panes.Map;
 internal sealed class MapPaneViewModel : PaneViewModelBase
 {
     private readonly IMapPaneService _service;
-    private readonly IMapImageService _mapImageService;
     private readonly WorkspaceState _workspaceState;
     private readonly MapMarkerPresenter _markerPresenter;
     private readonly AreaBoundaryOverlay _areaBoundaryOverlay;
     private readonly MapViewController _viewController = new();
     private readonly MapBackgroundRequestResolver _backgroundRequestResolver;
-    private readonly FolderPickerHistory _saveFolderHistory = new();
     private readonly IUiDispatcher _uiDispatcher;
     private double _pixelDensity = 1.0;
     private int _backgroundGeneration;
@@ -41,11 +39,7 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
     private int _mapDefaultZoomLevel = MapZoomLevelCatalog.Default;
     private CancellationTokenSource? _mapUpdateCts;
     private int _selectionGeneration;
-    private CancellationTokenSource? _mapImageSaveCts;
     private bool _isMapInitialized;
-    private bool _hasValidMapViewport;
-    private bool _isMapTileLoading;
-    private bool _isMapImageSaving;
 
     public MapPaneViewModel()
         : this(new MapPaneService(), new WorkspaceState(), new MapImageService())
@@ -79,7 +73,8 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
         _backgroundRequestResolver = new MapBackgroundRequestResolver(secretStore ?? new PasswordVaultSecretStore());
         _service = service ?? throw new ArgumentNullException(nameof(service));
         _workspaceState = workspaceState ?? throw new ArgumentNullException(nameof(workspaceState));
-        _mapImageService = mapImageService ?? throw new ArgumentNullException(nameof(mapImageService));
+        ImageSave = new MapImageSaveViewModel(
+            mapImageService, _workspaceState, () => IsMapInitialized, CreateExportSource, _service.CreateImageExporter);
         _uiDispatcher = uiDispatcher ?? new UiDispatcher();
         ZoomIndicator = new MapZoomIndicatorViewModel(_viewController, LocationInfo.DisplaySettings, _uiDispatcher);
         Compass = new MapCompassViewModel(_viewController, _uiDispatcher, () => Surface);
@@ -114,33 +109,15 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
         {
             if (SetProperty(ref _isMapInitialized, value))
             {
-                OnPropertyChanged(nameof(CanSaveMapImage));
+                ImageSave.NotifyMapInitializedChanged();
             }
         }
     }
 
     /// <summary>
-    /// 地図画像を保存中かどうか
+    /// 地図画像の保存
     /// </summary>
-    public bool IsMapImageSaving
-    {
-        get => _isMapImageSaving;
-        private set
-        {
-            if (SetProperty(ref _isMapImageSaving, value))
-            {
-                OnPropertyChanged(nameof(CanSaveMapImage));
-            }
-        }
-    }
-
-    /// <summary>
-    /// 現在の地図表示を画像として保存できるかどうか
-    /// </summary>
-    public bool CanSaveMapImage => IsMapInitialized
-        && _hasValidMapViewport
-        && !_isMapTileLoading
-        && !IsMapImageSaving;
+    public MapImageSaveViewModel ImageSave { get; }
 
     /// <summary>
     /// 地図に重ねる案内カード（写真の未選択、位置情報なし、初期化の失敗）
@@ -275,8 +252,7 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
     protected override void OnCleanup()
     {
         _workspaceState.PropertyChanged -= OnWorkspaceStatePropertyChanged;
-        _mapImageSaveCts?.Cancel();
-        UpdateMapImageSaveState(hasValidViewport: false, isTileLoading: false);
+        ImageSave.Stop();
         IsMapInitialized = false;
         _mapUpdateCts?.Cancel();
         _mapUpdateCts?.Dispose();
@@ -301,103 +277,6 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
         Surface = null;
         surface?.Dispose();
     }
-
-    /// <summary>
-    /// View が保持する Viewport とタイル読み込み状態を保存可否へ反映する
-    /// </summary>
-    public void UpdateMapImageSaveState(bool hasValidViewport, bool isTileLoading)
-    {
-        if (_hasValidMapViewport == hasValidViewport && _isMapTileLoading == isTileLoading)
-        {
-            return;
-        }
-
-        _hasValidMapViewport = hasValidViewport;
-        _isMapTileLoading = isTileLoading;
-        OnPropertyChanged(nameof(CanSaveMapImage));
-    }
-
-    /// <summary>
-    /// 条件を選ぶダイアログと保存先の選択を View に委譲して、地図画像を PNG で保存する
-    /// </summary>
-    public async Task SaveMapImageAsync(
-        MapImageExportDialogAsync showDialogAsync,
-        MapImageSavePickerAsync showSavePickerAsync)
-    {
-        ArgumentNullException.ThrowIfNull(showDialogAsync);
-        ArgumentNullException.ThrowIfNull(showSavePickerAsync);
-
-        if (!CanSaveMapImage)
-        {
-            return;
-        }
-
-        var cts = new CancellationTokenSource();
-        _mapImageSaveCts = cts;
-        IsMapImageSaving = true;
-
-        try
-        {
-            var source = CreateExportSource();
-            var export = new MapImageExportViewModel(_service.CreateImageExporter(), source);
-            await using (export.ConfigureAwait(true))
-            {
-                export.Start();
-                if (!await showDialogAsync(export, cts.Token).ConfigureAwait(true))
-                {
-                    NotifyMapImageSaveCanceled();
-                    return;
-                }
-
-                var suggestedFileName = _mapImageService.CreateDefaultFileName(DateTimeOffset.Now);
-                var pickerOptions = MapImageSavePickerOptions.Create(
-                    _saveFolderHistory.GetStartFolder(MapImageSavePickerOptions.SettingsIdentifier),
-                    _workspaceState.CurrentFolderPath,
-                    suggestedFileName);
-                var outputPath = await showSavePickerAsync(pickerOptions, cts.Token).ConfigureAwait(true);
-
-                if (outputPath is null)
-                {
-                    NotifyMapImageSaveCanceled();
-                    return;
-                }
-
-                _saveFolderHistory.RecordFileLocation(MapImageSavePickerOptions.SettingsIdentifier, outputPath);
-                using var pngStream = export.OpenImageToSave();
-                await _mapImageService.SavePngAsync(pngStream, outputPath, cts.Token).ConfigureAwait(true);
-                RequestNotification(
-                    $"{LocalizationService.GetString("Message.MapImageSaveSucceeded")} {outputPath}",
-                    InfoBarSeverity.Success);
-            }
-        }
-        catch (OperationCanceledException) when (cts.IsCancellationRequested)
-        {
-            NotifyMapImageSaveCanceled();
-        }
-        catch (Exception ex)
-        {
-            AppLog.Error("Failed to save the current map image.", ex);
-            RequestNotification(
-                $"{LocalizationService.GetString("Message.MapImageSaveFailed")} {ex.Message}",
-                InfoBarSeverity.Error);
-            throw;
-        }
-        finally
-        {
-            if (ReferenceEquals(_mapImageSaveCts, cts))
-            {
-                _mapImageSaveCts = null;
-            }
-
-            cts.Dispose();
-            IsMapImageSaving = false;
-        }
-    }
-
-    private void NotifyMapImageSaveCanceled()
-        => RequestNotification(
-            LocalizationService.GetString("Message.MapImageSaveCanceled"),
-            InfoBarSeverity.Informational);
 
     // ダイアログの初期値にする、いまの地図
     private MapImageExportSource CreateExportSource()

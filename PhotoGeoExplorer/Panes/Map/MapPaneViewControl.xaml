@@ -308,7 +308,7 @@
                 VerticalAlignment="Center"
                 AutomationProperties.AutomationId="MapImageSaveButton"
                 Click="OnSaveMapImageClicked"
-                IsEnabled="{Binding CanSaveMapImage, Mode=OneWay}"
+                IsEnabled="{Binding ImageSave.CanSave, Mode=OneWay}"
                 ToolTipService.ToolTip="Save map image"
                 x:Uid="MapImageSaveButton">
                 <SymbolIcon Symbol="Save" />
