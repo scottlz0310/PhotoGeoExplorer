@@ -92,6 +92,18 @@ internal sealed class FakeMapSurface : IMapSurface
 
     public void TurnTo(double bearing) => Turns.Add(bearing);
 
+    internal List<double> Tilts { get; } = [];
+
+    public void TiltBy(double degrees) => Tilts.Add(degrees);
+
+    internal int ResetOrientationCount { get; private set; }
+
+    public void ResetOrientation() => ResetOrientationCount++;
+
+    internal List<(double Turn, double Tilt)> Orbits { get; } = [];
+
+    public void ApplyOrbit(double turnDegrees, double tiltDegrees) => Orbits.Add((turnDegrees, tiltDegrees));
+
     public void TurnBy(double degrees) => Turns.Add(View.Bearing + degrees);
 
     /// <summary>回っている途中の行き先。null なら、いまの向き。</summary>

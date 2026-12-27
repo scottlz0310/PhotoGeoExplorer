@@ -94,6 +94,21 @@ internal interface IMapSurface : IDisposable
     /// </summary>
     void TurnBy(double degrees);
 
+    /// <summary>
+    /// 見下ろす傾きを、指定の角度（度。正で遠くまで見える側へ）だけ補間つきで変える。0〜45 度に丸め、補間の途中で続けて呼ぶと、行き先に足す。パンを止めている間は変えない。UI スレッドから呼ぶ。
+    /// </summary>
+    void TiltBy(double degrees);
+
+    /// <summary>北を上に、真上から見る向きへ、補間つきで戻す。パンを止めている間は戻さない。UI スレッドから呼ぶ。</summary>
+    void ResetOrientation();
+
+    /// <summary>
+    /// ドラッグ 1 回分だけ、向きと傾きを補間なしで変える。終わったら <see cref="CompleteGesture"/> を呼ぶ。パンを止めている間は変えない。UI スレッドから呼ぶ。
+    /// </summary>
+    /// <param name="turnDegrees">画面の上にする方位に足す角度（度）</param>
+    /// <param name="tiltDegrees">傾きに足す角度（度）</param>
+    void ApplyOrbit(double turnDegrees, double tiltDegrees);
+
     /// <summary>画面の上にする方位（度）。補間で回っている途中は、回り終わる向き。UI スレッドから読む。</summary>
     double TargetBearing { get; }
 

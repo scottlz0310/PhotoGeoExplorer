@@ -96,4 +96,24 @@ public sealed class SkiaAreaBoundaryRendererTests
         Assert.NotEqual(SKColors.White, bitmap.GetPixel(150, 90));
         Assert.Equal(SKColors.White, bitmap.GetPixel(210, 150));
     }
+
+    // 辺の一部がカメラの後ろまで続いていても、見えている部分は投影どおりの位置に出る
+    [Fact]
+    public void ABoundaryReachingBehindTheCameraIsDrawnInPerspective()
+    {
+        using var renderer = new SkiaAreaBoundaryRenderer();
+        var view = View with { Pitch = 45 };
+        // 手前で後ろへ出ていく輪と、後ろから入ってくる輪（頂点の始まりが逆）を 1 つの境界に入れる
+        var layer = new AreaBoundaryLayer([new AreaBoundary("01", [Square(-50, -5000, 10_000), [.. Square(-5100, -5000, 5000).Reverse()]])], null);
+
+        using var bitmap = Paint(layer, view, renderer);
+
+        foreach (var north in new[] { 60.0, 0.0, -60.0 })
+        {
+            var (x, y) = MapViewProjection.ToScreen(view, new WorldPoint(CenterX - 100, CenterY + (north * 2)));
+            Assert.True(HasLineNear(bitmap, (int)x, (int)y));
+        }
+
+        Assert.Equal(SKColors.White, bitmap.GetPixel(200, 150));
+    }
 }

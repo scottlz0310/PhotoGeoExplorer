@@ -52,4 +52,16 @@ public sealed class ViewConeHitTesterTests
     [InlineData(-90, 270, 0)]
     public void TheBearingDistanceIsTheShorterWayAround(double first, double second, double expected)
         => Assert.Equal(expected, MapViewProjection.BearingDistance(first, second), 1e-9);
+
+    // 真上から見る地図では半径 96 の内にある点も、45 度傾けると、奥へ寝た扇形（中心で縦 0.71 倍）の外になる
+    [Theory]
+    [InlineData(0, 70, true)]
+    [InlineData(45, 70, false)]
+    [InlineData(45, 100, true)]
+    public void TheHitAreaLiesOnTheTiltedGround(double pitch, double y, bool expected)
+    {
+        var direction = new ShotDirection(0, ShotDirectionReference.TrueNorth, 60);
+
+        Assert.Equal(expected, ViewConeHitTester.Contains(View with { Pitch = pitch }, new GeoPoint(0, 0), direction, 150, y));
+    }
 }

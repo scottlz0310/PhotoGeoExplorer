@@ -862,4 +862,55 @@ public sealed class SkiaMapSurfaceTests
         surface.TurnBy(15);
         Assert.Equal(1, started);
     }
+
+    [Fact]
+    public void TiltingAddsToTheTargetAndResetReturnsBothTurnAndTilt()
+    {
+        var time = new ManualTimestampProvider();
+        using var surface = CreateSized(time, width: 800, height: 600);
+        surface.ApplyOrbit(30, 10);
+        surface.CompleteGesture();
+        Assert.Equal((30, 10), (surface.View.Bearing, surface.View.Pitch));
+
+        surface.TiltBy(15);
+        surface.TiltBy(15);
+        Assert.Equal(40, surface.Zooming!.Value.Destination!.Value.Pitch);
+        surface.TiltBy(15);
+        Assert.Equal(MapViewProjection.MaxPitch, surface.Zooming!.Value.Destination!.Value.Pitch);
+
+        surface.ResetOrientation();
+        var destination = surface.Zooming!.Value.Destination!.Value;
+        Assert.Equal((0, 0), (destination.Bearing, destination.Pitch));
+    }
+
+    [Fact]
+    public void AnOrbitDragIsInProgressUntilItCompletesAndStaysWithinTheTiltRange()
+    {
+        using var surface = CreateSized(width: 800, height: 600);
+
+        surface.ApplyOrbit(-10, 80);
+        Assert.Equal((350, MapViewProjection.MaxPitch), (surface.View.Bearing, surface.View.Pitch));
+        Assert.Equal(new MapZooming(surface.View), surface.Zooming);
+
+        surface.CompleteGesture();
+        Assert.Null(surface.Zooming);
+        surface.ApplyOrbit(0, -80);
+        Assert.Equal(0, surface.View.Pitch);
+    }
+
+    [Fact]
+    public void TheOrientationDoesNotChangeWhilePanningIsLockedOrBeforeTheSizeIsKnown()
+    {
+        using var surface = CreateSized(width: 800, height: 600);
+        surface.LockPan();
+        surface.ApplyOrbit(10, 10);
+        surface.TiltBy(15);
+        surface.ResetOrientation();
+        Assert.Equal((0, 0), (surface.View.Bearing, surface.View.Pitch));
+        Assert.Null(surface.Zooming);
+
+        using var unsized = new SkiaMapSurface();
+        unsized.ApplyOrbit(10, 10);
+        Assert.Equal(0, unsized.View.Pitch);
+    }
 }

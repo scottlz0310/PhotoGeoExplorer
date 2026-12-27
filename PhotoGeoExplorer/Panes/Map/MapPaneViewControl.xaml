@@ -332,7 +332,6 @@
                     FontSize="12"
                     TextWrapping="Wrap" />
             </Border>
-            <!-- 方位ボタンが出ても撮影方向のボタンが動かないように、撮影方向を先に置く -->
             <StackPanel
                 Margin="8"
                 HorizontalAlignment="Right"
@@ -343,8 +342,89 @@
                     <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="{ThemeResource SystemChromeHighColor}" />
                     <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="{ThemeResource SystemChromeMediumColor}" />
                 </StackPanel.Resources>
+                <!-- 円形の操作ボタン。上下で傾き、左右で向きを変え、中央で戻す。針の赤い側が北 -->
+                <Grid
+                    x:Name="MapOrientationPad"
+                    Width="88"
+                    Height="88"
+                    CornerRadius="44"
+                    HorizontalAlignment="Right"
+                    Background="{ThemeResource SystemControlBackgroundChromeMediumBrush}">
+                    <Button
+                        x:Uid="MapTiltUpButton"
+                        Width="40"
+                        Height="28"
+                        Padding="0"
+                        BorderThickness="0"
+                        Background="Transparent"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Top"
+                        Command="{Binding Compass.TiltUpCommand, Mode=OneTime}"
+                        AutomationProperties.AutomationId="MapTiltUpButton">
+                        <Path Data="M6,0 L12,8 H0 Z" Fill="{ThemeResource TextFillColorPrimaryBrush}" />
+                    </Button>
+                    <Button
+                        x:Uid="MapTiltDownButton"
+                        Width="40"
+                        Height="28"
+                        Padding="0"
+                        BorderThickness="0"
+                        Background="Transparent"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Bottom"
+                        Command="{Binding Compass.TiltDownCommand, Mode=OneTime}"
+                        AutomationProperties.AutomationId="MapTiltDownButton">
+                        <Path Data="M0,0 H12 L6,8 Z" Fill="{ThemeResource TextFillColorPrimaryBrush}" />
+                    </Button>
+                    <Button
+                        x:Uid="MapTurnLeftButton"
+                        Width="28"
+                        Height="40"
+                        Padding="0"
+                        BorderThickness="0"
+                        Background="Transparent"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Center"
+                        Command="{Binding Compass.TurnLeftCommand, Mode=OneTime}"
+                        AutomationProperties.AutomationId="MapTurnLeftButton">
+                        <Path Data="M8,0 V12 L0,6 Z" Fill="{ThemeResource TextFillColorPrimaryBrush}" />
+                    </Button>
+                    <Button
+                        x:Uid="MapTurnRightButton"
+                        Width="28"
+                        Height="40"
+                        Padding="0"
+                        BorderThickness="0"
+                        Background="Transparent"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Center"
+                        Command="{Binding Compass.TurnRightCommand, Mode=OneTime}"
+                        AutomationProperties.AutomationId="MapTurnRightButton">
+                        <Path Data="M0,0 L8,6 L0,12 Z" Fill="{ThemeResource TextFillColorPrimaryBrush}" />
+                    </Button>
+                    <Button
+                        x:Uid="MapCompassButton"
+                        Width="32"
+                        Height="32"
+                        Padding="0"
+                        CornerRadius="16"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Background="{ThemeResource SystemControlBackgroundChromeMediumBrush}"
+                        Command="{Binding Compass.ResetCommand, Mode=OneTime}"
+                        AutomationProperties.AutomationId="MapCompassButton">
+                        <Grid Width="24" Height="24" RenderTransformOrigin="0.5,0.5">
+                            <Grid.RenderTransform>
+                                <RotateTransform Angle="{Binding Compass.NeedleAngle, Mode=OneWay}" />
+                            </Grid.RenderTransform>
+                            <Path Data="M12,1 L16,12 H8 Z" Fill="#D13438" />
+                            <Path Data="M12,23 L16,12 H8 Z" Fill="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </Grid>
+                    </Button>
+                </Grid>
                 <!-- 撮影方向がある写真を 1 枚選んでいる間だけ出す -->
                 <Button
+                    HorizontalAlignment="Center"
                     Width="36"
                     Height="36"
                     Padding="0"
@@ -359,26 +439,6 @@
                     <Grid Width="24" Height="24">
                         <Path Data="M12,18.5 L2.6,7.3 A14.6,14.6 0 0 1 21.4,7.3 Z" Fill="#2080FF" />
                         <Path Data="M8.5,18.5 A3.5,3.5 0 1 1 15.5,18.5 A3.5,3.5 0 1 1 8.5,18.5 Z" Fill="{ThemeResource TextFillColorPrimaryBrush}" />
-                    </Grid>
-                </Button>
-                <!-- 地図が傾いている間だけ出す。針の赤い側が北 -->
-                <Button
-                    x:Uid="MapCompassButton"
-                    Width="36"
-                    Height="36"
-                    Padding="0"
-                    CornerRadius="18"
-                    Background="{ThemeResource SystemControlBackgroundChromeMediumBrush}"
-                    Command="{Binding Compass.TurnToNorthCommand}"
-                    Visibility="{Binding Compass.Visibility, Mode=OneWay}"
-                    ToolTipService.ToolTip="Turn the map back to north up"
-                    AutomationProperties.AutomationId="MapCompassButton">
-                    <Grid Width="24" Height="24" RenderTransformOrigin="0.5,0.5">
-                        <Grid.RenderTransform>
-                            <RotateTransform Angle="{Binding Compass.NeedleAngle, Mode=OneWay}" />
-                        </Grid.RenderTransform>
-                        <Path Data="M12,1 L16,12 H8 Z" Fill="#D13438" />
-                        <Path Data="M12,23 L16,12 H8 Z" Fill="{ThemeResource TextFillColorSecondaryBrush}" />
                     </Grid>
                 </Button>
             </StackPanel>

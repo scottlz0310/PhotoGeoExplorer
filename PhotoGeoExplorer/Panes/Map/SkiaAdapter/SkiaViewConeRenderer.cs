@@ -6,7 +6,7 @@ using SkiaSharp;
 namespace PhotoGeoExplorer.Panes.Map.SkiaAdapter;
 
 /// <summary>
-/// 撮影方向と画角を示す扇形を、撮影位置から描く（#477）。撮影距離は分からないため、画面上の固定の大きさにする。
+/// 撮影方向と画角を示す扇形を、撮影位置から描く（#477）。撮影距離は分からないため、画面上の固定の大きさにする。見下ろす地図では、地面に寝かせてつぶす。
 /// キャンバスは論理ピクセルの座標系に拡大済みであること。ピンの下に描く。
 /// </summary>
 internal static class SkiaViewConeRenderer
@@ -41,7 +41,11 @@ internal static class SkiaViewConeRenderer
                 continue;
             }
 
-            DrawSector(canvas, new SKPoint((float)x, (float)y), (float)(direction.Degrees - view.Bearing), (float)direction.HorizontalFieldOfViewDegrees);
+            var (shear, scaleY) = MapViewProjection.GroundTiltAt(view, x, y);
+            canvas.Save();
+            canvas.Concat(new SKMatrix(1, (float)shear, (float)x, 0, (float)scaleY, (float)y, 0, 0, 1));
+            DrawSector(canvas, SKPoint.Empty, (float)(direction.Degrees - view.Bearing), (float)direction.HorizontalFieldOfViewDegrees);
+            canvas.Restore();
         }
     }
 

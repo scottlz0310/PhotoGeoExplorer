@@ -370,7 +370,8 @@ internal sealed class MapViewController : IMapViewController
             attributionText: _attributionText,
             isBusy: _isBusy,
             renderedSeq: _renderedSeq,
-            bearing: view.Bearing);
+            bearing: view.Bearing,
+            pitch: view.Pitch);
         return _currentStatus;
     }
 

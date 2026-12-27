@@ -124,6 +124,7 @@ internal sealed class VectorFrameSource : IDisposable
             // ズームと画像寸法は物理ピクセル。文字・線幅など、スタイルの大きさを画面上（論理ピクセル）で一定にするため、画素密度も伝える
             PixelRatio = request.PixelDensity,
             Bearing = request.View.Bearing,
+            Pitch = request.View.Pitch,
             AllowIncompleteMaps = allowIncompleteMaps,
             BandCount = DefaultBandCount,
             ParallelLabels = true,

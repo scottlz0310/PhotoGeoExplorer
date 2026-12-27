@@ -90,19 +90,21 @@ internal sealed class MapViewport
     /// <summary>
     /// 中心と解像度を保って、画面の上にする方位（度。北が 0、東が 90）を置き換える。0 以上 360 未満へ直して持つ。
     /// </summary>
-    internal void SetBearing(double bearing)
-    {
-        RequireFinite(bearing, nameof(bearing));
-        Update(_view with { Bearing = MapViewProjection.NormalizeBearing(bearing) });
-    }
+    internal void SetBearing(double bearing) => SetOrientation(bearing, _view.Pitch);
 
     /// <summary>
     /// 中心と解像度を保って、見下ろす傾き（度。真上が 0）を置き換える。0 以上 <see cref="MapViewProjection.MaxPitch"/> 以下へ丸める。
     /// </summary>
-    internal void SetPitch(double pitch)
+    internal void SetPitch(double pitch) => SetOrientation(_view.Bearing, pitch);
+
+    /// <summary>
+    /// 中心と解像度を保って、向きと傾きを同時に置き換える（通知は 1 回）。範囲の扱いは <see cref="SetBearing"/> と <see cref="SetPitch"/> と同じ。
+    /// </summary>
+    internal void SetOrientation(double bearing, double pitch)
     {
+        RequireFinite(bearing, nameof(bearing));
         RequireFinite(pitch, nameof(pitch));
-        Update(_view with { Pitch = Math.Clamp(pitch, 0, MapViewProjection.MaxPitch) });
+        Update(_view with { Bearing = MapViewProjection.NormalizeBearing(bearing), Pitch = Math.Clamp(pitch, 0, MapViewProjection.MaxPitch) });
     }
 
     /// <summary>

@@ -88,7 +88,7 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
         _mapImageService = mapImageService ?? throw new ArgumentNullException(nameof(mapImageService));
         _uiDispatcher = uiDispatcher ?? new UiDispatcher();
         ZoomIndicator = new MapZoomIndicatorViewModel(_viewController, LocationInfo.DisplaySettings, _uiDispatcher);
-        Compass = new MapCompassViewModel(_viewController, _uiDispatcher, () => Surface?.TurnTo(0));
+        Compass = new MapCompassViewModel(_viewController, _uiDispatcher, () => Surface);
         ShotDirection = new MapShotDirectionViewModel(_viewController, _uiDispatcher, () => Surface);
         _areaBoundaryOverlay = new AreaBoundaryOverlay(areaBoundaryProvider, areaNameResolver)
         {
@@ -251,7 +251,7 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
     /// </summary>
     public MapZoomIndicatorViewModel ZoomIndicator { get; }
 
-    /// <summary>地図が傾いている間だけ出す方位ボタン</summary>
+    /// <summary>地図の向きと傾きを変える円形のボタン</summary>
     public MapCompassViewModel Compass { get; }
 
     /// <summary>
