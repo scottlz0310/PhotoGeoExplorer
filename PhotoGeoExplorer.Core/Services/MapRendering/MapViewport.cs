@@ -3,7 +3,7 @@ using PhotoGeoExplorer.Services.PanZoom;
 namespace PhotoGeoExplorer.Services.MapRendering;
 
 /// <summary>
-/// 自前の表示面の視点（中心・解像度・大きさ・向き）と、その動かし方（#389 順序 3）。画面にも地図ライブラリにも依存しない。
+/// 自前の表示面の視点（中心・解像度・大きさ・向き・傾き）と、その動かし方（#389 順序 3）。画面にも地図ライブラリにも依存しない。
 /// ズームの上下限と世界の範囲を守って、ジェスチャー・ホイール・範囲への合わせ・段階への移動を視点へ反映する。
 /// </summary>
 /// <remarks>
@@ -73,7 +73,7 @@ internal sealed class MapViewport
         Update(next);
     }
 
-    /// <summary>中心と解像度を即座に置き換える。解像度はズームの範囲へ、中心は世界の範囲へ丸める。向きは変えない。</summary>
+    /// <summary>中心と解像度を即座に置き換える。解像度はズームの範囲へ、中心は世界の範囲へ丸める。向きと傾きは変えない。</summary>
     internal void SetView(double centerX, double centerY, double resolution)
     {
         RequireFinite(centerX, nameof(centerX));
@@ -94,6 +94,15 @@ internal sealed class MapViewport
     {
         RequireFinite(bearing, nameof(bearing));
         Update(_view with { Bearing = MapViewProjection.NormalizeBearing(bearing) });
+    }
+
+    /// <summary>
+    /// 中心と解像度を保って、見下ろす傾き（度。真上が 0）を置き換える。0 以上 <see cref="MapViewProjection.MaxPitch"/> 以下へ丸める。
+    /// </summary>
+    internal void SetPitch(double pitch)
+    {
+        RequireFinite(pitch, nameof(pitch));
+        Update(_view with { Pitch = Math.Clamp(pitch, 0, MapViewProjection.MaxPitch) });
     }
 
     /// <summary>
@@ -188,10 +197,10 @@ internal sealed class MapViewport
 
     private MapViewState FitTo(MapViewState view, FitRequest fit)
     {
-        var (width, height) = MapViewProjection.RotatedBounds(fit.MaxX - fit.MinX, fit.MaxY - fit.MinY, view.Bearing);
-        var resolution = Math.Max(
-            AxisResolution(width, view.WidthDip, fit),
-            AxisResolution(height, view.HeightDip, fit));
+        var halfWidth = (fit.MaxX - fit.MinX) / 2;
+        var halfHeight = (fit.MaxY - fit.MinY) / 2;
+        var resolution = new[] { (-halfWidth, -halfHeight), (halfWidth, -halfHeight), (halfWidth, halfHeight), (-halfWidth, halfHeight) }
+            .Max(corner => ResolutionToContain(view, corner.Item1, corner.Item2, fit));
         // 範囲が 1 点のときは、現在の解像度のまま中心だけ移す
         var next = resolution > 0
             ? view with { Resolution = Math.Clamp(resolution, _minResolution, _maxResolution) }
@@ -199,11 +208,13 @@ internal sealed class MapViewport
         return ClampCenter(next with { CenterX = (fit.MinX + fit.MaxX) / 2, CenterY = (fit.MinY + fit.MaxY) / 2 });
     }
 
-    // 地図上の余白を足した範囲が表示面に収まり、かつ範囲そのものが縁から最低限の間隔を保つ解像度
-    private static double AxisResolution(double span, double sizeDip, FitRequest fit)
+    // 範囲の角に地図上の余白を足した位置が表示面に収まり、かつ角そのものが縁から最低限の間隔を保つ解像度
+    private static double ResolutionToContain(MapViewState view, double east, double south, FitRequest fit)
         => Math.Max(
-            (span + (2 * fit.Padding)) / sizeDip,
-            span / Math.Max(sizeDip - (2 * fit.MinMarginDip), sizeDip / 2));
+            MapViewProjection.ResolutionToContain(view, east, south, fit.Padding, view.WidthDip / 2, view.HeightDip / 2),
+            MapViewProjection.ResolutionToContain(view, east, south, 0, HalfSizeInside(view.WidthDip, fit), HalfSizeInside(view.HeightDip, fit)));
+
+    private static double HalfSizeInside(double sizeDip, FitRequest fit) => Math.Max((sizeDip / 2) - fit.MinMarginDip, sizeDip / 4);
 
     private static MapViewState ClampCenter(MapViewState view)
         => view with

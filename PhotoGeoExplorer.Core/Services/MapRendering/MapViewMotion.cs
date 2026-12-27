@@ -3,7 +3,7 @@ using PhotoGeoExplorer.Services.PanZoom;
 namespace PhotoGeoExplorer.Services.MapRendering;
 
 /// <summary>
-/// 視点（<see cref="MapViewport"/>）を、時間をかけて動かす（#389 順序 6）。ドラッグの終わりの慣性と、ホイールのズーム・向きの補間を 1 つずつ持ち、
+/// 視点（<see cref="MapViewport"/>）を、時間をかけて動かす（#389 順序 6）。ドラッグの終わりの慣性と、ホイールのズーム・向き・傾きの補間を 1 つずつ持ち、
 /// 描画の周期のたびに <see cref="Advance"/> を呼ぶと、その時刻の視点を反映する。
 /// </summary>
 /// <remarks>
@@ -15,7 +15,7 @@ internal sealed class MapViewMotion
     /// <summary>慣性で滑る時間の上限。</summary>
     internal static readonly TimeSpan FlingMaxDuration = TimeSpan.FromMilliseconds(1000);
 
-    /// <summary>向きを変える補間の長さ。</summary>
+    /// <summary>向きや傾きを変える補間の長さ。</summary>
     internal static readonly TimeSpan TurnDuration = TimeSpan.FromMilliseconds(250);
 
     private readonly MapViewport _viewport;
@@ -38,7 +38,7 @@ internal sealed class MapViewMotion
     /// <summary>慣性または補間が動いているか。</summary>
     internal bool IsRunning => _fling is not null || _transition is not null;
 
-    /// <summary>ホイールのズームや向きの補間の行き先。補間していなければ <see langword="null"/>（慣性は、拡大・縮小しない）。</summary>
+    /// <summary>ホイールのズームや、向き・傾きの補間の行き先。補間していなければ <see langword="null"/>（慣性は、拡大・縮小しない）。</summary>
     internal MapViewPose? TransitionTarget => _transition?.End;
 
     /// <summary>
@@ -76,18 +76,20 @@ internal sealed class MapViewMotion
             return false;
         }
 
+        // 向きや傾きを変えている途中なら、その行き先を引き継ぐ
         var bearing = _transition?.End.Bearing ?? view.Bearing;
+        var pitch = _transition?.End.Pitch ?? view.Pitch;
         var target = _wheel.NextResolution(wheelDelta, view.Resolution, _viewport.Levels, _viewport.MinResolution, _viewport.MaxResolution);
         if (target == view.Resolution)
         {
             // 補間の開始直後に逆向きへ回して、目標がいまの解像度に戻った。相殺したので、走っている拡大・縮小はここで止める。
-            // 向きを変えている途中なら、半端な向きで止まらないように、向きだけ続ける
+            // 向きや傾きを変えている途中なら、半端なところで止まらないように、それだけ続ける
             _transition = null;
-            return bearing != view.Bearing && StartTurn(bearing);
+            return StartTurnTo(view, ToPose(view) with { Bearing = bearing, Pitch = pitch });
         }
 
         var zoomed = MapViewProjection.PlaceAt(
-            view with { Resolution = target, Bearing = bearing },
+            view with { Resolution = target, Bearing = bearing, Pitch = pitch },
             _viewport.ScreenToWorld(anchor.X, anchor.Y),
             anchor.X,
             anchor.Y);
@@ -102,12 +104,26 @@ internal sealed class MapViewMotion
     internal bool StartTurn(double bearing)
     {
         var view = _viewport.View;
+        return StartTurnTo(view, (_transition?.End ?? ToPose(view)) with { Bearing = MapViewProjection.NormalizeBearing(bearing) });
+    }
+
+    /// <summary>
+    /// 見下ろす傾き（度。真上が 0）まで、表示面の中心を保って補間つきで傾ける。上限は <see cref="MapViewProjection.MaxPitch"/>。動いている補間の行き先は引き継ぐ。
+    /// </summary>
+    /// <returns>補間を始めたとき true。大きさが未確定か、行き先がいまの視点と同じときは false</returns>
+    internal bool StartTilt(double pitch)
+    {
+        var view = _viewport.View;
+        return StartTurnTo(view, (_transition?.End ?? ToPose(view)) with { Pitch = Math.Clamp(pitch, 0, MapViewProjection.MaxPitch) });
+    }
+
+    private bool StartTurnTo(MapViewState view, MapViewPose end)
+    {
         if (!view.HasSize)
         {
             return false;
         }
 
-        var end = (_transition?.End ?? ToPose(view)) with { Bearing = MapViewProjection.NormalizeBearing(bearing) };
         if (end == ToPose(view))
         {
             _transition = null;
@@ -125,7 +141,7 @@ internal sealed class MapViewMotion
         _startTimestamp = _timeProvider.GetTimestamp();
     }
 
-    private static MapViewPose ToPose(MapViewState view) => new(view.CenterX, view.CenterY, view.Resolution, view.Bearing);
+    private static MapViewPose ToPose(MapViewState view) => new(view.CenterX, view.CenterY, view.Resolution, view.Bearing, view.Pitch);
 
     /// <summary>
     /// 動いているものを、その場で止める。視点は動かさない。ホイールの次のノッチは、前の目標でなく、いまの解像度から数える。
@@ -148,6 +164,7 @@ internal sealed class MapViewMotion
             var elapsed = _timeProvider.GetElapsedTime(_startTimestamp);
             var pose = transition.At(elapsed);
             _viewport.SetBearing(pose.Bearing);
+            _viewport.SetPitch(pose.Pitch);
             _viewport.SetView(pose.CenterX, pose.CenterY, pose.Resolution);
             if (elapsed < transition.Duration)
             {

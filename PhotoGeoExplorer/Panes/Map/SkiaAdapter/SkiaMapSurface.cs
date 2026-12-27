@@ -88,7 +88,7 @@ internal sealed class SkiaMapSurface : IMapSurface
 
             if (_motion.TransitionTarget is { } target)
             {
-                return new MapZooming(View with { CenterX = target.CenterX, CenterY = target.CenterY, Resolution = target.Resolution, Bearing = target.Bearing });
+                return new MapZooming(View with { CenterX = target.CenterX, CenterY = target.CenterY, Resolution = target.Resolution, Bearing = target.Bearing, Pitch = target.Pitch });
             }
 
             // 回すだけなら階層は変わらないので、いまの視点を行き先として、見えてきたタイルの取得を続ける

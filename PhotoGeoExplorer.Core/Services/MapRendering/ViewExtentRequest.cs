@@ -41,7 +41,7 @@ internal sealed class ViewExtentRequest
     /// </summary>
     public string SourceKey { get; }
 
-    /// <summary>画像が覆う地理範囲を囲む矩形。地図が傾いているときは、画像より広い。</summary>
+    /// <summary>画像が覆う地理範囲を囲む矩形。地図が回っているときや傾いているときは、画像より広い。</summary>
     public GeoExtent Extent { get; }
 
     /// <summary>描く画像の物理ピクセル寸法。</summary>
@@ -66,6 +66,7 @@ internal sealed class ViewExtentRequest
             || !double.IsFinite(view.CenterX)
             || !double.IsFinite(view.CenterY)
             || !double.IsFinite(view.Bearing)
+            || !double.IsFinite(view.Pitch)
             || !IsPositive(view.Resolution)
             || !IsPositive(view.WidthDip)
             || !IsPositive(view.HeightDip)
@@ -91,7 +92,7 @@ internal sealed class ViewExtentRequest
         return string.Equals(SourceKey, other.SourceKey, StringComparison.Ordinal);
     }
 
-    /// <summary>描画元・視点（中心・解像度・画面サイズ・向き）・画素密度がすべて同じか。同じなら、同じ画像になる要求。</summary>
+    /// <summary>描画元・視点（中心・解像度・画面サイズ・向き・傾き）・画素密度がすべて同じか。同じなら、同じ画像になる要求。</summary>
     public bool HasSameView(ViewExtentRequest other)
     {
         ArgumentNullException.ThrowIfNull(other);

@@ -6,7 +6,7 @@ namespace PhotoGeoExplorer.Services.MapRendering;
 /// 地図の視点へ、ジェスチャー 1 回分を適用する純粋な計算（#362 段階 1）。視点の状態は持たない。
 /// </summary>
 /// <remarks>
-/// 向きのついた視点でも、移動量は画面の向きで受ける。
+/// 向きや傾きのついた視点でも、移動量は画面の向きで受ける。
 /// </remarks>
 internal static class MapViewGesture
 {
@@ -14,14 +14,14 @@ internal static class MapViewGesture
     private const double MinRotationRadius = 100;
 
     /// <summary>
-    /// 表示面の中心をつまんで回すように引いたときの、地図の回転（度。画面上で時計回りが正）。引いた地点は、指やポインターについて動く。
+    /// 表示面の中心をつまんで回すように引いたときの、地図の回転（度。画面上で時計回りが正）。引いた地点は、指やポインターについて動く。傾いた地図では、地面の上の角度で測る。
     /// </summary>
     internal static double RotationFromDrag(MapViewState view, PanZoomPoint from, PanZoomPoint to)
     {
-        var x = from.X - (view.WidthDip / 2);
-        var y = from.Y - (view.HeightDip / 2);
+        var (x, y) = MapViewProjection.ToGroundOffset(view, from.X, from.Y);
+        var (toX, toY) = MapViewProjection.ToGroundOffset(view, to.X, to.Y);
         var radiusSquared = Math.Max((x * x) + (y * y), MinRotationRadius * MinRotationRadius);
-        return ((x * (to.Y - from.Y)) - (y * (to.X - from.X))) / radiusSquared * 180 / Math.PI;
+        return ((x * (toY - y)) - (y * (toX - x))) / radiusSquared * 180 / Math.PI;
     }
 
     /// <summary>
