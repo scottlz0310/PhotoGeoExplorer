@@ -2,13 +2,15 @@
 Description,2,テキスト,,"PhotoGeoExplorer is a Windows desktop application that displays geotagged photos on a map, allowing you to organize and explore your pictures by shooting location.
 It targets Windows 10/11 and is built with WinUI 3.","PhotoGeoExplorer は、GPS 情報（ジオタグ）を含む写真を地図上に表示し、撮影場所から写真を整理・探索できる Windows デスクトップアプリです。
 Windows 10/11 を対象とし、WinUI 3 で作られています。"
-ReleaseNotes,3,テキスト,,"Release Notes (v2.2.3)
-- Fixed: Pressing Enter in the search box of the file list now filters the list right away
-- Fixed: Pasting with Ctrl+V now works in an empty folder after you click the empty area
-- Fixed: The pop-up for a map pin now shows the photo's resolution","リリースノート（v2.2.3）
-- 修正: ファイル一覧の検索欄で Enter を押しても、絞り込まれない不具合を直しました
-- 修正: 空のフォルダーで余白を押したあと、Ctrl+V で貼り付けられない不具合を直しました
-- 修正: 地図のピンを押したときの吹き出しに、写真の解像度が出ない不具合を直しました"
+ReleaseNotes,3,テキスト,,"Release Notes (v2.3.0)
+- New: Tilt the map to look at it from an angle, up to 45 degrees. Use the round control at the top right of the map, or drag while holding Shift
+- New: Buildings appear in 3D when you tilt an OpenFreeMap vector map at zoom 17 or higher
+- Improved: The round control also turns the map. Click its center to go back to the view from above with north at the top
+- The tilt and the 3D buildings are also included when you save the map as an image","リリースノート（v2.3.0）
+- 新機能: 地図を傾けて、斜めに見下ろせるようになりました（45 度まで）。地図の右上の円形のボタンか、Shift を押しながらのドラッグで操作できます
+- 新機能: OpenFreeMap のベクター地図を傾けてズーム 17 以上に拡大すると、建物が立体で表示されます
+- 改善: 円形のボタンで地図の向きも変えられます。中央を押すと、北が上の真上からの表示に戻ります
+- 傾きと建物の立体表示は、保存する地図画像にも反映されます"
 Title,4,テキスト,,PhotoGeoExplorer,PhotoGeoExplorer
 ShortTitle,5,テキスト,,Explore Photos on a Map,写真を地図で整理・探索
 SortTitle,6,テキスト,,,
@@ -317,7 +319,7 @@ Feature3,702,テキスト,,"- EXIF/GPS extraction, multi-selection map markers, 
 Feature4,703,テキスト,,"- Tooltip on map marker click (capture date/time, camera, filename, resolution, Google Maps link)",- 地図マーカークリック時のツールチップ（撮影日時、カメラ、ファイル名、解像度、Google Maps リンク）
 Feature5,704,テキスト,,"- Switch map backgrounds: OpenStreetMap, Esri satellite imagery, or imagery with road names",- 背景地図の切り替え（OpenStreetMap、Esri 航空写真、航空写真＋道路名）
 Feature6,705,テキスト,,"- Image preview (zoom/pan/maximize, previous/next navigation)",- 画像プレビュー（ズーム/パン/最大化、前後ナビ）
-Feature7,706,テキスト,,- Map display with rotation and an offline tile cache,- 地図の表示と回転、オフラインタイルキャッシュ
+Feature7,706,テキスト,,"- Map display with rotation, a tilted view with 3D buildings (OpenFreeMap), and an offline tile cache",- 地図の表示・回転・斜めに見下ろす俯瞰（OpenFreeMap は建物を立体表示）、オフラインタイルキャッシュ
 Feature8,707,テキスト,,"- Settings persistence, language/theme switching, settings export/import",- 設定の永続化、言語/テーマ切替、設定のエクスポート/インポート
 Feature9,708,テキスト,,- File associations for .jpg/.jpeg/.png/.heic and launch with preview/map sync,- .jpg/.jpeg/.png/.heic のファイル関連付けと起動時のプレビュー/地図同期
 Feature10,709,テキスト,,- App log output to %LocalAppData%\PhotoGeoExplorer\Logs\app.log,- %LocalAppData%\PhotoGeoExplorer\Logs\app.log へのアプリログ出力
