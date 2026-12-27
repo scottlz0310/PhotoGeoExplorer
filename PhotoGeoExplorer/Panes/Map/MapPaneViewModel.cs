@@ -18,13 +18,12 @@ namespace PhotoGeoExplorer.Panes.Map;
 
 /// <summary>
 /// Map Pane の ViewModel
-/// 地図の状態管理、マーカー表示、ズーム制御を実装
+/// 地図の表示面の寿命と、初期化・後始末の順序、機能ごとの部品の接続を受け持つ
 /// </summary>
 internal sealed class MapPaneViewModel : PaneViewModelBase
 {
     private readonly IMapPaneService _service;
     private readonly WorkspaceState _workspaceState;
-    private readonly MapMarkerPresenter _markerPresenter;
     private readonly AreaBoundaryOverlay _areaBoundaryOverlay;
     private readonly MapViewController _viewController = new();
     private readonly MapBackgroundRequestResolver _backgroundRequestResolver;
@@ -32,8 +31,6 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
     private double _pixelDensity = 1.0;
     private IMapSurface? _surface;
     private int _mapDefaultZoomLevel = MapZoomLevelCatalog.Default;
-    private CancellationTokenSource? _mapUpdateCts;
-    private int _selectionGeneration;
     private bool _isMapInitialized;
 
     public MapPaneViewModel()
@@ -72,7 +69,7 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
             mapImageService, _workspaceState, () => IsMapInitialized, CreateExportSource, _service.CreateImageExporter);
         _uiDispatcher = uiDispatcher ?? new UiDispatcher();
         Background = new MapBackgroundViewModel(
-            _service, _backgroundRequestResolver, _viewController, _uiDispatcher, () => IsMapInitialized ? _surface : null);
+            _service, _backgroundRequestResolver, _viewController, _uiDispatcher, GetInitializedSurface);
         Background.Switched += (_, _) => UpdateStatusPanelMargin();
         ZoomIndicator = new MapZoomIndicatorViewModel(_viewController, LocationInfo.DisplaySettings, _uiDispatcher);
         Compass = new MapCompassViewModel(_viewController, _uiDispatcher, () => Surface);
@@ -83,7 +80,15 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
         };
         _areaBoundaryOverlay.VisibilityChanged += (_, _) => UpdateStatusPanelMargin();
         LocationInfo.DisplaySettings.PropertyChanged += OnDisplaySettingsPropertyChanged;
-        _markerPresenter = new MapMarkerPresenter(_service);
+        Selection = new MapSelectionPresenter(
+            _service,
+            Status,
+            LocationInfo,
+            ShotDirection,
+            _areaBoundaryOverlay,
+            AreaDataAcquisition,
+            GetInitializedSurface,
+            () => MapDefaultZoomLevel);
         Title = "Map";
         _workspaceState.PropertyChanged += OnWorkspaceStatePropertyChanged;
     }
@@ -153,6 +158,9 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
     /// <summary>字地名の地域データが無い地域の写真を選んだときの、ダウンロードの案内と取得</summary>
     public AreaDataAcquisitionViewModel AreaDataAcquisition { get; }
 
+    /// <summary>選択された写真の、地図への反映</summary>
+    internal MapSelectionPresenter Selection { get; }
+
     /// <summary>
     /// 日本国内向けの背景地図が有効かどうかの取得。値の持ち主（設定）が差し替える
     /// </summary>
@@ -214,9 +222,7 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
         _workspaceState.PropertyChanged -= OnWorkspaceStatePropertyChanged;
         ImageSave.Stop();
         IsMapInitialized = false;
-        _mapUpdateCts?.Cancel();
-        _mapUpdateCts?.Dispose();
-        _mapUpdateCts = null;
+        Selection.Cancel();
         LocationInfo.Clear();
         ZoomIndicator.Dispose();
         Compass.Dispose();
@@ -245,150 +251,6 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
             surface.Markers.ToArray(),
             surface.ShowsViewCones,
             _areaBoundaryOverlay.CreateLoader());
-    }
-
-    /// <summary>
-    /// 選択された写真のマーカーを地図上に更新する
-    /// </summary>
-    public async Task UpdateMarkersFromSelectionAsync(IReadOnlyList<PhotoListItem> selectedItems)
-    {
-        ArgumentNullException.ThrowIfNull(selectedItems);
-
-        if (_surface is null || !IsMapInitialized)
-        {
-            return;
-        }
-
-        // Clear() が前の選択の解決を取り消すと、その待機側が先に再開し得る。世代は、その前に進めておく
-        var generation = ++_selectionGeneration;
-
-        // 前の選択の撮影位置情報を、新しい選択のメタデータ読み込みを待つ前に消す。
-        // 読み込み中に、前の写真の座標を表示・コピーしたり、前の写真の撮影方向へ回したりできる状態を残さない
-        LocationInfo.Clear();
-        ShotDirection.Direction = null;
-        _areaBoundaryOverlay.SetPhotoLocation(null);
-
-        // 既存の更新をキャンセル
-        var previousCts = _mapUpdateCts;
-        _mapUpdateCts = null;
-        if (previousCts is not null)
-        {
-            // ConfigureAwait(false) にすると、登録済みコールバックの実行でスレッドプールへ移った後、
-            // Status が UI スレッド外で PropertyChanged を発火して RPC_E_WRONG_THREAD になる (#277)
-            await previousCts.CancelAsync().ConfigureAwait(true);
-            previousCts.Dispose();
-        }
-
-        var imageItems = selectedItems.Where(item => !item.IsFolder).ToList();
-        if (imageItems.Count == 0)
-        {
-            // await 中に Cleanup() が走り破棄されている可能性があるため、ここで現在のフィールドを再取得する
-            if (_surface is { } surfaceAfterCancel)
-            {
-                MapMarkerPresenter.ClearMarkers(surfaceAfterCancel);
-            }
-
-            Status.ShowPhotoNotSelected();
-            return;
-        }
-
-        // メタデータ読み込みが必要な場合（1件以上選択時）
-        var cts = new CancellationTokenSource();
-        _mapUpdateCts = cts;
-
-        IReadOnlyList<(PhotoListItem Item, PhotoMetadata? Metadata)> metadataItems;
-        try
-        {
-            metadataItems = await _service.LoadPhotoMetadataAsync(imageItems, cts.Token).ConfigureAwait(true);
-        }
-        catch (OperationCanceledException)
-        {
-            return;
-        }
-
-        if (cts.IsCancellationRequested)
-        {
-            return;
-        }
-
-        var points = new List<(double Latitude, double Longitude, PhotoMetadata Metadata, PhotoItem Item)>();
-        foreach (var (item, metadata) in metadataItems)
-        {
-            if (metadata is null || !TryGetValidLocation(metadata, out var latitude, out var longitude))
-            {
-                continue;
-            }
-
-            points.Add((latitude, longitude, metadata, item.Item));
-        }
-
-        // 撮影方向の扇形は、写真を 1 枚だけ選んでいるときに出す（位置がある写真が 1 枚になった複数選択では出さない）
-        ApplyMarkers(points, isSinglePhoto: imageItems.Count == 1);
-
-        // 撮影位置情報は単一選択の写真だけを対象にする。await 中に Cleanup() が走った場合は設定しない
-        if (selectedItems.Count == 1 && points.Count == 1 && _surface is not null)
-        {
-            var selected = points[0];
-            _areaBoundaryOverlay.SetPhotoLocation(new GeoPoint(selected.Latitude, selected.Longitude));
-            var photo = new PhotoIdentity(selected.Item.FilePath, selected.Item.SizeBytes, selected.Metadata.TakenAt);
-            await LocationInfo.SetLocationAsync(selected.Latitude, selected.Longitude, photo).ConfigureAwait(true);
-
-            // 解決の待ち中に、選択の変更（解除・複数選択・別の写真）や Cleanup() があった場合は、古い選択のために通信や確認を始めない
-            if (generation != _selectionGeneration || !ReferenceEquals(_mapUpdateCts, cts) || cts.IsCancellationRequested)
-            {
-                return;
-            }
-
-            // 確認ダイアログの応答や取得を待たない（選択の処理を止めない）。想定内の失敗は ViewModel が通知とログで報告する。
-            // 想定外の例外は、観測されないタスクの例外としてアプリを落とさないよう、ここでログに残す
-            _ = AreaDataAcquisition.OnLocationAsync(selected.Latitude, selected.Longitude).ContinueWith(
-                task => AppLog.Error("The area data acquisition failed unexpectedly.", task.Exception),
-                CancellationToken.None,
-                TaskContinuationOptions.OnlyOnFaulted,
-                TaskScheduler.Default);
-        }
-    }
-
-    private void ApplyMarkers(
-        List<(double Latitude, double Longitude, PhotoMetadata Metadata, PhotoItem Item)> points,
-        bool isSinglePhoto)
-    {
-        // Presenter 呼び出し直前で現在のフィールドを再取得する。
-        // await 中に Cleanup() が走り得るため、都度チェックが必要。
-        ShotDirection.Direction = isSinglePhoto && points.Count == 1 && _surface is not null
-            ? points[0].Metadata.ShotDirection
-            : null;
-        if (points.Count == 0)
-        {
-            if (_surface is { } surfaceForClear)
-            {
-                MapMarkerPresenter.ClearMarkers(surfaceForClear);
-            }
-
-            Status.ShowLocationMissing();
-            return;
-        }
-
-        if (points.Count == 1)
-        {
-            if (_surface is not { } surfaceForSingle)
-            {
-                return;
-            }
-
-            var single = points[0];
-            _markerPresenter.SetMarker(surfaceForSingle, single.Latitude, single.Longitude, single.Metadata, single.Item, _mapDefaultZoomLevel, showsViewCone: isSinglePhoto);
-            Status.Hide();
-            return;
-        }
-
-        if (_surface is not { } surfaceForMulti)
-        {
-            return;
-        }
-
-        _markerPresenter.SetMarkers(surfaceForMulti, points);
-        Status.Hide();
     }
 
     /// <summary>
@@ -446,7 +308,7 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
     private async void ApplyWorkspaceSelection()
     {
         var selectedPhotos = _workspaceState.SelectedPhotos ?? Array.Empty<PhotoListItem>();
-        await UpdateMarkersFromSelectionAsync(selectedPhotos).ConfigureAwait(true);
+        await Selection.ApplyAsync(selectedPhotos).ConfigureAwait(true);
     }
 
     /// <summary>
@@ -501,6 +363,8 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
         }
     }
 
+    private IMapSurface? GetInitializedSurface() => IsMapInitialized ? _surface : null;
+
     private double GetPixelDensity() => Volatile.Read(ref _pixelDensity);
 
     /// <summary>
@@ -534,21 +398,5 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
     {
         cancellationToken.ThrowIfCancellationRequested();
         return _uiDispatcher.RunAsync(action).WaitAsync(cancellationToken);
-    }
-
-    private static bool TryGetValidLocation(PhotoMetadata metadata, out double latitude, out double longitude)
-    {
-        latitude = 0;
-        longitude = 0;
-        if (!metadata.HasValidLocation
-            || metadata.Latitude is not double lat
-            || metadata.Longitude is not double lon)
-        {
-            return false;
-        }
-
-        latitude = lat;
-        longitude = lon;
-        return true;
     }
 }

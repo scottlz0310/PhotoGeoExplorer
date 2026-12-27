@@ -10,6 +10,7 @@
 - 地図に重ねる案内カードの内容と位置を決める処理を、`MapPaneViewModel` から `MapStatusViewModel` へ分けた (#546)。
 - 地図画像の保存の可否と手順を、`MapPaneViewModel` から `MapImageSaveViewModel` へ分けた (#546)。
 - 背景地図の切り替えを、`MapPaneViewModel` から `MapBackgroundViewModel` へ分けた (#546)。
+- 選択された写真の地図への反映を、`MapPaneViewModel` から `MapSelectionPresenter` へ分けた (#546)。
 
 ## [2.3.0] - 2026-12-27
 
