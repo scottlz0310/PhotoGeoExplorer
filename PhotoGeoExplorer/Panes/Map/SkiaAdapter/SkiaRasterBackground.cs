@@ -27,6 +27,9 @@ internal sealed class SkiaRasterBackground : ISkiaMapBackground
     // 失敗したタイルを再び取得するまでの待ち。通信の障害の間、同じタイルへ要求を繰り返さない
     private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(30);
 
+    // 傾いた地図で、隣のタイルと重ねる幅（地面の上の物理ピクセル）
+    private const double TiltedTileOverlapPixels = 0.25;
+
     private readonly RasterTilePlanner _planner;
     private readonly TileImageStore<SKImage> _store;
     private readonly SKPaint _paint = new() { IsAntialias = false };
@@ -145,7 +148,11 @@ internal sealed class SkiaRasterBackground : ISkiaMapBackground
         }
         else
         {
-            _plane.Draw(canvas, view, pixelDensity, target => DrawTiles(target, matrix, tiles));
+            var overlap = (float)(TiltedTileOverlapPixels / pixelDensity);
+
+            // 遠近をつけると、隣のタイルと共有する辺でも、タイルごとの丸めの差で下地が見えることがある。見て分からない幅だけ重ねる
+            var overlapping = tiles.ConvertAll(tile => tile with { Destination = SKRect.Inflate(tile.Destination, overlap, overlap) });
+            _plane.Draw(canvas, view, pixelDensity, target => DrawTiles(target, matrix, overlapping));
         }
 
         _lastPlanComplete = plan.IsComplete;
