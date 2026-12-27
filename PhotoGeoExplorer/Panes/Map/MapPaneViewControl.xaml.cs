@@ -189,6 +189,7 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
         }
 
         _viewModel.PropertyChanged += OnMapPaneViewModelPropertyChanged;
+        _viewModel.Status.PropertyChanged += OnMapStatusPropertyChanged;
         _viewModel.BackgroundBusyChanged += OnBackgroundBusyChanged;
         ReportPixelDensity();
         ApplyMapFromViewModel();
@@ -240,6 +241,7 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
         if (_viewModel is not null)
         {
             _viewModel.PropertyChanged -= OnMapPaneViewModelPropertyChanged;
+            _viewModel.Status.PropertyChanged -= OnMapStatusPropertyChanged;
             _viewModel.BackgroundBusyChanged -= OnBackgroundBusyChanged;
             _viewModel = null;
         }
@@ -247,45 +249,45 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
 
     private void OnMapPaneViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        var propertyName = e.PropertyName;
-        if (!HasUiThreadAccess())
+        if (e.PropertyName == nameof(MapPaneViewModel.Surface))
         {
-            _ = DispatcherQueue?.TryEnqueueGuarded(() => HandleViewModelPropertyChanged(propertyName));
+            RunOnUiThread(HandleSurfaceChanged);
+        }
+    }
+
+    private void OnMapStatusPropertyChanged(object? sender, PropertyChangedEventArgs e) => RunOnUiThread(HandleMapStatusChanged);
+
+    private void RunOnUiThread(Action action)
+    {
+        if (HasUiThreadAccess())
+        {
+            action();
             return;
         }
 
-        HandleViewModelPropertyChanged(propertyName);
+        _ = DispatcherQueue?.TryEnqueueGuarded(action);
     }
 
-    private void HandleViewModelPropertyChanged(string? propertyName)
+    private void HandleSurfaceChanged()
     {
         if (!_lifecycle.IsViewLoaded || _viewModel is null)
         {
             return;
         }
 
-        if (propertyName == nameof(MapPaneViewModel.Surface))
+        ApplyMapFromViewModel();
+        HandleMapStatusChanged();
+    }
+
+    private void HandleMapStatusChanged()
+    {
+        // 位置を選んでいる間は案内を隠したままにする。選び終わると MapExifLocationPicker が戻す
+        if (!_lifecycle.IsViewLoaded || _viewModel is null || _exifLocationPicker.IsStatusRestorePending)
         {
-            ApplyMapFromViewModel();
-            if (!_exifLocationPicker.IsStatusRestorePending)
-            {
-                UpdateMapStatusFromViewModel();
-            }
             return;
         }
 
-        if (_exifLocationPicker.IsStatusRestorePending)
-        {
-            return;
-        }
-
-        if (propertyName is nameof(MapPaneViewModel.StatusTitle)
-            or nameof(MapPaneViewModel.StatusDetail)
-            or nameof(MapPaneViewModel.StatusIcon)
-            or nameof(MapPaneViewModel.StatusVisibility))
-        {
-            UpdateMapStatusFromViewModel();
-        }
+        UpdateMapStatusFromViewModel();
     }
 
     private void ApplyMapFromViewModel()
@@ -480,16 +482,15 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
 
         try
         {
-            MapStatusTitle.Text = _viewModel.StatusTitle;
-            MapStatusDescription.Text = _viewModel.StatusDetail;
-            MapStatusDescription.Visibility = string.IsNullOrWhiteSpace(_viewModel.StatusDetail)
+            var status = _viewModel.Status;
+            MapStatusTitle.Text = status.Title;
+            MapStatusDescription.Text = status.Detail;
+            MapStatusDescription.Visibility = string.IsNullOrWhiteSpace(status.Detail)
                 ? Visibility.Collapsed
                 : Visibility.Visible;
-            MapStatusIcon.Symbol = _viewModel.StatusIcon;
-
-            var visibility = _viewModel.StatusVisibility;
-            MapStatusOverlay.Visibility = visibility;
-            MapStatusPanel.Visibility = visibility;
+            MapStatusIcon.Symbol = status.Icon;
+            MapStatusOverlay.Visibility = status.Visibility;
+            MapStatusPanel.Visibility = status.Visibility;
         }
         catch (InvalidOperationException ex)
         {

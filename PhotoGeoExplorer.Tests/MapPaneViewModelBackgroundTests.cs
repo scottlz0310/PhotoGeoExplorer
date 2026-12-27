@@ -305,8 +305,8 @@ public sealed class MapPaneViewModelBackgroundTests
 
             Assert.False(viewModel.IsMapInitialized);
             Assert.Null(viewModel.Surface);
-            Assert.Equal(LocalizationService.GetString("MapStatus.InitFailedTitle"), viewModel.StatusTitle);
-            Assert.Equal(Microsoft.UI.Xaml.Visibility.Visible, viewModel.StatusVisibility);
+            Assert.Equal(LocalizationService.GetString("MapStatus.InitFailedTitle"), viewModel.Status.Title);
+            Assert.Equal(Microsoft.UI.Xaml.Visibility.Visible, viewModel.Status.Visibility);
         }
         finally
         {

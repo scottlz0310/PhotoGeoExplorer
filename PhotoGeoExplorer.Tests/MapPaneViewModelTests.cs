@@ -64,7 +64,7 @@ public class MapPaneViewModelTests
         Assert.Equal(14, viewModel.MapDefaultZoomLevel);
         Assert.False(viewModel.IsMapImageSaving);
         Assert.False(viewModel.CanSaveMapImage);
-        Assert.Equal(Microsoft.UI.Xaml.Visibility.Collapsed, viewModel.StatusVisibility);
+        Assert.Equal(Microsoft.UI.Xaml.Visibility.Collapsed, viewModel.Status.Visibility);
     }
 
     [Theory]
@@ -640,9 +640,9 @@ public class MapPaneViewModelTests
             thumbnail: null);
 
         var statusThreadIds = new List<int>();
-        viewModel.PropertyChanged += (_, e) =>
+        viewModel.Status.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(MapPaneViewModel.StatusVisibility))
+            if (e.PropertyName == nameof(MapStatusViewModel.Visibility))
             {
                 lock (statusThreadIds)
                 {
@@ -818,7 +818,7 @@ public class MapPaneViewModelTests
         {
             viewModel.SwitchTileSource(sourceType);
 
-            Assert.Equal(expectedBottom, viewModel.StatusPanelMargin.Bottom);
+            Assert.Equal(expectedBottom, viewModel.Status.PanelMargin.Bottom);
         }
         finally
         {
@@ -1125,15 +1125,15 @@ ext{index}.jpg", isFolder: false))
         {
             viewModel.CompleteMapInitialization();
             Assert.Null(service.Surface.AreaBoundaries);
-            var margin = viewModel.StatusPanelMargin.Bottom;
+            var margin = viewModel.Status.PanelMargin.Bottom;
 
             viewModel.LocationInfo.DisplaySettings.ShowAreaBoundaries = true;
             Assert.NotNull(service.Surface.AreaBoundaries);
-            Assert.True(viewModel.StatusPanelMargin.Bottom > margin);
+            Assert.True(viewModel.Status.PanelMargin.Bottom > margin);
 
             viewModel.LocationInfo.DisplaySettings.ShowAreaBoundaries = false;
             Assert.Null(service.Surface.AreaBoundaries);
-            Assert.Equal(margin, viewModel.StatusPanelMargin.Bottom);
+            Assert.Equal(margin, viewModel.Status.PanelMargin.Bottom);
         }
         finally
         {
@@ -1148,7 +1148,7 @@ ext{index}.jpg", isFolder: false))
         var pendingArea = new TaskCompletionSource<string>();
         var service = new MapImageMapPaneService
         {
-            Latitudes = new Dictionary<string, double> { ["first.jpg"] = firstLatitude, ["second.jpg"] = 35 }
+            Latitudes = new Dictionary<string, double?> { ["first.jpg"] = firstLatitude, ["second.jpg"] = 35 }
         };
         service.Surface.View = new MapViewState(true, 0, 0, WebMercator.ResolutionFromLogicalZoom(15), 800, 600);
         var imageService = new RecordingMapImageService();
@@ -1237,8 +1237,35 @@ ext{index}.jpg", isFolder: false))
 
             // Assert
             Assert.True(viewModel.IsMapInitialized);
-            Assert.Equal(Microsoft.UI.Xaml.Visibility.Visible, viewModel.StatusVisibility);
-            Assert.Equal(LocalizationService.GetString("MapStatus.SelectPhotoTitle"), viewModel.StatusTitle);
+            Assert.Equal(Microsoft.UI.Xaml.Visibility.Visible, viewModel.Status.Visibility);
+            Assert.Equal(LocalizationService.GetString("MapStatus.SelectPhotoTitle"), viewModel.Status.Title);
+        }
+        finally
+        {
+            viewModel.Cleanup();
+        }
+    }
+
+    [Fact]
+    public async Task SelectingAPhotoWithoutALocationShowsTheMissingLocationUntilALocatedPhotoIsSelected()
+    {
+        var service = new MapImageMapPaneService
+        {
+            Latitudes = new Dictionary<string, double?> { ["missing.jpg"] = null, ["located.jpg"] = 35 }
+        };
+        var viewModel = new MapPaneViewModel(
+            service, new WorkspaceState(), new RecordingMapImageService(), new InMemorySecretStore());
+
+        try
+        {
+            viewModel.CompleteMapInitialization();
+
+            await viewModel.UpdateMarkersFromSelectionAsync([CreateListItem("missing.jpg", isFolder: false)]).ConfigureAwait(true);
+            Assert.Equal(Microsoft.UI.Xaml.Visibility.Visible, viewModel.Status.Visibility);
+            Assert.Equal(LocalizationService.GetString("MapStatus.LocationMissingTitle"), viewModel.Status.Title);
+
+            await viewModel.UpdateMarkersFromSelectionAsync([CreateListItem("located.jpg", isFolder: false)]).ConfigureAwait(true);
+            Assert.Equal(Microsoft.UI.Xaml.Visibility.Collapsed, viewModel.Status.Visibility);
         }
         finally
         {
@@ -1391,8 +1418,8 @@ ext{index}.jpg", isFolder: false))
 
         public List<FakeMapImageExporter> Exporters { get; } = [];
 
-        /// <summary>写真のパスごとの緯度</summary>
-        public Dictionary<string, double> Latitudes { get; init; } = new Dictionary<string, double>();
+        /// <summary>写真のパスごとの緯度。位置情報がない写真は null</summary>
+        public Dictionary<string, double?> Latitudes { get; init; } = new Dictionary<string, double?>();
 
         public (IMapBackground Background, IMapSurface Surface) InitializeMap(MapBackgroundRequest background)
             => (CreateBackground(background), Surface);
