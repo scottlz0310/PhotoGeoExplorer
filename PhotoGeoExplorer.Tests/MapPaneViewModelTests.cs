@@ -60,7 +60,7 @@ public class MapPaneViewModelTests
         // Assert
         Assert.False(viewModel.IsMapInitialized);
         Assert.Null(viewModel.Surface);
-        Assert.Equal(AppSettings.DefaultMapTileSource, viewModel.CurrentTileSource);
+        Assert.Equal(AppSettings.DefaultMapTileSource, viewModel.Background.CurrentTileSource);
         Assert.Equal(14, viewModel.MapDefaultZoomLevel);
         Assert.False(viewModel.ImageSave.IsSaving);
         Assert.False(viewModel.ImageSave.CanSave);
@@ -165,7 +165,7 @@ public class MapPaneViewModelTests
             PinImagePath: null);
         map.Surface.ShowMarker(marker, 12);
         map.ViewModel.UpdatePixelDensity(1.5);
-        map.ViewModel.SwitchTileSource(MapTileSourceType.EsriWorldImagery);
+        map.ViewModel.Background.SwitchTileSource(MapTileSourceType.EsriWorldImagery);
 
         await map.ViewModel.ImageSave.SaveAsync(
             async (export, _) =>
@@ -205,7 +205,7 @@ public class MapPaneViewModelTests
 
         var map = CreateReadyMapImageViewModel(secretStore: secrets);
         map.ViewModel.IsJapanMapSourcesEnabled = () => japanMapSources;
-        map.ViewModel.SwitchTileSource(displayed);
+        map.ViewModel.Background.SwitchTileSource(displayed);
         var types = expected.Select(value => (MapTileSourceType)value).ToArray();
 
         await map.ViewModel.ImageSave.SaveAsync(
@@ -229,7 +229,7 @@ public class MapPaneViewModelTests
         Assert.All(requests, request => Assert.Equal(
             request.SourceType is MapTileSourceType.MapboxSatellite or MapTileSourceType.MapboxSatelliteRoads ? token : null,
             request.MapboxAccessToken));
-        Assert.Equal(displayed, map.ViewModel.CurrentTileSource);
+        Assert.Equal(displayed, map.ViewModel.Background.CurrentTileSource);
         map.ViewModel.Cleanup();
     }
 
@@ -237,7 +237,7 @@ public class MapPaneViewModelTests
     public async Task SaveMapImageAsyncOffersTheFallbackWhenTheDisplayedBackgroundNeedsAMissingToken()
     {
         var map = CreateReadyMapImageViewModel();
-        map.ViewModel.SwitchTileSource(MapTileSourceType.MapboxSatellite);
+        map.ViewModel.Background.SwitchTileSource(MapTileSourceType.MapboxSatellite);
 
         await map.ViewModel.ImageSave.SaveAsync(
             (export, _) =>
@@ -518,49 +518,6 @@ public class MapPaneViewModelTests
     }
 
     [Theory]
-    [InlineData(null, false)]
-    [InlineData("   ", false)]
-    [InlineData("pk.stored-token", true)]
-    public void SwitchTileSourceFallsBackToTheDefaultBackgroundWhenMapboxTokenIsUnavailable(string? storedToken, bool storeFails)
-    {
-        // Arrange
-        var secretStore = new InMemorySecretStore();
-        if (storedToken is not null)
-        {
-            secretStore.Set(SecretKeys.MapboxAccessToken, storedToken);
-        }
-
-        if (storeFails)
-        {
-            secretStore.FailWithVaultError();
-        }
-
-        var viewModel = CreateViewModelWithSecretStore(secretStore);
-#pragma warning disable CA2000 // ownership is transferred to viewModel and disposed via viewModel.Cleanup.
-        SetMapInitializedForTest(viewModel);
-#pragma warning restore CA2000 // ownership is transferred to viewModel and disposed via viewModel.Cleanup.
-
-        try
-        {
-            // Act
-            viewModel.SwitchTileSource(MapTileSourceType.MapboxSatellite);
-
-            // Assert: 表示は既定の背景に落とすが、選択されている設定値は書き換えない
-            Assert.Equal(MapTileSourceType.MapboxSatellite, viewModel.CurrentTileSource);
-            Assert.DoesNotContain(MapAttribution.MapboxText, viewModel.AttributionText, StringComparison.Ordinal);
-            Assert.Contains(MapBackgroundCatalog.Default.AttributionLinks[0].Text, viewModel.AttributionText, StringComparison.Ordinal);
-            Assert.Equal(
-                LocalizationService.Format("MapStatus.MapboxTokenMissing", MapBackgroundCatalog.Default.DisplayName),
-                viewModel.BackgroundNotice);
-            Assert.Equal(Microsoft.UI.Xaml.Visibility.Visible, viewModel.BackgroundNoticeVisibility);
-        }
-        finally
-        {
-            viewModel.Cleanup();
-        }
-    }
-
-    [Theory]
     [InlineData("ja-JP")]
     [InlineData("en-US")]
     public void MapboxTokenMissingNoticeNamesTheBackgroundThatIsActuallyShown(string locale)
@@ -573,62 +530,6 @@ public class MapPaneViewModelTests
 
         Assert.Contains("{0}", text, StringComparison.Ordinal);
         Assert.DoesNotContain("OpenStreetMap", text, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void SwitchTileSourceUsesMapboxWhenTokenIsStoredAndReportsAuthenticationFailure()
-    {
-        // Arrange
-        var secretStore = new InMemorySecretStore();
-        secretStore.Set(SecretKeys.MapboxAccessToken, "pk.stored-token");
-        var engine = new RecordingMapEngine();
-        var cacheRoot = Path.Combine(Path.GetTempPath(), "pge-map-vm-" + Guid.NewGuid().ToString("N"));
-        var viewModel = new MapPaneViewModel(
-            new MapPaneService(cacheRoot, new CrashReportService(), engine),
-            new WorkspaceState(),
-            new MapImageService(),
-            secretStore);
-#pragma warning disable CA2000 // ownership is transferred to viewModel and disposed via viewModel.Cleanup.
-        SetMapInitializedForTest(viewModel);
-#pragma warning restore CA2000 // ownership is transferred to viewModel and disposed via viewModel.Cleanup.
-
-        try
-        {
-            // Act
-            viewModel.SwitchTileSource(MapTileSourceType.MapboxSatellite);
-
-            // Assert
-            var mapbox = Assert.Single(engine.Requests);
-            Assert.Equal(MapTileSourceType.MapboxSatellite, mapbox.SourceType);
-            Assert.Equal("pk.stored-token", mapbox.MapboxAccessToken);
-            Assert.Equal(MapTileSourceType.MapboxSatellite, viewModel.CurrentTileSource);
-            Assert.Equal(MapAttribution.MapboxText, viewModel.AttributionText);
-            Assert.Equal(string.Empty, viewModel.BackgroundNotice);
-            Assert.Equal(Microsoft.UI.Xaml.Visibility.Collapsed, viewModel.BackgroundNoticeVisibility);
-
-            // Act: 認証エラー
-            mapbox.AuthenticationFailed!();
-
-            // Assert: 自動で他の背景へ切り替えず、注意書きだけ出す
-            Assert.Equal(LocalizationService.GetString("MapStatus.MapboxAuthFailed"), viewModel.BackgroundNotice);
-            Assert.Single(engine.Requests);
-
-            // Act: 別の背景へ切り替えた後に、古い背景から遅れて届いた通知
-            viewModel.SwitchTileSource(MapTileSourceType.OpenStreetMap);
-            mapbox.AuthenticationFailed!();
-
-            // Assert
-            Assert.Equal(string.Empty, viewModel.BackgroundNotice);
-            Assert.Equal(MapAttribution.OpenStreetMapText, viewModel.AttributionText);
-        }
-        finally
-        {
-            viewModel.Cleanup();
-            if (Directory.Exists(cacheRoot))
-            {
-                Directory.Delete(cacheRoot, recursive: true);
-            }
-        }
     }
 
     [Theory]
@@ -653,7 +554,7 @@ public class MapPaneViewModelTests
 
         try
         {
-            viewModel.SwitchTileSource(sourceType);
+            viewModel.Background.SwitchTileSource(sourceType);
 
             Assert.Equal(expectedBottom, viewModel.Status.PanelMargin.Bottom);
         }
@@ -1165,26 +1066,6 @@ ext{index}.jpg", isFolder: false))
 
     private static MapPaneViewModel CreateViewModelWithoutDispatcher()
         => new(new MapPaneService(), new WorkspaceState(), new MapImageService());
-
-    // 実際のエンジンで背景を作りつつ、ViewModel が渡した生成要求を控える
-    private sealed class RecordingMapEngine : IMapEngine
-    {
-        private readonly SkiaMapEngine _inner = new();
-
-        public List<MapBackgroundRequest> Requests { get; } = [];
-
-        public IMapSurface CreateSurface() => _inner.CreateSurface();
-
-        public IMapBackground CreateBackground(MapBackgroundRequest background, string tileCacheRootDirectory)
-        {
-            Requests.Add(background);
-            return _inner.CreateBackground(background, tileCacheRootDirectory);
-        }
-
-        public IMapImageExporter CreateImageExporter(string tileCacheRootDirectory) => _inner.CreateImageExporter(tileCacheRootDirectory);
-
-        public IMapView CreateView() => _inner.CreateView();
-    }
 
     private sealed class WorkspaceSelectionMapPaneService : IMapPaneService
     {

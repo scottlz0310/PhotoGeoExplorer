@@ -190,7 +190,7 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
 
         _viewModel.PropertyChanged += OnMapPaneViewModelPropertyChanged;
         _viewModel.Status.PropertyChanged += OnMapStatusPropertyChanged;
-        _viewModel.BackgroundBusyChanged += OnBackgroundBusyChanged;
+        _viewModel.Background.BusyChanged += OnBackgroundBusyChanged;
         ReportPixelDensity();
         ApplyMapFromViewModel();
         UpdateMapStatusFromViewModel();
@@ -242,7 +242,7 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
         {
             _viewModel.PropertyChanged -= OnMapPaneViewModelPropertyChanged;
             _viewModel.Status.PropertyChanged -= OnMapStatusPropertyChanged;
-            _viewModel.BackgroundBusyChanged -= OnBackgroundBusyChanged;
+            _viewModel.Background.BusyChanged -= OnBackgroundBusyChanged;
             _viewModel = null;
         }
     }
@@ -356,7 +356,7 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
     {
         _viewConeHover.Refresh();
         var hasValidViewport = _mapView.Surface?.View.HasSize == true;
-        var isTileLoading = _viewModel?.IsBackgroundBusy == true;
+        var isTileLoading = _viewModel?.Background.IsBusy == true;
         _viewModel?.ImageSave.UpdateState(hasValidViewport, isTileLoading);
     }
 

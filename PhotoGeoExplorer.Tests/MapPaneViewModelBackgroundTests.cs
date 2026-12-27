@@ -20,31 +20,6 @@ namespace PhotoGeoExplorer.Tests;
 
 public sealed class MapPaneViewModelBackgroundTests
 {
-    [Fact]
-    public void SwitchTileSourceShowsTheNewBackgroundAndDisposesThePreviousOne()
-    {
-        var service = new FakeBackgroundMapPaneService();
-        var viewModel = CreateInitializedViewModel(service, new RecordingImageService(), out var surface);
-
-        try
-        {
-            viewModel.SwitchTileSource(MapTileSourceType.OpenStreetMap);
-            var first = Assert.Single(service.Created);
-            Assert.Same(first, surface.Background);
-
-            viewModel.SwitchTileSource(MapTileSourceType.EsriWorldImagery);
-            var second = service.Created[1];
-
-            Assert.Same(second, surface.Background);
-            Assert.Equal(1, first.DisposeCount);
-            Assert.Equal(0, second.DisposeCount);
-        }
-        finally
-        {
-            viewModel.Cleanup();
-        }
-    }
-
     [Theory]
     [InlineData(MapTileSourceType.OpenStreetMap)]
     [InlineData(MapTileSourceType.EsriWorldImagery)]
@@ -55,13 +30,13 @@ public sealed class MapPaneViewModelBackgroundTests
 
         try
         {
-            viewModel.SwitchTileSource(saved);
+            viewModel.Background.SwitchTileSource(saved);
             typeof(MapPaneViewModel).GetMethod("InitializeMapCore", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(viewModel, null);
 
             // 既定の背景（OpenFreeMap）の取得は始まらない
             var request = Assert.Single(service.Requests);
             Assert.Equal(saved, request.SourceType);
-            Assert.Equal(saved, viewModel.CurrentTileSource);
+            Assert.Equal(saved, viewModel.Background.CurrentTileSource);
         }
         finally
         {
@@ -80,28 +55,6 @@ public sealed class MapPaneViewModelBackgroundTests
             typeof(MapPaneViewModel).GetMethod("InitializeMapCore", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(viewModel, null);
 
             Assert.Equal(AppSettings.DefaultMapTileSource, Assert.Single(service.Requests).SourceType);
-        }
-        finally
-        {
-            viewModel.Cleanup();
-        }
-    }
-
-    [Fact]
-    public void SwitchTileSourceRequestsTheSelectedSourceAndProvidesAWayToReachTheUiThread()
-    {
-        var service = new FakeBackgroundMapPaneService();
-        var viewModel = CreateInitializedViewModel(service, new RecordingImageService(), out _);
-
-        try
-        {
-            viewModel.SwitchTileSource(MapTileSourceType.OpenFreeMapVector);
-
-            var request = Assert.Single(service.Requests);
-            Assert.Equal(MapTileSourceType.OpenFreeMapVector, request.SourceType);
-            Assert.Equal(MapTileSourceType.OpenFreeMapVector, viewModel.CurrentTileSource);
-            // UI スレッドのディスパッチャーが無い環境では、渡せないことを false で返す（例外にしない）
-            Assert.False(Assert.IsAssignableFrom<Func<Action, bool>>(request.TryPostToUi)(() => { }));
         }
         finally
         {
@@ -153,46 +106,17 @@ public sealed class MapPaneViewModelBackgroundTests
     }
 
     [Fact]
-    public void BackgroundBusyChangesAreForwardedOnlyFromTheCurrentBackground()
-    {
-        var service = new FakeBackgroundMapPaneService();
-        var viewModel = CreateInitializedViewModel(service, new RecordingImageService(), out _);
-        var raised = 0;
-        viewModel.BackgroundBusyChanged += (_, _) => raised++;
-
-        try
-        {
-            viewModel.SwitchTileSource(MapTileSourceType.OpenStreetMap);
-            var first = service.Created[0];
-            viewModel.SwitchTileSource(MapTileSourceType.EsriWorldImagery);
-            var second = service.Created[1];
-
-            first.SetBusy(true);
-            Assert.Equal(0, raised);
-            Assert.False(viewModel.IsBackgroundBusy);
-
-            second.SetBusy(true);
-            Assert.Equal(1, raised);
-            Assert.True(viewModel.IsBackgroundBusy);
-        }
-        finally
-        {
-            viewModel.Cleanup();
-        }
-    }
-
-    [Fact]
     public void CleanupDisposesTheBackground()
     {
         var service = new FakeBackgroundMapPaneService();
         var viewModel = CreateInitializedViewModel(service, new RecordingImageService(), out _);
-        viewModel.SwitchTileSource(MapTileSourceType.OpenStreetMap);
+        viewModel.Background.SwitchTileSource(MapTileSourceType.OpenStreetMap);
         var background = Assert.Single(service.Created);
 
         viewModel.Cleanup();
 
         Assert.Equal(1, background.DisposeCount);
-        Assert.False(viewModel.IsBackgroundBusy);
+        Assert.False(viewModel.Background.IsBusy);
     }
 
     [Fact]
@@ -240,7 +164,7 @@ public sealed class MapPaneViewModelBackgroundTests
             Assert.Equal(1200, viewModel.ViewController.CurrentStatus.ViewportSize.PhysicalWidth);
             Assert.NotNull(viewModel.ZoomIndicator.ZoomToolTip);
 
-            viewModel.SwitchTileSource(MapTileSourceType.OpenFreeMapVector);
+            viewModel.Background.SwitchTileSource(MapTileSourceType.OpenFreeMapVector);
             Assert.Equal("OpenFreeMapVector", viewModel.ViewController.CurrentStatus.TileSource.Displayed);
             Assert.Equal("z17.5", viewModel.ZoomIndicator.ZoomText);
             Assert.NotNull(viewModel.ZoomIndicator.ZoomToolTip);
@@ -367,44 +291,6 @@ public sealed class MapPaneViewModelBackgroundTests
         }
     }
 
-    [Theory]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    public async Task MapboxAuthenticationFailureIsAppliedOnTheUiThreadOnlyForTheCurrentBackground(bool switchesBeforeApplied, bool expectsNotice)
-    {
-        var service = new FakeBackgroundMapPaneService();
-        var secretStore = new InMemorySecretStore();
-        secretStore.Set(SecretKeys.MapboxAccessToken, "pk.test");
-        var queue = new Queue<Action>();
-        var viewModel = CreateViewModel(service, new UiDispatcher(action => { queue.Enqueue(action); return true; }), secretStore);
-
-        try
-        {
-            viewModel.SwitchTileSource(MapTileSourceType.MapboxSatellite);
-            var initialization = viewModel.InitializeAsync();
-            RunAll(queue);
-            await initialization.ConfigureAwait(true);
-            var mapbox = Assert.Single(service.Requests);
-
-            await Task.Run(() => mapbox.AuthenticationFailed!()).ConfigureAwait(true);
-            Assert.Equal(string.Empty, viewModel.BackgroundNotice);
-
-            if (switchesBeforeApplied)
-            {
-                viewModel.SwitchTileSource(MapTileSourceType.OpenStreetMap);
-            }
-
-            RunAll(queue);
-            Assert.Equal(
-                expectsNotice ? LocalizationService.GetString("MapStatus.MapboxAuthFailed") : string.Empty,
-                viewModel.BackgroundNotice);
-        }
-        finally
-        {
-            viewModel.Cleanup();
-        }
-    }
-
     private static void RunAll(Queue<Action> queue)
     {
         while (queue.TryDequeue(out var action))
@@ -435,50 +321,6 @@ public sealed class MapPaneViewModelBackgroundTests
         typeof(MapPaneViewModel).GetField("_surface", flags)!.SetValue(viewModel, surface);
         typeof(MapPaneViewModel).GetField("_isMapInitialized", flags)!.SetValue(viewModel, true);
         return viewModel;
-    }
-
-    private sealed class FakeBackgroundMapPaneService : IMapPaneService
-    {
-        public List<FakeSkiaBackground> Created { get; } = [];
-
-        public List<MapBackgroundRequest> Requests { get; } = [];
-
-        public Exception? InitializeFailure { get; init; }
-
-        public (IMapBackground Background, IMapSurface Surface) InitializeMap(MapBackgroundRequest background)
-        {
-            if (InitializeFailure is not null)
-            {
-                throw InitializeFailure;
-            }
-
-            Requests.Add(background);
-            var created = new FakeSkiaBackground();
-            Created.Add(created);
-
-            return (created, new SkiaMapSurface());
-        }
-
-        public IMapImageExporter CreateImageExporter() => throw new NotSupportedException();
-
-        public IMapBackground CreateBackground(MapBackgroundRequest background)
-        {
-            Requests.Add(background);
-            var created = new FakeSkiaBackground();
-            Created.Add(created);
-            return created;
-        }
-
-        public Task<IReadOnlyList<(PhotoListItem Item, PhotoMetadata? Metadata)>> LoadPhotoMetadataAsync(
-            IReadOnlyList<PhotoListItem> items,
-            CancellationToken cancellationToken)
-            => throw new NotSupportedException();
-
-        public string GetTileCacheRootDirectory() => Path.GetTempPath();
-
-        public string GetPinImagePath(PhotoMetadata metadata) => throw new NotSupportedException();
-
-        public bool FileExistsAtPath(string path) => false;
     }
 
     private sealed class RecordingImageService : IMapImageService
