@@ -62,8 +62,8 @@ public class MapPaneViewModelTests
         Assert.Null(viewModel.Surface);
         Assert.Equal(AppSettings.DefaultMapTileSource, viewModel.CurrentTileSource);
         Assert.Equal(14, viewModel.MapDefaultZoomLevel);
-        Assert.False(viewModel.IsMapImageSaving);
-        Assert.False(viewModel.CanSaveMapImage);
+        Assert.False(viewModel.ImageSave.IsSaving);
+        Assert.False(viewModel.ImageSave.CanSave);
         Assert.Equal(Microsoft.UI.Xaml.Visibility.Collapsed, viewModel.Status.Visibility);
     }
 
@@ -85,9 +85,9 @@ public class MapPaneViewModelTests
             await viewModel.InitializeAsync().ConfigureAwait(true);
         }
 
-        viewModel.UpdateMapImageSaveState(hasValidViewport, isTileLoading);
+        viewModel.ImageSave.UpdateState(hasValidViewport, isTileLoading);
 
-        Assert.Equal(expected, viewModel.CanSaveMapImage);
+        Assert.Equal(expected, viewModel.ImageSave.CanSave);
         viewModel.Cleanup();
     }
 
@@ -153,54 +153,6 @@ public class MapPaneViewModelTests
     }
 
     [Fact]
-    public async Task SaveMapImageAsyncSavesOnceAndPublishesDestination()
-    {
-        // Arrange
-        var map = CreateReadyMapImageViewModel(Path.GetTempPath());
-        var closeDialog = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var pickerCallCount = 0;
-        string? notification = null;
-        InfoBarSeverity? severity = null;
-        map.WorkspaceState.NotificationRequested += (_, args) =>
-        {
-            notification = args.Message;
-            severity = args.Severity;
-        };
-
-        var firstSave = map.ViewModel.SaveMapImageAsync(
-            async (export, _) =>
-            {
-                await ShowPreviewAsync(export).ConfigureAwait(true);
-                return await closeDialog.Task.ConfigureAwait(true);
-            },
-            (options, _) =>
-            {
-                pickerCallCount++;
-                Assert.Equal(Path.GetTempPath(), options.SuggestedStartFolder);
-                Assert.Equal("map.png", options.SuggestedFileName);
-                return Task.FromResult<string?>(@"C:\Exports\map.png");
-            });
-        var duplicateSave = map.ViewModel.SaveMapImageAsync(
-            (_, _) => throw new InvalidOperationException("The duplicate dialog must not open."),
-            (_, _) => throw new InvalidOperationException("The duplicate picker must not run."));
-
-        Assert.True(map.ViewModel.IsMapImageSaving);
-        Assert.False(map.ViewModel.CanSaveMapImage);
-        await duplicateSave.ConfigureAwait(true);
-        closeDialog.SetResult(true);
-        await firstSave.ConfigureAwait(true);
-
-        Assert.Equal(1, pickerCallCount);
-        Assert.Equal(@"C:\Exports\map.png", map.ImageService.SavedFilePath);
-        Assert.Contains(@"C:\Exports\map.png", notification, StringComparison.Ordinal);
-        Assert.Equal(InfoBarSeverity.Success, severity);
-        Assert.False(map.ViewModel.IsMapImageSaving);
-        Assert.True(map.ViewModel.CanSaveMapImage);
-        Assert.Equal(1, Assert.Single(map.Service.Exporters).DisposeCount);
-        map.ViewModel.Cleanup();
-    }
-
-    [Fact]
     public async Task SaveMapImageAsyncStartsTheDialogFromTheDisplayedMap()
     {
         var map = CreateReadyMapImageViewModel();
@@ -215,7 +167,7 @@ public class MapPaneViewModelTests
         map.ViewModel.UpdatePixelDensity(1.5);
         map.ViewModel.SwitchTileSource(MapTileSourceType.EsriWorldImagery);
 
-        await map.ViewModel.SaveMapImageAsync(
+        await map.ViewModel.ImageSave.SaveAsync(
             async (export, _) =>
             {
                 await export.PreviewTask.ConfigureAwait(true);
@@ -256,7 +208,7 @@ public class MapPaneViewModelTests
         map.ViewModel.SwitchTileSource(displayed);
         var types = expected.Select(value => (MapTileSourceType)value).ToArray();
 
-        await map.ViewModel.SaveMapImageAsync(
+        await map.ViewModel.ImageSave.SaveAsync(
             async (export, _) =>
             {
                 Assert.Equal(types.Select(type => MapBackgroundCatalog.Get(type).DisplayName), export.BackgroundChoices);
@@ -287,7 +239,7 @@ public class MapPaneViewModelTests
         var map = CreateReadyMapImageViewModel();
         map.ViewModel.SwitchTileSource(MapTileSourceType.MapboxSatellite);
 
-        await map.ViewModel.SaveMapImageAsync(
+        await map.ViewModel.ImageSave.SaveAsync(
             (export, _) =>
             {
                 Assert.Equal(MapBackgroundCatalog.Default.DisplayName, export.BackgroundChoices[export.BackgroundIndex]);
@@ -301,137 +253,22 @@ public class MapPaneViewModelTests
     }
 
     [Fact]
-    public async Task SaveMapImageAsyncStartsFromTheLastConfirmedFolderAndIgnoresCancellation()
+    public async Task CleanupCancelsTheSaveInProgress()
     {
-        // Arrange
-        var sourceFolder = Directory.CreateTempSubdirectory("pge-map-source-");
-        var exportFolder = Directory.CreateTempSubdirectory("pge-map-export-");
-        var map = CreateReadyMapImageViewModel(sourceFolder.FullName);
-        var startFolders = new List<string>();
-        string? pickerResult = Path.Combine(exportFolder.FullName, "map.png");
-
-        Task<string?> PickAsync(MapImageSavePickerOptions options, CancellationToken cancellationToken)
-        {
-            startFolders.Add(options.SuggestedStartFolder);
-            return Task.FromResult(pickerResult);
-        }
-
-
-        try
-        {
-            // Act
-            await map.ViewModel.SaveMapImageAsync(AcceptAsync, PickAsync).ConfigureAwait(true);
-            pickerResult = null;
-            await map.ViewModel.SaveMapImageAsync(AcceptAsync, PickAsync).ConfigureAwait(true);
-            exportFolder.Delete(recursive: true);
-            await map.ViewModel.SaveMapImageAsync(AcceptAsync, PickAsync).ConfigureAwait(true);
-
-            // Assert
-            Assert.Equal(
-                [sourceFolder.FullName, exportFolder.FullName, sourceFolder.FullName],
-                startFolders);
-        }
-        finally
-        {
-            map.ViewModel.Cleanup();
-            sourceFolder.Delete(recursive: true);
-            if (exportFolder.Exists)
-            {
-                exportFolder.Delete(recursive: true);
-            }
-        }
-    }
-
-    [Theory]
-    [InlineData("dialog-closed")]
-    [InlineData("picker-closed")]
-    [InlineData("cleanup-in-dialog")]
-    [InlineData("cleanup-in-picker")]
-    public async Task SaveMapImageAsyncTreatsClosingAndCancellationAsInformational(string cancellation)
-    {
-        // Arrange
         var map = CreateReadyMapImageViewModel();
-        InfoBarSeverity? severity = null;
-        map.WorkspaceState.NotificationRequested += (_, args) => severity = args.Severity;
 
-        async Task WaitForCancellationAsync(CancellationToken cancellationToken)
-        {
-            map.ViewModel.Cleanup();
-            await Task.Delay(Timeout.Infinite, cancellationToken).ConfigureAwait(true);
-        }
-
-        await map.ViewModel.SaveMapImageAsync(
-            async (export, cancellationToken) =>
-            {
-                if (cancellation == "cleanup-in-dialog")
-                {
-                    await WaitForCancellationAsync(cancellationToken).ConfigureAwait(true);
-                }
-
-                await ShowPreviewAsync(export).ConfigureAwait(true);
-                return cancellation != "dialog-closed";
-            },
+        await map.ViewModel.ImageSave.SaveAsync(
             async (_, cancellationToken) =>
             {
-                if (cancellation == "cleanup-in-picker")
-                {
-                    await WaitForCancellationAsync(cancellationToken).ConfigureAwait(true);
-                }
+                map.ViewModel.Cleanup();
+                Assert.True(cancellationToken.IsCancellationRequested);
+                await Task.Delay(Timeout.Infinite, cancellationToken).ConfigureAwait(true);
+                return true;
+            },
+            (_, _) => throw new InvalidOperationException("The picker must not run.")).ConfigureAwait(true);
 
-                return null;
-            }).ConfigureAwait(true);
-
-        Assert.Equal(InfoBarSeverity.Informational, severity);
-        Assert.Null(map.ImageService.SavedFilePath);
-        Assert.Equal(1, Assert.Single(map.Service.Exporters).DisposeCount);
-        map.ViewModel.Cleanup();
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task SaveMapImageAsyncPublishesFailureAndRethrowsOriginalException(bool failDuringSave)
-    {
-        // Arrange
-        var map = CreateReadyMapImageViewModel();
-        var expectedException = failDuringSave
-            ? new IOException("destination is not writable")
-            : (Exception)new InvalidOperationException("the dialog could not be shown");
-        map.ImageService.SaveFailure = failDuringSave ? expectedException : null;
-        string? notification = null;
-        InfoBarSeverity? severity = null;
-        map.WorkspaceState.NotificationRequested += (_, args) =>
-        {
-            notification = args.Message;
-            severity = args.Severity;
-        };
-
-        var actualException = await Assert.ThrowsAnyAsync<Exception>(
-            () => map.ViewModel.SaveMapImageAsync(
-                async (export, cancellationToken) => failDuringSave
-                    ? await AcceptAsync(export, cancellationToken).ConfigureAwait(true)
-                    : throw expectedException,
-                (_, _) => Task.FromResult<string?>(@"C:\Exports\map.png"))).ConfigureAwait(true);
-
-        Assert.Same(expectedException, actualException);
-        Assert.Contains(expectedException.Message, notification, StringComparison.Ordinal);
-        Assert.Equal(InfoBarSeverity.Error, severity);
-        Assert.False(map.ViewModel.IsMapImageSaving);
-        Assert.Equal(1, Assert.Single(map.Service.Exporters).DisposeCount);
-        map.ViewModel.Cleanup();
-    }
-
-    // ダイアログと同じく、プレビューが画面に出てから決定する
-    private static async Task ShowPreviewAsync(MapImageExportViewModel export)
-    {
-        await export.PreviewTask.ConfigureAwait(true);
-        export.NotifyPreviewShown(export.PreviewPng!);
-    }
-
-    private static async Task<bool> AcceptAsync(MapImageExportViewModel export, CancellationToken cancellationToken)
-    {
-        await ShowPreviewAsync(export).ConfigureAwait(true);
-        return true;
+        Assert.False(map.ViewModel.ImageSave.IsSaving);
+        Assert.False(map.ViewModel.ImageSave.CanSave);
     }
 
     [Fact]
@@ -1162,16 +999,16 @@ ext{index}.jpg", isFolder: false))
         try
         {
             viewModel.CompleteMapInitialization();
-            viewModel.UpdateMapImageSaveState(hasValidViewport: true, isTileLoading: false);
+            viewModel.ImageSave.UpdateState(hasValidViewport: true, isTileLoading: false);
             viewModel.LocationInfo.DisplaySettings.ShowAreaBoundaries = true;
             var firstSelection = viewModel.UpdateMarkersFromSelectionAsync([CreateListItem("first.jpg", isFolder: false)]);
-            Assert.True(viewModel.CanSaveMapImage);
+            Assert.True(viewModel.ImageSave.CanSave);
 
-            await viewModel.SaveMapImageAsync(
+            await viewModel.ImageSave.SaveAsync(
                 async (export, _) =>
                 {
                     // 判定が終わる前にダイアログを開き、開いている間に選択が変わる
-                    var preview = ShowPreviewAsync(export);
+                    var preview = MapImageExportPreview.ShowAsync(export);
                     await viewModel.UpdateMarkersFromSelectionAsync([CreateListItem("second.jpg", isFolder: false)]).ConfigureAwait(true);
                     Assert.False(preview.IsCompleted);
                     pendingArea.SetResult("first");
@@ -1310,26 +1147,20 @@ ext{index}.jpg", isFolder: false))
 
     private sealed record ReadyMapImage(
         MapPaneViewModel ViewModel,
-        WorkspaceState WorkspaceState,
-        RecordingMapImageService ImageService,
         MapImageMapPaneService Service,
         FakeMapSurface Surface);
 
-    private static ReadyMapImage CreateReadyMapImageViewModel(
-        string? currentFolderPath = null,
-        InMemorySecretStore? secretStore = null)
+    private static ReadyMapImage CreateReadyMapImageViewModel(InMemorySecretStore? secretStore = null)
     {
-        var workspaceState = new WorkspaceState { CurrentFolderPath = currentFolderPath };
-        var imageService = new RecordingMapImageService();
         var service = new MapImageMapPaneService();
         var viewModel = new MapPaneViewModel(
-            service, workspaceState, imageService, secretStore ?? new InMemorySecretStore());
+            service, new WorkspaceState(), new RecordingMapImageService(), secretStore ?? new InMemorySecretStore());
         var flags = BindingFlags.Instance | BindingFlags.NonPublic;
         typeof(MapPaneViewModel).GetMethod("InitializeMapCore", flags)!.Invoke(viewModel, null);
         typeof(MapPaneViewModel).GetField("_isMapInitialized", flags)!.SetValue(viewModel, true);
         service.Surface.View = new MapViewState(true, 0, 0, WebMercator.ResolutionFromLogicalZoom(10), 400, 300);
-        viewModel.UpdateMapImageSaveState(hasValidViewport: true, isTileLoading: false);
-        return new ReadyMapImage(viewModel, workspaceState, imageService, service, service.Surface);
+        viewModel.ImageSave.UpdateState(hasValidViewport: true, isTileLoading: false);
+        return new ReadyMapImage(viewModel, service, service.Surface);
     }
 
     private static MapPaneViewModel CreateViewModelWithoutDispatcher()
@@ -1458,26 +1289,6 @@ ext{index}.jpg", isFolder: false))
 
         public async Task<AreaName?> ResolveAsync(double latitude, double longitude, CancellationToken cancellationToken)
             => new(await resolve(latitude).WaitAsync(cancellationToken).ConfigureAwait(false), "北海道", "札幌市", "町", false, 2020, IsWater: false);
-    }
-
-    private sealed class RecordingMapImageService : IMapImageService
-    {
-        public string? SavedFilePath { get; private set; }
-
-        public Exception? SaveFailure { get; set; }
-
-        public string CreateDefaultFileName(DateTimeOffset timestamp) => "map.png";
-
-        public Task SavePngAsync(Stream pngStream, string filePath, CancellationToken cancellationToken)
-        {
-            if (SaveFailure is not null)
-            {
-                return Task.FromException(SaveFailure);
-            }
-
-            SavedFilePath = filePath;
-            return Task.CompletedTask;
-        }
     }
 
     private sealed class CleanupDuringLoadMapPaneService : IMapPaneService

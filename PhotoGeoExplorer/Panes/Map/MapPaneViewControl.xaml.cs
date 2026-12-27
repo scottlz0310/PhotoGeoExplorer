@@ -160,7 +160,7 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
 
         _exifLocationPicker.Cancel();
         StopObservingXamlRoot();
-        _viewModel?.UpdateMapImageSaveState(hasValidViewport: false, isTileLoading: false);
+        _viewModel?.ImageSave.UpdateState(hasValidViewport: false, isTileLoading: false);
         _rectangleSelection.Cancel();
         DetachViewModel();
         _mapView.Surface = null;
@@ -357,7 +357,7 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
         _viewConeHover.Refresh();
         var hasValidViewport = _mapView.Surface?.View.HasSize == true;
         var isTileLoading = _viewModel?.IsBackgroundBusy == true;
-        _viewModel?.UpdateMapImageSaveState(hasValidViewport, isTileLoading);
+        _viewModel?.ImageSave.UpdateState(hasValidViewport, isTileLoading);
     }
 
     private async void OnSaveMapImageClicked(object sender, RoutedEventArgs e)
@@ -369,7 +369,7 @@ internal sealed partial class MapPaneViewControl : UserControl, IDisposable
 
         try
         {
-            await _viewModel.SaveMapImageAsync(
+            await _viewModel.ImageSave.SaveAsync(
                 ShowMapImageExportDialogAsync,
                 _dialogService.ShowMapImageSaveFilePickerAsync).ConfigureAwait(true);
         }
