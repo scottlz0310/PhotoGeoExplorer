@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
 using System.Linq;
-using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.UI;
@@ -29,7 +28,7 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
     private readonly MapMarkerPresenter _markerPresenter;
     private readonly AreaBoundaryOverlay _areaBoundaryOverlay;
     private readonly MapViewController _viewController = new();
-    private readonly ISecretStore _secretStore;
+    private readonly MapBackgroundRequestResolver _backgroundRequestResolver;
     private readonly FolderPickerHistory _saveFolderHistory = new();
     private readonly IUiDispatcher _uiDispatcher;
     private double _pixelDensity = 1.0;
@@ -82,7 +81,7 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
     {
         LocationInfo = new MapLocationInfoViewModel(areaNameResolver, roadNameSuggester, roadNameConfirmationStore);
         AreaDataAcquisition = areaDataAcquisition ?? new AreaDataAcquisitionViewModel();
-        _secretStore = secretStore ?? new PasswordVaultSecretStore();
+        _backgroundRequestResolver = new MapBackgroundRequestResolver(secretStore ?? new PasswordVaultSecretStore());
         _service = service ?? throw new ArgumentNullException(nameof(service));
         _workspaceState = workspaceState ?? throw new ArgumentNullException(nameof(workspaceState));
         _mapImageService = mapImageService ?? throw new ArgumentNullException(nameof(mapImageService));
@@ -455,33 +454,13 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
         var background = _displayedBackgroundRequest
             ?? throw new InvalidOperationException("The map background is not initialized.");
         return new MapImageExportSource(
-            CreateBackgroundChoices(background),
+            _backgroundRequestResolver.CreateChoices(background, IsJapanMapSourcesEnabled()),
             background.SourceType,
             surface.View,
             GetPixelDensity(),
             surface.Markers.ToArray(),
             surface.ShowsViewCones,
             _areaBoundaryOverlay.CreateLoader());
-    }
-
-    // 保存画像の背景の候補。設定画面で選べる背景と、いま表示している背景（その要求をそのまま使う）
-    private MapImageBackgroundChoice[] CreateBackgroundChoices(MapBackgroundRequest displayed)
-    {
-        var japanMapSourcesEnabled = IsJapanMapSourcesEnabled();
-        var token = ReadMapboxAccessToken();
-        return MapBackgroundCatalog.All
-            .Where(descriptor => descriptor.Type == displayed.SourceType
-                || (MapBackgroundCatalog.IsListed(descriptor, japanMapSourcesEnabled)
-                    && MapBackgroundCatalog.IsUsable(descriptor, token is not null)))
-            .Select(descriptor => new MapImageBackgroundChoice(
-                descriptor.DisplayName,
-                descriptor.Type == displayed.SourceType
-                    ? displayed
-                    : new MapBackgroundRequest(
-                        descriptor.Type,
-                        UserAgentProvider.UserAgent,
-                        descriptor.RequiresMapboxAccessToken ? token : null)))
-            .ToArray();
     }
 
     /// <summary>
@@ -816,29 +795,15 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
         }
     }
 
-    // 設定は Mapbox でもトークンがなければ既定の背景で表示する。保存済みの設定値（CurrentTileSource）は書き換えない。
+    // 代替の背景で表示するときも、保存済みの設定値（CurrentTileSource）は書き換えない
     private MapBackgroundRequest CreateBackgroundRequest(MapTileSourceType requested, out string notice)
     {
         var generation = ++_backgroundGeneration;
-        notice = string.Empty;
-        if (!MapBackgroundCatalog.Get(requested).RequiresMapboxAccessToken)
-        {
-            return new MapBackgroundRequest(requested, UserAgentProvider.UserAgent, TryPostToUi: _uiDispatcher.TryEnqueue);
-        }
-
-        var token = ReadMapboxAccessToken();
-        if (token is null)
-        {
-            notice = LocalizationService.Format("MapStatus.MapboxTokenMissing", MapBackgroundCatalog.Default.DisplayName);
-            return new MapBackgroundRequest(MapBackgroundCatalog.Default.Type, UserAgentProvider.UserAgent, TryPostToUi: _uiDispatcher.TryEnqueue);
-        }
-
-        return new MapBackgroundRequest(
+        return _backgroundRequestResolver.Resolve(
             requested,
-            UserAgentProvider.UserAgent,
-            token,
             () => OnMapboxAuthenticationFailed(generation),
-            _uiDispatcher.TryEnqueue);
+            _uiDispatcher.TryEnqueue,
+            out notice);
     }
 
     private double GetPixelDensity() => Volatile.Read(ref _pixelDensity);
@@ -874,20 +839,6 @@ internal sealed class MapPaneViewModel : PaneViewModelBase
     {
         cancellationToken.ThrowIfCancellationRequested();
         return _uiDispatcher.RunAsync(action).WaitAsync(cancellationToken);
-    }
-
-    private string? ReadMapboxAccessToken()
-    {
-        try
-        {
-            var token = _secretStore.Get(SecretKeys.MapboxAccessToken);
-            return string.IsNullOrWhiteSpace(token) ? null : token;
-        }
-        catch (COMException ex)
-        {
-            AppLog.Error("Failed to read the Mapbox access token from the credential locker.", ex);
-            return null;
-        }
     }
 
     // タイル取得スレッドから呼ばれる。切り替え済みの古い背景からの通知は捨てる。
