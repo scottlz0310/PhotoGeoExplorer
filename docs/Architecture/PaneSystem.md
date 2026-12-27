@@ -17,7 +17,11 @@ PhotoGeoExplorer では、MainWindow の肥大化を防ぎ、スリム化後の�
   - `SettingsPaneService.cs` - Service の実装（I/O処理の分離）
   - `SettingsPaneView.xaml` - View の実装（ResourceDictionary + DataTemplate / `SettingsPaneTemplate`）
 - [`PhotoGeoExplorer/Panes/Map/`](../../PhotoGeoExplorer/Panes/Map/) - 地図Paneの実装
-  - `MapPaneViewModel.cs` - ViewModel の実装（地図状態管理、マーカー表示、ズーム制御）
+  - `MapPaneViewModel.cs` - ViewModel の実装（地図の表示面の寿命、初期化と後始末の順序、機能ごとの部品の接続）
+  - `MapSelectionPresenter.cs` - 選択された写真の地図への反映
+  - `MapBackgroundViewModel.cs` / `MapBackgroundRequestResolver.cs` - 背景地図の切り替え / 実際に表示する背景の決定
+  - `MapImageSaveViewModel.cs` - 地図画像の保存の可否と手順
+  - `MapStatusViewModel.cs` - 地図に重ねる案内カード
   - `MapPaneService.cs` - Service の実装（タイルキャッシュ管理、座標計算）
   - `MapPaneViewControl.xaml` - View の実装（UserControl）
   - `MapPaneViewControl.xaml.cs` - View のコードビハインド（Map UIイベント/Flyout/EXIF位置選択）
@@ -69,7 +73,11 @@ PhotoGeoExplorer では、MainWindow の肥大化を防ぎ、スリム化後の�
     /Map
       MapPaneViewControl.xaml   # UI定義
       MapPaneViewControl.xaml.cs # コードビハインド
-      MapPaneViewModel.cs       # ViewModel
+      MapPaneViewModel.cs       # ViewModel（部品の接続と寿命）
+      MapSelectionPresenter.cs  # 選択された写真の反映
+      MapBackgroundViewModel.cs # 背景地図の切り替え
+      MapImageSaveViewModel.cs  # 地図画像の保存
+      MapStatusViewModel.cs     # 案内カード
     /Preview
       PreviewPaneViewControl.xaml
       PreviewPaneViewControl.xaml.cs

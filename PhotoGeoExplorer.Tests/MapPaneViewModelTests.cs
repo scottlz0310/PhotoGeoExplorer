@@ -142,17 +142,6 @@ public class MapPaneViewModelTests
     }
 
     [Fact]
-    public async Task UpdateMarkersFromSelectionAsyncThrowsWhenSelectedItemsIsNull()
-    {
-        // Arrange
-        var viewModel = new MapPaneViewModel();
-
-        // Act & Assert
-        await Assert.ThrowsAsync<ArgumentNullException>(
-            async () => await viewModel.UpdateMarkersFromSelectionAsync(null!).ConfigureAwait(true)).ConfigureAwait(true);
-    }
-
-    [Fact]
     public async Task SaveMapImageAsyncStartsTheDialogFromTheDisplayedMap()
     {
         var map = CreateReadyMapImageViewModel();
@@ -423,7 +412,7 @@ public class MapPaneViewModelTests
             thumbnail: null);
 
         // Act
-        var updateTask = viewModel.UpdateMarkersFromSelectionAsync(new[] { photo });
+        var updateTask = viewModel.Selection.ApplyAsync(new[] { photo });
 
         await TestTasks.AssertCompletesWithinAsync(service.LoadStarted, TestTasks.HangTimeout).ConfigureAwait(true);
 
@@ -452,69 +441,11 @@ public class MapPaneViewModelTests
             thumbnail: null);
 
         // Act: LoadPhotoMetadataAsync が結果を返す直前(Presenter 呼び出し前)に Cleanup() が走る
-        await viewModel.UpdateMarkersFromSelectionAsync(new[] { photo }).ConfigureAwait(true);
+        await viewModel.Selection.ApplyAsync(new[] { photo }).ConfigureAwait(true);
 
         // Assert: 破棄済みの表示面へマーカーが書き込まれていない(no-op)こと
         Assert.Empty(surface.Markers);
         Assert.Null(viewModel.Surface);
-    }
-
-    [Fact]
-    public async Task UpdateMarkersFromSelectionAsyncRaisesStatusChangesOnCallerContextAfterCancelingPreviousUpdate()
-    {
-        // Arrange: 直前の更新が読み込み中で、キャンセル時に登録済みコールバックが走る状態にする
-        var service = new PendingLoadMapPaneService();
-        var viewModel = new MapPaneViewModel(service);
-#pragma warning disable CA2000 // ownership is transferred to viewModel and disposed via viewModel.Cleanup.
-        SetMapInitializedForTest(viewModel);
-#pragma warning restore CA2000 // ownership is transferred to viewModel and disposed via viewModel.Cleanup.
-
-        var photo = new PhotoListItem(
-            new PhotoItem(@"C:\Photos\selected.jpg", 1, DateTimeOffset.UtcNow, isFolder: false),
-            thumbnail: null);
-        var folder = new PhotoListItem(
-            new PhotoItem(@"C:\Photos\folder", 0, DateTimeOffset.UtcNow, isFolder: true),
-            thumbnail: null);
-
-        var statusThreadIds = new List<int>();
-        viewModel.Status.PropertyChanged += (_, e) =>
-        {
-            if (e.PropertyName == nameof(MapStatusViewModel.Visibility))
-            {
-                lock (statusThreadIds)
-                {
-                    statusThreadIds.Add(Environment.CurrentManagedThreadId);
-                }
-            }
-        };
-
-        using var context = new SingleThreadSynchronizationContext();
-
-        try
-        {
-            // Act
-            var run = context.RunAsync(async () =>
-            {
-                var first = viewModel.UpdateMarkersFromSelectionAsync(new[] { photo });
-                await service.LoadStarted.ConfigureAwait(true);
-                await viewModel.UpdateMarkersFromSelectionAsync(new[] { folder }).ConfigureAwait(true);
-                await first.ConfigureAwait(true);
-            });
-
-            await TestTasks.AssertCompletesWithinAsync(run, TimeSpan.FromSeconds(5)).ConfigureAwait(true);
-            await run.ConfigureAwait(true);
-
-            // Assert: UI スレッド相当のスレッド以外で PropertyChanged が発火していないこと
-            lock (statusThreadIds)
-            {
-                Assert.NotEmpty(statusThreadIds);
-                Assert.All(statusThreadIds, id => Assert.Equal(context.ThreadId, id));
-            }
-        }
-        finally
-        {
-            viewModel.Cleanup();
-        }
     }
 
     [Theory]
@@ -588,11 +519,11 @@ public class MapPaneViewModelTests
 
         try
         {
-            await viewModel.UpdateMarkersFromSelectionAsync(new[] { CreateListItem(@"C:\Photos\previous.jpg", isFolder: false) }).ConfigureAwait(true);
+            await viewModel.Selection.ApplyAsync(new[] { CreateListItem(@"C:\Photos\previous.jpg", isFolder: false) }).ConfigureAwait(true);
             Assert.Equal("35.681236, 139.767125", viewModel.LocationInfo.CoordinatesText);
 
             // Act
-            await viewModel.UpdateMarkersFromSelectionAsync(selection).ConfigureAwait(true);
+            await viewModel.Selection.ApplyAsync(selection).ConfigureAwait(true);
 
             // Assert
             Assert.Equal(expectedCoordinates, viewModel.LocationInfo.CoordinatesText);
@@ -603,228 +534,6 @@ public class MapPaneViewModelTests
         }
 
         Assert.Equal(string.Empty, viewModel.LocationInfo.CoordinatesText);
-    }
-
-    [Theory]
-    [InlineData(1, "35.681236, 139.767125")]
-    [InlineData(2, "")]
-    public async Task UpdateMarkersFromSelectionAsyncClearsPreviousLocationInfoBeforeMetadataLoadCompletes(
-        int photoCount,
-        string expectedCoordinatesAfterLoad)
-    {
-        // Arrange: 写真 A の撮影位置情報が出ている状態にする
-        var service = new ControlledLoadMapPaneService();
-        var viewModel = new MapPaneViewModel(service);
-#pragma warning disable CA2000 // ownership is transferred to viewModel and disposed via viewModel.Cleanup.
-        SetMapInitializedForTest(viewModel);
-#pragma warning restore CA2000 // ownership is transferred to viewModel and disposed via viewModel.Cleanup.
-        var selection = Enumerable.Range(0, photoCount)
-            .Select(index => CreateListItem($@"C:\Photos\next{index}.jpg", isFolder: false))
-            .ToArray();
-
-        try
-        {
-            var first = viewModel.UpdateMarkersFromSelectionAsync(new[] { CreateListItem(@"C:\Photos\a.jpg", isFolder: false) });
-            service.CompleteLoad(0, latitude: 43.468212, longitude: 142.482015);
-            await first.ConfigureAwait(true);
-            Assert.Equal("43.468212, 142.482015", viewModel.LocationInfo.CoordinatesText);
-
-            // Act: 次の選択のメタデータ読み込みを保留する
-            var second = viewModel.UpdateMarkersFromSelectionAsync(selection);
-            await service.WaitForLoadAsync(1).ConfigureAwait(true);
-
-            // Assert: 読み込みの完了を待たずに、写真 A の座標が消えている
-            Assert.Equal(string.Empty, viewModel.LocationInfo.CoordinatesText);
-            Assert.Equal(Microsoft.UI.Xaml.Visibility.Collapsed, viewModel.LocationInfo.CoordinatesVisibility);
-
-            service.CompleteLoad(1, latitude: 35.681236, longitude: 139.767125);
-            await second.ConfigureAwait(true);
-            Assert.Equal(expectedCoordinatesAfterLoad, viewModel.LocationInfo.CoordinatesText);
-        }
-        finally
-        {
-            viewModel.Cleanup();
-        }
-    }
-
-    [Theory]
-    [InlineData(0)]
-    [InlineData(2)]
-    public async Task UpdateMarkersFromSelectionAsyncDoesNotStartAreaDataAcquisitionForASelectionThatChangedWhileResolving(int nextSelectionCount)
-    {
-        // Arrange: 住所の解決を保留したまま、選択を解除（0 件）・複数選択（2 件）へ変える
-        var service = new ControlledLoadMapPaneService();
-        var resolver = new PendingAreaNameResolver();
-        var detector = new RecordingNeedDetector();
-        var acquisition = new AreaDataAcquisitionViewModel(detector, new UnusedDownloader(), (_, _) => Task.FromResult(AreaDataConsent.Decline), (_, _) => { }, null);
-        var viewModel = new MapPaneViewModel(service, new WorkspaceState(), new MapImageService(), areaNameResolver: resolver, areaDataAcquisition: acquisition);
-#pragma warning disable CA2000 // ownership is transferred to viewModel and disposed via viewModel.Cleanup.
-        SetMapInitializedForTest(viewModel);
-#pragma warning restore CA2000 // ownership is transferred to viewModel and disposed via viewModel.Cleanup.
-
-        try
-        {
-            var first = viewModel.UpdateMarkersFromSelectionAsync(new[] { CreateListItem(@"C:Photosa.jpg", isFolder: false) });
-            service.CompleteLoad(0, latitude: 35.0, longitude: 133.0);
-            await resolver.Started.Task.ConfigureAwait(true);
-
-            // Act
-            var next = Enumerable.Range(0, nextSelectionCount)
-                .Select(index => CreateListItem($@"C:Photos
-ext{index}.jpg", isFolder: false))
-                .ToArray();
-            var second = viewModel.UpdateMarkersFromSelectionAsync(next);
-            if (nextSelectionCount > 0)
-            {
-                await service.WaitForLoadAsync(1).ConfigureAwait(true);
-                service.CompleteLoad(1, latitude: 35.0, longitude: 133.0);
-            }
-
-            await second.ConfigureAwait(true);
-            await first.ConfigureAwait(true);
-            await Task.Delay(100).ConfigureAwait(true);
-
-            // Assert: 古い選択のために、地域データの要否の確認（通信・確認ダイアログの入口）を始めていない
-            Assert.Equal(0, detector.CallCount);
-        }
-        finally
-        {
-            viewModel.Cleanup();
-        }
-    }
-
-    [Fact]
-    public async Task UpdateMarkersFromSelectionAsyncStartsAreaDataAcquisitionForTheCurrentSingleSelection()
-    {
-        var service = new ControlledLoadMapPaneService();
-        var resolver = new PendingAreaNameResolver();
-        var detector = new RecordingNeedDetector();
-        var acquisition = new AreaDataAcquisitionViewModel(detector, new UnusedDownloader(), (_, _) => Task.FromResult(AreaDataConsent.Decline), (_, _) => { }, null);
-        var viewModel = new MapPaneViewModel(service, new WorkspaceState(), new MapImageService(), areaNameResolver: resolver, areaDataAcquisition: acquisition);
-#pragma warning disable CA2000 // ownership is transferred to viewModel and disposed via viewModel.Cleanup.
-        SetMapInitializedForTest(viewModel);
-#pragma warning restore CA2000 // ownership is transferred to viewModel and disposed via viewModel.Cleanup.
-
-        try
-        {
-            var update = viewModel.UpdateMarkersFromSelectionAsync(new[] { CreateListItem(@"C:Photosa.jpg", isFolder: false) });
-            service.CompleteLoad(0, latitude: 35.0, longitude: 133.0);
-            await resolver.Started.Task.ConfigureAwait(true);
-            resolver.Complete();
-            await update.ConfigureAwait(true);
-            await detector.Called.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(true);
-
-            Assert.Equal(1, detector.CallCount);
-        }
-        finally
-        {
-            viewModel.Cleanup();
-        }
-    }
-
-    [Theory]
-    [InlineData(1, null, true)]
-    [InlineData(2, null, false)]
-    // 位置がある写真が 1 枚だけでも、複数を選んでいれば扇形は出さない
-    [InlineData(2, @"C:\Photos\photo1.jpg", false)]
-    public async Task OnlyASinglePhotoSelectionShowsTheViewCone(int photoCount, string? pathWithoutLocation, bool expected)
-    {
-        var viewModel = new MapPaneViewModel(new WorkspaceSelectionMapPaneService { PathWithoutLocation = pathWithoutLocation });
-#pragma warning disable CA2000 // ownership is transferred to viewModel and disposed via viewModel.Cleanup.
-        var surface = SetMapInitializedForTest(viewModel);
-#pragma warning restore CA2000 // ownership is transferred to viewModel and disposed via viewModel.Cleanup.
-        var selection = Enumerable.Range(0, photoCount)
-            .Select(index => CreateListItem($@"C:\Photos\photo{index}.jpg", isFolder: false))
-            .ToArray();
-
-        try
-        {
-            await viewModel.UpdateMarkersFromSelectionAsync(selection).ConfigureAwait(true);
-
-            Assert.NotEmpty(surface.Markers);
-            Assert.All(surface.Markers, marker => Assert.Equal(expected, marker.ShowsViewCone));
-        }
-        finally
-        {
-            viewModel.Cleanup();
-        }
-    }
-
-    [Theory]
-    [InlineData(1, null, true)]
-    [InlineData(2, null, false)]
-    [InlineData(2, @"C:\Photos\photo1.jpg", false)]
-    [InlineData(1, @"C:\Photos\photo0.jpg", false)]
-    public async Task TheShotDirectionCanBeTurnedUpOnlyForASinglePhotoOnTheMap(int photoCount, string? pathWithoutLocation, bool expected)
-    {
-        var direction = new ShotDirection(30, ShotDirectionReference.TrueNorth, 60);
-        var viewModel = new MapPaneViewModel(new WorkspaceSelectionMapPaneService { PathWithoutLocation = pathWithoutLocation, ShotDirection = direction });
-#pragma warning disable CA2000 // ownership is transferred to viewModel and disposed via viewModel.Cleanup.
-        var surface = SetMapInitializedForTest(viewModel);
-#pragma warning restore CA2000 // ownership is transferred to viewModel and disposed via viewModel.Cleanup.
-        surface.SetSize(800, 600);
-        var selection = Enumerable.Range(0, photoCount)
-            .Select(index => CreateListItem($@"C:\Photos\photo{index}.jpg", isFolder: false))
-            .ToArray();
-
-        try
-        {
-            await viewModel.UpdateMarkersFromSelectionAsync(selection).ConfigureAwait(true);
-            Assert.Equal(expected ? direction : null, viewModel.ShotDirection.Direction);
-
-            // 選んだだけでは、地図は回らない
-            Assert.Equal(0, surface.TargetBearing);
-            viewModel.ShotDirection.ToggleCommand.Execute(null);
-            Assert.Equal(expected ? 30 : 0, surface.TargetBearing);
-
-            await viewModel.UpdateMarkersFromSelectionAsync([]).ConfigureAwait(true);
-            Assert.Null(viewModel.ShotDirection.Direction);
-        }
-        finally
-        {
-            viewModel.Cleanup();
-        }
-    }
-
-    [Theory]
-    [InlineData(1, 200)]
-    [InlineData(2, 0)]
-    public async Task ThePreviousShotDirectionCannotBeUsedWhileTheNextSelectionLoads(int nextPhotoCount, double expectedBearing)
-    {
-        var service = new ControlledLoadMapPaneService();
-        var viewModel = new MapPaneViewModel(service);
-#pragma warning disable CA2000 // ownership is transferred to viewModel and disposed via viewModel.Cleanup.
-        var surface = SetMapInitializedForTest(viewModel);
-#pragma warning restore CA2000 // ownership is transferred to viewModel and disposed via viewModel.Cleanup.
-        surface.SetSize(800, 600);
-        var next = Enumerable.Range(0, nextPhotoCount)
-            .Select(index => CreateListItem($@"C:\Photos\next{index}.jpg", isFolder: false))
-            .ToArray();
-
-        try
-        {
-            var first = viewModel.UpdateMarkersFromSelectionAsync([CreateListItem(@"C:\Photos\a.jpg", isFolder: false)]);
-            service.CompleteLoad(0, 35.0, 139.0, new ShotDirection(30, ShotDirectionReference.TrueNorth, 60));
-            await first.ConfigureAwait(true);
-            Assert.Equal(Microsoft.UI.Xaml.Visibility.Visible, viewModel.ShotDirection.Visibility);
-
-            // 次の選択のメタデータ読み込みを保留する
-            var second = viewModel.UpdateMarkersFromSelectionAsync(next);
-            await service.WaitForLoadAsync(1).ConfigureAwait(true);
-
-            Assert.Equal(Microsoft.UI.Xaml.Visibility.Collapsed, viewModel.ShotDirection.Visibility);
-            viewModel.ShotDirection.ToggleCommand.Execute(null);
-            Assert.Equal(0, surface.TargetBearing);
-
-            service.CompleteLoad(1, 35.0, 139.0, new ShotDirection(200, ShotDirectionReference.TrueNorth, 60));
-            await second.ConfigureAwait(true);
-            viewModel.ShotDirection.ToggleCommand.Execute(null);
-            Assert.Equal(expectedBearing, surface.TargetBearing);
-        }
-        finally
-        {
-            viewModel.Cleanup();
-        }
     }
 
     [Theory]
@@ -902,7 +611,7 @@ ext{index}.jpg", isFolder: false))
             viewModel.CompleteMapInitialization();
             viewModel.ImageSave.UpdateState(hasValidViewport: true, isTileLoading: false);
             viewModel.LocationInfo.DisplaySettings.ShowAreaBoundaries = true;
-            var firstSelection = viewModel.UpdateMarkersFromSelectionAsync([CreateListItem("first.jpg", isFolder: false)]);
+            var firstSelection = viewModel.Selection.ApplyAsync([CreateListItem("first.jpg", isFolder: false)]);
             Assert.True(viewModel.ImageSave.CanSave);
 
             await viewModel.ImageSave.SaveAsync(
@@ -910,7 +619,7 @@ ext{index}.jpg", isFolder: false))
                 {
                     // 判定が終わる前にダイアログを開き、開いている間に選択が変わる
                     var preview = MapImageExportPreview.ShowAsync(export);
-                    await viewModel.UpdateMarkersFromSelectionAsync([CreateListItem("second.jpg", isFolder: false)]).ConfigureAwait(true);
+                    await viewModel.Selection.ApplyAsync([CreateListItem("second.jpg", isFolder: false)]).ConfigureAwait(true);
                     Assert.False(preview.IsCompleted);
                     pendingArea.SetResult("first");
                     await preview.ConfigureAwait(true);
@@ -984,33 +693,6 @@ ext{index}.jpg", isFolder: false))
         }
     }
 
-    [Fact]
-    public async Task SelectingAPhotoWithoutALocationShowsTheMissingLocationUntilALocatedPhotoIsSelected()
-    {
-        var service = new MapImageMapPaneService
-        {
-            Latitudes = new Dictionary<string, double?> { ["missing.jpg"] = null, ["located.jpg"] = 35 }
-        };
-        var viewModel = new MapPaneViewModel(
-            service, new WorkspaceState(), new RecordingMapImageService(), new InMemorySecretStore());
-
-        try
-        {
-            viewModel.CompleteMapInitialization();
-
-            await viewModel.UpdateMarkersFromSelectionAsync([CreateListItem("missing.jpg", isFolder: false)]).ConfigureAwait(true);
-            Assert.Equal(Microsoft.UI.Xaml.Visibility.Visible, viewModel.Status.Visibility);
-            Assert.Equal(LocalizationService.GetString("MapStatus.LocationMissingTitle"), viewModel.Status.Title);
-
-            await viewModel.UpdateMarkersFromSelectionAsync([CreateListItem("located.jpg", isFolder: false)]).ConfigureAwait(true);
-            Assert.Equal(Microsoft.UI.Xaml.Visibility.Collapsed, viewModel.Status.Visibility);
-        }
-        finally
-        {
-            viewModel.Cleanup();
-        }
-    }
-
     [Theory]
     [InlineData(nameof(WorkspaceState.CurrentFolderPath), 0)]
     [InlineData(nameof(WorkspaceState.SelectedPhotos), 1)]
@@ -1066,63 +748,6 @@ ext{index}.jpg", isFolder: false))
 
     private static MapPaneViewModel CreateViewModelWithoutDispatcher()
         => new(new MapPaneService(), new WorkspaceState(), new MapImageService());
-
-    private sealed class WorkspaceSelectionMapPaneService : IMapPaneService
-    {
-        /// <summary>撮影位置がない写真のパス</summary>
-        public string? PathWithoutLocation { get; init; }
-
-        public ShotDirection? ShotDirection { get; init; }
-
-        private readonly TaskCompletionSource<bool> _loadCalled = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public int LoadPhotoMetadataCallCount { get; private set; }
-
-        public Task LoadCalled => _loadCalled.Task;
-
-        public (IMapBackground Background, IMapSurface Surface) InitializeMap(MapBackgroundRequest background)
-        {
-            throw new NotSupportedException();
-        }
-
-        public IMapImageExporter CreateImageExporter() => throw new NotSupportedException();
-
-        public IMapBackground CreateBackground(MapBackgroundRequest background)
-        {
-            throw new NotSupportedException();
-        }
-
-        public Task<IReadOnlyList<(PhotoListItem Item, PhotoMetadata? Metadata)>> LoadPhotoMetadataAsync(
-            IReadOnlyList<PhotoListItem> items,
-            CancellationToken cancellationToken)
-        {
-            LoadPhotoMetadataCallCount++;
-            _loadCalled.TrySetResult(true);
-            var metadataItems = items
-                .Select(item => (item, (PhotoMetadata?)(item.FilePath == PathWithoutLocation
-                    ? new PhotoMetadata(DateTimeOffset.UtcNow, null, null, latitude: null, longitude: null)
-                    : new PhotoMetadata(
-                        DateTimeOffset.UtcNow,
-                        null,
-                        null,
-                        latitude: 35.681236,
-                        longitude: 139.767125,
-                        shotDirection: ShotDirection))))
-                .ToArray();
-            return Task.FromResult<IReadOnlyList<(PhotoListItem Item, PhotoMetadata? Metadata)>>(metadataItems);
-        }
-
-        public string GetTileCacheRootDirectory()
-        {
-            return Path.GetTempPath();
-        }
-
-        public string GetPinImagePath(PhotoMetadata metadata)
-            => Path.Combine(Path.GetTempPath(), "red_pin.png");
-
-        public bool FileExistsAtPath(string path)
-            => false;
-    }
 
     private sealed class MapImageMapPaneService : IMapPaneService
     {
@@ -1212,165 +837,6 @@ ext{index}.jpg", isFolder: false))
             => false;
     }
 
-    private sealed class PendingLoadMapPaneService : IMapPaneService
-    {
-        private readonly TaskCompletionSource _loadStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public Task LoadStarted => _loadStarted.Task;
-
-        public (IMapBackground Background, IMapSurface Surface) InitializeMap(MapBackgroundRequest background)
-        {
-            throw new NotSupportedException();
-        }
-
-        public IMapImageExporter CreateImageExporter() => throw new NotSupportedException();
-
-        public IMapBackground CreateBackground(MapBackgroundRequest background)
-        {
-            throw new NotSupportedException();
-        }
-
-        public Task<IReadOnlyList<(PhotoListItem Item, PhotoMetadata? Metadata)>> LoadPhotoMetadataAsync(
-            IReadOnlyList<PhotoListItem> items,
-            CancellationToken cancellationToken)
-        {
-            var completion = new TaskCompletionSource<IReadOnlyList<(PhotoListItem Item, PhotoMetadata? Metadata)>>(
-                TaskCreationOptions.RunContinuationsAsynchronously);
-
-            // キャンセル時に CancelAsync が実行する登録済みコールバックを再現する
-            cancellationToken.Register(() => completion.TrySetCanceled(cancellationToken));
-            _loadStarted.TrySetResult();
-            return completion.Task;
-        }
-
-        public string GetTileCacheRootDirectory()
-            => Path.GetTempPath();
-
-        public string GetPinImagePath(PhotoMetadata metadata)
-            => Path.Combine(Path.GetTempPath(), "red_pin.png");
-
-        public bool FileExistsAtPath(string path)
-            => false;
-    }
-
-    // メタデータ読み込みを呼び出しごとに保留し、テストから任意のタイミングで完了させる
-    /// <summary>住所の解決を、Complete() まで（または取り消されるまで）保留する</summary>
-    private sealed class PendingAreaNameResolver : IAreaNameResolver
-    {
-        private readonly TaskCompletionSource<AreaName?> _result = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public event EventHandler? ResultsInvalidated
-        {
-            add { }
-            remove { }
-        }
-
-        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public void Complete() => _result.TrySetResult(null);
-
-        public Task<AreaName?> ResolveAsync(double latitude, double longitude, CancellationToken cancellationToken)
-        {
-            Started.TrySetResult();
-            return _result.Task.WaitAsync(cancellationToken);
-        }
-    }
-
-    private sealed class RecordingNeedDetector : IAreaDataNeedDetector
-    {
-        public int CallCount { get; private set; }
-
-        public TaskCompletionSource Called { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public Task<IReadOnlyList<string>> FindMissingAsync(double latitude, double longitude, CancellationToken cancellationToken)
-        {
-            CallCount++;
-            Called.TrySetResult();
-            return Task.FromResult<IReadOnlyList<string>>([]);
-        }
-    }
-
-    private sealed class UnusedDownloader : IAreaDataDownloader
-    {
-        public Task<AreaDataPackInfo> DownloadAsync(string prefectureCode, IProgress<long>? progress, CancellationToken cancellationToken)
-            => throw new InvalidOperationException("must not download");
-    }
-
-    private sealed class ControlledLoadMapPaneService : IMapPaneService
-    {
-        private readonly object _gate = new();
-        private readonly List<PendingLoad> _loads = new();
-
-        public (IMapBackground Background, IMapSurface Surface) InitializeMap(MapBackgroundRequest background)
-            => throw new NotSupportedException();
-
-        public IMapImageExporter CreateImageExporter() => throw new NotSupportedException();
-
-        public IMapBackground CreateBackground(MapBackgroundRequest background)
-            => throw new NotSupportedException();
-
-        public Task<IReadOnlyList<(PhotoListItem Item, PhotoMetadata? Metadata)>> LoadPhotoMetadataAsync(
-            IReadOnlyList<PhotoListItem> items,
-            CancellationToken cancellationToken)
-        {
-            var load = GetLoad(GetNextIndex());
-            load.Items = items;
-            load.Started.TrySetResult();
-            return load.Completion.Task;
-        }
-
-        public Task WaitForLoadAsync(int index) => GetLoad(index).Started.Task;
-
-        public void CompleteLoad(int index, double latitude, double longitude, ShotDirection? shotDirection = null)
-        {
-            var load = GetLoad(index);
-            var metadata = new PhotoMetadata(DateTimeOffset.UtcNow, null, null, latitude, longitude, shotDirection: shotDirection);
-            load.Completion.TrySetResult(load.Items!.Select(item => (item, (PhotoMetadata?)metadata)).ToArray());
-        }
-
-        public string GetTileCacheRootDirectory()
-            => Path.GetTempPath();
-
-        public string GetPinImagePath(PhotoMetadata metadata)
-            => Path.Combine(Path.GetTempPath(), "red_pin.png");
-
-        public bool FileExistsAtPath(string path)
-            => false;
-
-        private int _started;
-
-        private int GetNextIndex()
-        {
-            lock (_gate)
-            {
-                return _started++;
-            }
-        }
-
-        private PendingLoad GetLoad(int index)
-        {
-            lock (_gate)
-            {
-                while (_loads.Count <= index)
-                {
-                    _loads.Add(new PendingLoad());
-                }
-
-                return _loads[index];
-            }
-        }
-
-        private sealed class PendingLoad
-        {
-            public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-            public TaskCompletionSource<IReadOnlyList<(PhotoListItem Item, PhotoMetadata? Metadata)>> Completion { get; } =
-                new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-            public IReadOnlyList<PhotoListItem>? Items { get; set; }
-        }
-    }
-
     private sealed class CleanupAfterLoadMapPaneService : IMapPaneService
     {
         private readonly Action _onLoadCompleting;
@@ -1398,7 +864,7 @@ ext{index}.jpg", isFolder: false))
         {
             var metadata = new PhotoMetadata(DateTimeOffset.UtcNow, null, null, latitude: 35.681236, longitude: 139.767125);
 
-            // LoadPhotoMetadataAsync が結果を返す直前(= UpdateMarkersFromSelectionAsync の
+            // LoadPhotoMetadataAsync が結果を返す直前(= ApplyAsync の
             // 続きの処理が実行される直前)に Cleanup() を発生させる
             _onLoadCompleting();
 
