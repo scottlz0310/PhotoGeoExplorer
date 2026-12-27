@@ -335,4 +335,65 @@ public sealed class MapViewMotionTests
         Assert.Equal(0, harness.Viewport.View.Bearing, 1e-9);
         Assert.Equal(target.Resolution, harness.Viewport.View.Resolution, 1e-9);
     }
+
+    [Fact]
+    public void TiltingKeepsTheCenterAndStopsAtTheLimit()
+    {
+        var harness = new Harness();
+        var before = harness.Viewport.View;
+
+        Assert.True(harness.Motion.StartTilt(80));
+        harness.Run(MapViewMotion.TurnDuration / 2);
+        Assert.InRange(harness.Viewport.View.Pitch, 1, MapViewProjection.MaxPitch - 0.001);
+
+        harness.Run(TimeSpan.FromSeconds(1));
+        Assert.Equal(before with { Pitch = MapViewProjection.MaxPitch }, harness.Viewport.View);
+        Assert.False(harness.Motion.StartTilt(80));
+        Assert.True(harness.Motion.StartTilt(-10));
+        harness.Run(TimeSpan.FromSeconds(1));
+        Assert.Equal(before, harness.Viewport.View);
+    }
+
+    [Fact]
+    public void TiltingDoesNothingBeforeTheSizeIsKnown()
+        => Assert.False(new Harness(sized: false).Motion.StartTilt(45));
+
+    // 傾けている途中の回転・ホイールは、傾きの行き先を引き継ぐ。ホイールを逆へ回して相殺しても、半端な傾きで止まらない
+    [Fact]
+    public void TiltingContinuesThroughTurningAndWheelZoom()
+    {
+        var harness = new Harness();
+        Assert.True(harness.Motion.StartTilt(45));
+        harness.Run(Tick);
+        Assert.True(harness.Motion.StartTurn(90));
+        harness.Run(Tick);
+        Assert.True(harness.Motion.StartWheelZoom(120, new PanZoomPoint(100, 100)));
+        Assert.Equal((90, 45), (harness.Motion.TransitionTarget!.Value.Bearing, harness.Motion.TransitionTarget!.Value.Pitch));
+        Assert.True(harness.Motion.StartWheelZoom(-120, new PanZoomPoint(100, 100)));
+
+        harness.Run(TimeSpan.FromSeconds(1));
+        Assert.Equal(90, harness.Viewport.View.Bearing, 1e-9);
+        Assert.Equal(45, harness.Viewport.View.Pitch, 1e-9);
+        Assert.Equal(Level10, harness.Viewport.View.Resolution, 1e-9);
+    }
+
+    [Fact]
+    public void WheelZoomKeepsThePointUnderThePointerOnATiltedMap()
+    {
+        var harness = new Harness();
+        harness.Viewport.SetBearing(30);
+        harness.Viewport.SetPitch(45);
+        var anchor = harness.Viewport.ScreenToWorld(200, 50);
+
+        Assert.True(harness.Motion.StartWheelZoom(120, new PanZoomPoint(200, 50)));
+        for (var i = 0; i < 40; i++)
+        {
+            harness.Run(Tick);
+            var (x, y) = MapViewProjection.ToScreen(harness.Viewport.View, anchor);
+            Assert.Equal(200, x, 1e-3);
+            Assert.Equal(50, y, 1e-3);
+        }
+
+        Assert.Equal(Level10 / 2, harness.Viewport.View.Resolution, 1e-9);
+    }
 }

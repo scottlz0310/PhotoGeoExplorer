@@ -319,17 +319,20 @@ public sealed class RasterTilePlannerTests
     public void RejectsANullTileQuery()
         => Assert.Throws<ArgumentNullException>(() => new RasterTilePlanner(0, 19).Plan(Level2View(), null!));
 
-    // 傾いた画面に写るタイルを、画面の点を細かく調べた結果と比べる（余分も不足も無い）
+    // 回した画面や、見下ろす画面に写るタイルを、画面の点を細かく調べた結果と比べる（余分も不足も無い）
     [Theory]
     [InlineData(30, 700, 400)]
     [InlineData(45, 900, 200)]
     [InlineData(90, 700, 300)]
     [InlineData(200, 300, 800)]
-    public void PlansExactlyTheTilesSeenOnATurnedScreen(double bearing, double width, double height)
+    [InlineData(0, 700, 400, 45)]
+    [InlineData(30, 700, 400, 45)]
+    [InlineData(200, 300, 800, 30)]
+    public void PlansExactlyTheTilesSeenOnATurnedOrTiltedScreen(double bearing, double width, double height, double pitch = 0)
     {
         const int level = 5;
         var tileMeters = 256 * ZoomZero / (1 << level);
-        var view = new MapViewState(true, 0.3 * tileMeters, 0.4 * tileMeters, ZoomZero / (1 << level), width, height, bearing);
+        var view = new MapViewState(true, 0.3 * tileMeters, 0.4 * tileMeters, ZoomZero / (1 << level), width, height, bearing, pitch);
         var seen = new HashSet<TileKey>();
         for (var x = 0.5; x < width; x++)
         {

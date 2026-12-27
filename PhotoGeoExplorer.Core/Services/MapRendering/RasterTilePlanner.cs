@@ -6,7 +6,7 @@ namespace PhotoGeoExplorer.Services.MapRendering;
 /// </summary>
 /// <remarks>
 /// 階層の選び方は、v1.x の Mapsui（BruTile の <c>GetNearestLevel</c>）と同じにしてある。解像度の線形な距離が近い階層で、
-/// 同じ距離なら粗い側を取る。タイルの列挙は、表示範囲（地図が傾いていれば、傾いた矩形）と正の面積で重なるものだけ。代替は、まず祖先（粗いタイルの一部を拡大）、無ければ子（細かいタイルを縮小）の順。
+/// 同じ距離なら粗い側を取る。タイルの列挙は、画面に写る地面（回した地図では傾いた矩形、見下ろす地図では台形）と正の面積で重なるものだけ。代替は、まず祖先（粗いタイルの一部を拡大）、無ければ子（細かいタイルを縮小）の順。
 /// 世界の外は描かず、端のタイルへ丸める。
 /// </remarks>
 internal sealed class RasterTilePlanner
@@ -99,14 +99,15 @@ internal sealed class RasterTilePlanner
     private static List<TileKey> VisibleTiles(MapViewState view, int level)
     {
         var (x0, x1, y0, y1) = VisibleRange(view, level);
-        var isTilted = view.Bearing != 0;
+        // 北が上で真上から見た画面なら、囲む矩形のとおり
+        var ground = view.Bearing != 0 || view.Pitch != 0 ? MapViewProjection.GroundCorners(view) : null;
         var tiles = new List<TileKey>((x1 - x0 + 1) * (y1 - y0 + 1));
         for (var y = y0; y <= y1; y++)
         {
             for (var x = x0; x <= x1; x++)
             {
                 var tile = new TileKey(level, x, y);
-                if (!isTilted || IntersectsTiltedView(view, tile))
+                if (ground is null || IntersectsGround(ground, view, tile))
                 {
                     tiles.Add(tile);
                 }
@@ -128,16 +129,30 @@ internal sealed class RasterTilePlanner
         return (x0, x1, y0, y1);
     }
 
-    // 傾いた表示範囲を囲む矩形の隅には、画面に写らないタイルが入る（45 度で 2 倍近い）。画面の縦・横の向きでも重なるものだけを残す
-    private static bool IntersectsTiltedView(MapViewState view, TileKey tile)
+    // 写る地面を囲む矩形の隅には、画面に写らないタイルが入る（45 度回すと 2 倍近い）。地面は凸の四角形なので、どれか 1 辺の外側に全体があるタイルを除く
+    private static bool IntersectsGround((double East, double South)[] ground, MapViewState view, TileKey tile)
     {
         var destination = Destination(view, tile);
-        var (sin, cos) = MapViewProjection.SinCos(view.Bearing);
-        var east = destination.Left + (destination.Width / 2) - (view.WidthDip / 2);
-        var south = destination.Top + (destination.Height / 2) - (view.HeightDip / 2);
-        var reach = destination.Width * (((Math.Abs(sin) + Math.Abs(cos)) / 2) - OverlapTolerance);
-        return Math.Abs((east * cos) + (south * sin)) < (view.WidthDip / 2) + reach
-            && Math.Abs((south * cos) - (east * sin)) < (view.HeightDip / 2) + reach;
+        var west = destination.Left - (view.WidthDip / 2);
+        var north = destination.Top - (view.HeightDip / 2);
+        for (var i = 0; i < ground.Length; i++)
+        {
+            var from = ground[i];
+            var to = ground[(i + 1) % ground.Length];
+
+            // 四隅は画面で時計回りなので、内側を向く法線
+            var normalEast = from.South - to.South;
+            var normalSouth = to.East - from.East;
+            var nearestEast = normalEast > 0 ? west + destination.Width : west;
+            var nearestSouth = normalSouth > 0 ? north + destination.Height : north;
+            var inside = (normalEast * (nearestEast - from.East)) + (normalSouth * (nearestSouth - from.South));
+            if (inside <= destination.Width * OverlapTolerance * Math.Sqrt((normalEast * normalEast) + (normalSouth * normalSouth)))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     // 表示範囲の始まり（タイル単位の座標）を含むタイル

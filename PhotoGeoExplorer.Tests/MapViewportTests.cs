@@ -434,4 +434,61 @@ public sealed class MapViewportTests
             Assert.InRange(y, -Epsilon, 600 + Epsilon);
         }
     }
+
+    [Theory]
+    [InlineData(30, 30)]
+    [InlineData(-5, 0)]
+    [InlineData(80, 45)]
+    public void SetPitchKeepsTheCenterAndClampsTheAngle(double pitch, double expected)
+    {
+        var viewport = CreateSized();
+        var before = viewport.View;
+
+        viewport.SetPitch(pitch);
+
+        Assert.Equal(before with { Pitch = expected }, viewport.View);
+    }
+
+    [Theory]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    public void SetPitchRejectsNonFiniteValues(double pitch)
+        => Assert.Throws<ArgumentOutOfRangeException>(() => CreateSized().SetPitch(pitch));
+
+    // 引いた地点は、傾いた地図でも指について動く
+    [Fact]
+    public void DraggingATiltedMapKeepsThePointUnderThePointer()
+    {
+        var viewport = CreateSized();
+        viewport.SetBearing(60);
+        viewport.SetPitch(45);
+        var grabbed = viewport.ScreenToWorld(300, 100);
+
+        viewport.Apply(new PanZoomPoint(300, 100), 1, 120, 250);
+
+        AssertSameWorldPoint(grabbed, viewport.ScreenToWorld(420, 350));
+    }
+
+    // どの角も縁からの間隔を保って写り、無駄に広くもならない（どれか 1 つの角は、ちょうど間隔の位置に来る）
+    [Theory]
+    [InlineData(0, 100_000, 50_000)]
+    [InlineData(35, 100_000, 50_000)]
+    [InlineData(90, 10_000, 200_000)]
+    [InlineData(200, 200_000, 10_000)]
+    public void FittedBoundsFillATiltedScreenInsideTheMargin(double bearing, double width, double height)
+    {
+        const double margin = 40;
+        var viewport = CreateSized();
+        viewport.SetBearing(bearing);
+        viewport.SetPitch(45);
+
+        viewport.FitBounds(-width / 2, -height / 2, width / 2, height / 2, minMarginDip: margin);
+
+        var view = viewport.View;
+        var gaps = new[] { (-1, -1), (1, -1), (1, 1), (-1, 1) }
+            .Select(corner => MapViewProjection.ToScreen(view, new WorldPoint(corner.Item1 * width / 2, corner.Item2 * height / 2)))
+            .Select(p => Math.Min(Math.Min(p.X, view.WidthDip - p.X), Math.Min(p.Y, view.HeightDip - p.Y)))
+            .ToList();
+        Assert.Equal(margin, gaps.Min(), 1e-6);
+    }
 }

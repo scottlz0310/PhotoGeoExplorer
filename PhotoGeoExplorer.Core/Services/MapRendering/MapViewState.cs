@@ -11,6 +11,7 @@ namespace PhotoGeoExplorer.Services.MapRendering;
 /// <param name="WidthDip">表示面の幅（論理ピクセル）</param>
 /// <param name="HeightDip">表示面の高さ（論理ピクセル）</param>
 /// <param name="Bearing">画面の上にする方位（度。北が 0、東が 90 で時計回り）。地図は表示面の中心のまわりに、方位と逆向きに回る</param>
+/// <param name="Pitch">見下ろす傾き（度。真上から見るときが 0）。表示面の中心の位置と縮尺は変わらず、上ほど遠く、下ほど近く見える</param>
 internal readonly record struct MapViewState(
     bool HasSize,
     double CenterX,
@@ -18,4 +19,5 @@ internal readonly record struct MapViewState(
     double Resolution,
     double WidthDip,
     double HeightDip,
-    double Bearing = 0);
+    double Bearing = 0,
+    double Pitch = 0);
